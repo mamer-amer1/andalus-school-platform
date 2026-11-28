@@ -222,6 +222,18 @@ async function sbRows(env, field, values, select) {
   }
   return out;
 }
+/* the same query, but the database reply is passed through as text: no parsing on the server
+   (parsing large replies is what used up the CPU allowance of the free plan) */
+async function sbRaw(env, field, values, select) {
+  const parts = [];
+  for (let i = 0; i < values.length; i += 60) {
+    const part = values.slice(i, i + 60);
+    const r = await sb(env, `/rest/v1/app_docs?select=${select}&${field}=in.${encodeURIComponent(quoteIn(part))}`);
+    if (!r.ok) throw new Error("db " + r.status + " " + (await r.text()).slice(0, 200));
+    const t = (await r.text()).trim(); if (t.length > 2) parts.push(t.slice(1, -1));
+  }
+  return "[" + parts.join(",") + "]";
+}
 async function getDoc(env, id) {
   const rows = await sbRows(env, "id", [id], "id,data");
   return rows[0] ? rows[0].data : null;
@@ -262,6 +274,7 @@ async function handleQuery(req, env) {
   /* "unchanged" answers: the page sends the version it already has; only what changed is sent back in full.
      Most polls change nothing, so the server only reads ids + timestamps (light work, small replies). */
   const have = body.ver && typeof body.ver === "object" ? body.ver : {};
+  const raw = { d: "", c: "" };
   res.ver = {}; res.same = [];
   if (readable.length) {
     const vis = readable.filter(id => top(id) !== "chess");
@@ -271,8 +284,10 @@ async function handleQuery(req, env) {
       if (top(id) === "chess" || res.failed.includes(id)) return top(id) === "chess";
       const v = mv.has(id) ? mv.get(id) : "none"; res.ver["d:" + id] = v;
       if (have["d:" + id] === v) { res.same.push("d:" + id); return false; } return true; });
-    const rows = need.length ? await safeRows("id", need, "id,data") : [];
     need.forEach(id => { if (!res.failed.includes(id)) res.docs[id] = null; });
+    const plain = need.filter(id => top(id) !== "chess"), parsed = need.filter(id => top(id) === "chess");
+    if (plain.length) { try { raw.d = await sbRaw(env, "id", plain, "id,data"); } catch (e) { plain.forEach(id => { res.failed.push(id); delete res.docs[id]; }); res.err = String(e && e.message || e).slice(0, 160); } }
+    const rows = parsed.length ? await safeRows("id", parsed, "id,data") : [];
     rows.forEach(r => res.docs[r.id] = r.data);
   }
 
@@ -295,9 +310,15 @@ async function handleQuery(req, env) {
       const a = agg.get(c); const v = a.n + "|" + a.mx; res.ver["c:" + c] = v;
       if (have["c:" + c] === v) { res.same.push("c:" + c); return false; } return true; });
     if (need.length) {
-      const rows = await safeRows("col", need, "id,col,data");
-      need.forEach(c => { if (!res.failed.includes(c)) res.cols[c] = []; });
-      rows.forEach(r => { if (res.cols[r.col] && rowOK(r)) res.cols[r.col].push({ id: r.id, data: r.data }); });
+      /* collections readable as a whole: passed through as text, one per request */
+      const fl = need.filter(c => fast.has(c));
+      if (fl.length) { try { raw.c = await sbRaw(env, "col", fl, "id,col,data"); res.rcols = fl; } catch (e) { fl.forEach(c => res.failed.push(c)); res.err = String(e && e.message || e).slice(0, 160); } }
+      const slow = need.filter(c => !fast.has(c));
+      if (slow.length) {
+        const rows = await safeRows("col", slow, "id,col,data");
+        slow.forEach(c => { if (!res.failed.includes(c)) res.cols[c] = []; });
+        rows.forEach(r => { if (res.cols[r.col] && rowOK(r)) res.cols[r.col].push({ id: r.id, data: r.data }); });
+      }
     }
   }
   if (selfCols.length) {
@@ -324,7 +345,9 @@ async function handleQuery(req, env) {
   }
   try { const nt = await renewToken(env, u.tok); if (nt) res.renew = nt; } catch (e) { }
   if (!res.failed.length) { delete res.failed; delete res.err; }
-  return json(res);
+  if (!raw.d && !raw.c) return json(res);
+  const head = "{" + (raw.d ? `"rd":${raw.d},` : "") + (raw.c ? `"rc":${raw.c},` : "");
+  return new Response(head + JSON.stringify(res).slice(1), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
 async function handleWrite(req, env, ctx) {
@@ -574,11 +597,11 @@ async function notifyUsers0(env, msg, to) {
      request finds the claim and stops, so the same notice never goes out twice */
   if (msg.key && !(await claimOnce(env, "srv/sent/" + (await sha256hex(msg.key)).slice(0, 40)))) return { dup: true, n: 0 };
   const R = await resolveTo(env, to); const keys = [...R.keys()]; const now = new Date().toISOString();
-  const item = { id: (msg.key ? (await sha256hex(msg.key)).slice(0, 16) : Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), title: String(msg.title || "").slice(0, 120), body: String(msg.body || "").slice(0, 400), url: msg.url || "#", kind: msg.kind || "info", imp: msg.imp || "normal", at: now };
+  const item = { id: (msg.key ? (await sha256hex(msg.key)).slice(0, 16) : Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), title: String(msg.title || "").slice(0, 120), body: String(msg.body || "").slice(0, 400), url: msg.url || "#", kind: msg.kind || "info", imp: msg.imp || "normal", at: now, exp: String(msg.exp || addD(todayKSA(), 7)).slice(0, 10) };
   /* 1) the in-platform notification centre (works even without phone notifications) */
   for (let i = 0; i < keys.length; i += 60) {
     const part = keys.slice(i, i + 60); const cur = new Map((await sbRows(env, "id", part.map(k => "ntf/" + k), "id,data")).map(r => [r.id, r.data || {}]));
-    await upsert(env, part.map(k => { const d = cur.get("ntf/" + k) || {}; const items = [item, ...(d.items || []).filter(x => x.id !== item.id)].slice(0, 120); return { id: "ntf/" + k, col: "ntf", data: { items, updatedAt: now }, updated_at: now }; }));
+    await upsert(env, part.map(k => { const d = cur.get("ntf/" + k) || {}; const items = [item, ...(d.items || []).filter(x => x.id !== item.id && !(x.exp && x.exp < todayKSA()))].slice(0, 120); return { id: "ntf/" + k, col: "ntf", data: { items, updatedAt: now }, updated_at: now }; }));
   }
   /* 2) phones / browsers that turned notifications on */
   let pushed = 0, failed = 0;
@@ -598,29 +621,34 @@ async function autoNotify(env, id, d, u) {
   try {
     const s = segs(id), t = s[0]; if (!d) return;
     if (t === "announcements" && d.sealed) { await notifyUsers(env, { key: "ann:" + id, title: "📋 تعميم جديد", body: "صدر تعميم جديد للمعلمين. افتح المنصة للاطلاع عليه.", url: "#circ", kind: "circ" }, { roles: ["tea"] }); return; }
+    const today = todayKSA(), day = x => String(x || "").slice(0, 10);
+    if (t === "announcements" && ((d.end && day(d.end) < today) || (d.start && day(d.start) < addD(today, -7)))) return;   // old / finished: no notice
+    if (t === "calendar" && day(d.end || d.start) && day(d.end || d.start) < today) return;
+    if ((t === "wppub" || t === "rwppub") && d.publishedAt && Date.parse(d.publishedAt) < Date.now() - 3 * 864e5) return;
+    if (t === "wpsub" && d.date && day(d.date) < today) return;
     if (t === "announcements" && (d.status === "pub" || d.published) && (!d.start || Date.parse(d.start) <= Date.now() + 6e4)) {
       const aud = (d.aud || []).map(a => AUD_ROLE[a]).filter(Boolean); const circ = aud.length && !aud.some(a => a === "par" || a === "stu");
-      await notifyUsers(env, { key: "ann:" + id, title: (circ ? "📋 تعميم جديد: " : "📣 إعلان جديد: ") + (d.title || ""), body: String(d.body || "").slice(0, 160), url: circ ? "#circ" : "#ann", kind: circ ? "circ" : "ann", imp: d.urgent ? "urgent" : "normal" }, { roles: aud.length ? aud : ["par", "stu"], grades: d.grades || [], secs: d.secs || [] });
+      await notifyUsers(env, { key: "ann:" + id, title: (circ ? "📋 تعميم جديد: " : "📣 إعلان جديد: ") + (d.title || ""), body: String(d.body || "").slice(0, 160), url: circ ? "#circ" : "#ann", kind: circ ? "circ" : "ann", imp: d.urgent ? "urgent" : "normal", exp: day(d.end) || addD(today, 14) }, { roles: aud.length ? aud : ["par", "stu"], grades: d.grades || [], secs: d.secs || [] });
     }
     if (t === "calendar" && d.published && !d.sealed && d.title) {
       const aud = (d.aud || []).map(a => AUD_ROLE[a]).filter(Boolean);
-      await notifyUsers(env, { key: "cal:" + id + ":" + d.start, title: "📆 موعد في الأجندة: " + d.title, body: (d.start || "") + (d.time ? " • " + d.time : ""), url: "#cal", kind: "cal" }, { roles: aud.length ? aud : ["par", "stu", "tea"], grades: d.grades || [] });
+      await notifyUsers(env, { key: "cal:" + id + ":" + d.start, title: "📆 موعد في الأجندة: " + d.title, body: (d.start || "") + (d.time ? " • " + d.time : ""), url: "#cal", kind: "cal", exp: day(d.end || d.start) || addD(today, 7) }, { roles: aud.length ? aud : ["par", "stu", "tea"], grades: d.grades || [] });
     }
     if ((t === "wppub" || t === "rwppub") && !d.hidden && d.sec) {
-      await notifyUsers(env, { key: "wp:" + id, title: "📅 نُشرت الخطة الأسبوعية", body: "خطة الأسبوع " + (d.wk || "") + " لفصل ابنك متاحة الآن، مع الواجبات والاختبارات.", url: "#wp", kind: "plan" }, { secs: [d.sec] });
+      await notifyUsers(env, { key: "wp:" + id, title: "📅 نُشرت الخطة الأسبوعية", body: "خطة الأسبوع " + (d.wk || "") + " لفصل ابنك متاحة الآن، مع الواجبات والاختبارات.", url: "#wp", kind: "plan", exp: addD(today, 7) }, { secs: [d.sec] });
     }
     if (t === "wpsub" && Array.isArray(d.items)) {
       for (const it of d.items) { if (!it.sub || it.status === "cancelled" || it.status === "unassigned") continue;
-        await notifyUsers(env, { key: "sub:" + d.date + ":" + it.id + ":" + it.sub, title: "⏱️ حصة انتظار مسندة إليك", body: `${d.date} • الحصة ${(+it.p || 0) + 1} • ${it.s || ""} (${it.sec || ""})`, url: "#subs", kind: "sub", imp: "high" }, { names: [it.subName || it.sub] }); }
+        await notifyUsers(env, { key: "sub:" + d.date + ":" + it.id + ":" + it.sub, title: "⏱️ حصة انتظار مسندة إليك", body: `${d.date} • الحصة ${(+it.p || 0) + 1} • ${it.s || ""} (${it.sec || ""})`, url: "#subs", kind: "sub", imp: "high", exp: day(d.date) || addD(today, 2) }, { names: [it.subName || it.sub] }); }
     }
     if (t === "fammsg" && Array.isArray(d.thread) && d.thread.length) {
       const last = d.thread[d.thread.length - 1];
-      if (last.from === "school" && d.phone) await notifyUsers(env, { key: "msg:" + id + ":" + d.thread.length, title: "✉️ رد من المدرسة", body: String(last.text || "").slice(0, 160), url: "#cmap", kind: "msg" }, { keys: [await famKey(d.phone)] });
+      if (last.from === "school" && d.phone) await notifyUsers(env, { key: "msg:" + id + ":" + d.thread.length, title: "✉️ رد من المدرسة", body: String(last.text || "").slice(0, 160), url: "#cmap", kind: "msg", exp: addD(today, 30) }, { keys: [await famKey(d.phone)] });
       if (last.from === "fam") { const dir = last.to ? await getDoc(env, "commap/" + last.to).catch(() => null) : null;
         await notifyUsers(env, { key: "fmsg:" + id + ":" + d.thread.length, title: "✉️ رسالة من " + (d.name || "ولي أمر"), body: String(last.text || "").slice(0, 160), url: "#cmap-dir", kind: "msg" }, dir && dir.phone ? { phones: [dir.phone] } : last.toName ? { names: [String(last.toName)] } : { roles: ["adm"] }); }
     }
     if (t === "pln" && d.teacher && d.status && ["returned", "approved", "assigned"].includes(d.status)) {
-      await notifyUsers(env, { key: "pln:" + id + ":" + d.status, title: d.status === "approved" ? "✅ اعتُمدت خطتك" : d.status === "returned" ? "↩️ أُعيدت خطتك للتعديل" : "🧩 مهمة جديدة مسندة إليك", body: String(d.title || d.kind || ""), url: d.kind === "review" ? "#rev" : "#tsk", kind: "task", imp: d.status === "returned" ? "high" : "normal" }, { names: [d.teacher] });
+      await notifyUsers(env, { key: "pln:" + id + ":" + d.status, title: d.status === "approved" ? "✅ اعتُمدت خطتك" : d.status === "returned" ? "↩️ أُعيدت خطتك للتعديل" : "🧩 مهمة جديدة مسندة إليك", body: String(d.title || d.kind || ""), url: d.kind === "review" ? "#rev" : "#tsk", kind: "task", imp: d.status === "returned" ? "high" : "normal", exp: addD(today, 30) }, { names: [d.teacher] });
     }
   } catch (e) { }
 }
@@ -629,7 +657,7 @@ async function runQueue(env) {
   const rows = await sbRows(env, "col", ["ntflog"], "id,data");
   for (const r of rows) { const d = r.data || {}; if (d.state !== "scheduled" || !d.at || Date.parse(d.at) > Date.now()) continue;
     await upsert(env, [{ id: r.id, col: "ntflog", data: { ...d, state: "sending" }, updated_at: new Date().toISOString() }]);
-    await notifyUsers(env, { key: "q:" + r.id, title: d.title, body: d.body, url: d.url, kind: d.kind || "admin", imp: d.imp, by: d.by, createdAt: d.createdAt, logId: r.id.split("/")[1] }, d.to || {}); }
+    await notifyUsers(env, { key: "q:" + r.id, title: d.title, body: d.body, url: d.url, kind: d.kind || "admin", imp: d.imp, by: d.by, createdAt: d.createdAt, exp: d.exp || "", logId: r.id.split("/")[1] }, d.to || {}); }
 }
 let lastQueue = 0;
 async function handlePush(req, env, ctx, p) {
@@ -648,7 +676,7 @@ async function handlePush(req, env, ctx, p) {
   if (p === "/api/push/send") {
     if (u.level < LV.admin) return bad("forbidden", 403);
     const to = b.to || {}; const id = "ntflog/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const rec = { title: String(b.title || "").slice(0, 120), body: String(b.body || "").slice(0, 600), url: b.url || "#ntf", imp: ["normal", "high", "urgent"].includes(b.imp) ? b.imp : "normal", kind: b.kind || "admin", to, by: u.tok.n || "الإدارة", createdAt: new Date().toISOString() };
+    const rec = { title: String(b.title || "").slice(0, 120), body: String(b.body || "").slice(0, 600), url: b.url || "#ntf", imp: ["normal", "high", "urgent"].includes(b.imp) ? b.imp : "normal", kind: b.kind || "admin", to, by: u.tok.n || "الإدارة", createdAt: new Date().toISOString(), exp: /^\d{4}-\d{2}-\d{2}$/.test(b.exp || "") ? b.exp : "" };
     if (!rec.title) return bad("title");
     if (b.at && Date.parse(b.at) > Date.now() + 60e3) { await upsert(env, [{ id, col: "ntflog", data: { ...rec, at: b.at, state: "scheduled", n: (await resolveTo(env, to)).size }, updated_at: rec.createdAt }]); return json({ ok: true, scheduled: true }); }
     const res = await notifyUsers(env, { key: "now:" + id, ...rec, logId: id.split("/")[1] }, to);
