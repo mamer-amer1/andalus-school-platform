@@ -133,7 +133,7 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
   }
 
   /* ---- batching: all reads in the same moment go out as ONE request ---- */
-  let pend = null;
+  let pend = null; const qCache = new Map(); let qTok = null;
   function queue(kind, key){
     if(!pend){ pend = { docs:new Map(), cols:new Map() }; setTimeout(flush, 0); }
     const m = pend[kind];
@@ -143,8 +143,14 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
     const p = pend; pend = null;
     const docs = [...p.docs.keys()], cols = [...p.cols.keys()];
     try{
-      const out = await api("/api/q", { docs, cols });
+      if(qTok !== TOKEN){ qCache.clear(); qTok = TOKEN; }      /* another sign-in sees other data: never reuse */
+      const ver = {}; docs.forEach(k => { const c = qCache.get("d:" + k); if(c) ver["d:" + k] = c.v; }); cols.forEach(k => { const c = qCache.get("c:" + k); if(c) ver["c:" + k] = c.v; });
+      const out = await api("/api/q", { docs, cols, ver });
       if(!out || typeof out !== "object" || !out.docs) throw Object.assign(new Error("bad-response"), { status: 0 });
+      /* unchanged pieces come back as "same": reuse what this page already has */
+      const same = new Set(out.same || []); const vv = out.ver || {};
+      docs.forEach(k => { const key = "d:" + k; if(same.has(key) && qCache.has(key)) out.docs[k] = qCache.get(key).data; else if(vv[key] !== undefined && out.docs[k] !== undefined) qCache.set(key, { v: vv[key], data: out.docs[k] }); });
+      cols.forEach(k => { const key = "c:" + k; if(same.has(key) && qCache.has(key)) out.cols[k] = qCache.get(key).data; else if(vv[key] !== undefined && out.cols[k] !== undefined) qCache.set(key, { v: vv[key], data: out.cols[k] }); });
       const failed = new Set(out.failed || []);
       netState(!failed.size, failed.size ? ("db: " + (out.err || "") + " • " + [...failed].slice(0,3).join("، ")) : "");
       const denied = new Set(out.denied || []);

@@ -122,10 +122,11 @@ function cleanPath(p) {
   if (!s.length || s.some(x => x === "." || x === ".." || x.length > 200)) return null;
   return s.join("/");
 }
+let RULES_PS = null;   // patterns split once (this check runs for every row returned, so it must be cheap)
 function ruleFor(path, uid) {
+  if (!RULES_PS || RULES_PS.length !== RULES.length) RULES_PS = RULES.map(([pat, read, write]) => [pat ? pat.split("/") : [], read, write]);
   const s = segs(path); let best = null, bestLen = -1, self = false;
-  for (const [pat, read, write] of RULES) {
-    const ps = pat ? pat.split("/") : [];
+  for (const [ps, read, write] of RULES_PS) {
     if (ps.length > s.length) continue;
     let ok = true, usesSelf = false;
     for (let i = 0; i < ps.length; i++) {
@@ -258,9 +259,20 @@ async function handleQuery(req, env) {
       return out;
     }
   };
+  /* "unchanged" answers: the page sends the version it already has; only what changed is sent back in full.
+     Most polls change nothing, so the server only reads ids + timestamps (light work, small replies). */
+  const have = body.ver && typeof body.ver === "object" ? body.ver : {};
+  res.ver = {}; res.same = [];
   if (readable.length) {
-    const rows = await safeRows("id", readable, "id,data");
-    readable.forEach(id => { if (!res.failed.includes(id)) res.docs[id] = null; });
+    const vis = readable.filter(id => top(id) !== "chess");
+    const meta = vis.length ? await safeRows("id", vis, "id,updated_at") : [];
+    const mv = new Map(meta.map(r => [r.id, String(r.updated_at || "")]));
+    const need = readable.filter(id => {
+      if (top(id) === "chess" || res.failed.includes(id)) return top(id) === "chess";
+      const v = mv.has(id) ? mv.get(id) : "none"; res.ver["d:" + id] = v;
+      if (have["d:" + id] === v) { res.same.push("d:" + id); return false; } return true; });
+    const rows = need.length ? await safeRows("id", need, "id,data") : [];
+    need.forEach(id => { if (!res.failed.includes(id)) res.docs[id] = null; });
     rows.forEach(r => res.docs[r.id] = r.data);
   }
 
@@ -271,9 +283,22 @@ async function handleQuery(req, env) {
     else res.denied.push(c);
   }
   if (fullCols.length) {
-    const rows = await safeRows("col", fullCols, "id,col,data");
-    fullCols.forEach(c => { if (!res.failed.includes(c)) res.cols[c] = []; });
-    rows.forEach(r => { if (rd(r.id) && res.cols[r.col]) res.cols[r.col].push({ id: r.id, data: r.data }); });
+    /* rows of a collection with no finer rule are readable exactly when the collection is: no per-row check */
+    const fast = new Set(fullCols.filter(c => top(c) !== "chess" && !FAM_ONLY.includes(top(c)) && !["ntf", "srv", "data"].includes(top(c)) && !RULES.some(r => r[0].startsWith(c + "/"))));
+    const rowOK = r => fast.has(r.col) || rd(r.id);
+    const meta = await safeRows("col", fullCols, "id,col,updated_at");
+    const agg = new Map(fullCols.map(c => [c, { n: 0, mx: "" }]));
+    meta.forEach(r => { const a = agg.get(r.col); if (!a || !rowOK(r)) return; a.n++; const t = String(r.updated_at || ""); if (t > a.mx) a.mx = t; });
+    const need = fullCols.filter(c => {
+      if (res.failed.includes(c)) return false;
+      if (top(c) === "chess") return true;
+      const a = agg.get(c); const v = a.n + "|" + a.mx; res.ver["c:" + c] = v;
+      if (have["c:" + c] === v) { res.same.push("c:" + c); return false; } return true; });
+    if (need.length) {
+      const rows = await safeRows("col", need, "id,col,data");
+      need.forEach(c => { if (!res.failed.includes(c)) res.cols[c] = []; });
+      rows.forEach(r => { if (res.cols[r.col] && rowOK(r)) res.cols[r.col].push({ id: r.id, data: r.data }); });
+    }
   }
   if (selfCols.length) {
     const ids = selfCols.map(c => c + "/" + uidOf(c));
