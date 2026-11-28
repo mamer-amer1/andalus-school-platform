@@ -144,27 +144,31 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
     const docs = [...p.docs.keys()], cols = [...p.cols.keys()];
     try{
       const out = await api("/api/q", { docs, cols });
-      netState(true);
+      if(!out || typeof out !== "object" || !out.docs) throw Object.assign(new Error("bad-response"), { status: 0 });
+      const failed = new Set(out.failed || []);
+      netState(!failed.size, failed.size ? ("db: " + (out.err || "") + " • " + [...failed].slice(0,3).join("، ")) : "");
       const denied = new Set(out.denied || []);
-      p.docs.forEach((ws, k) => ws.forEach(w => denied.has(k) ? w.rej(Object.assign(new Error("permission-denied"),{code:"permission-denied"})) : w.res(out.docs[k] === undefined ? null : out.docs[k])));
-      p.cols.forEach((ws, k) => ws.forEach(w => denied.has(k) ? w.rej(Object.assign(new Error("permission-denied"),{code:"permission-denied"})) : w.res(out.cols[k] || [])));
+      const tmp = () => Object.assign(new Error("unavailable"), { code:"unavailable" });
+      p.docs.forEach((ws, k) => ws.forEach(w => failed.has(k) ? w.rej(tmp()) : denied.has(k) ? w.rej(Object.assign(new Error("permission-denied"),{code:"permission-denied"})) : w.res(out.docs[k] === undefined ? null : out.docs[k])));
+      p.cols.forEach((ws, k) => ws.forEach(w => failed.has(k) ? w.rej(tmp()) : denied.has(k) ? w.rej(Object.assign(new Error("permission-denied"),{code:"permission-denied"})) : w.res(out.cols[k] || [])));
     }catch(e){
-      if(e && e.status !== 401) netState(false);
+      if(e && e.status !== 401) netState(false, (e.status ? "HTTP " + e.status + " • " : "") + String(e.message || e).slice(0, 140));
       p.docs.forEach(ws => ws.forEach(w => w.rej(e)));
       p.cols.forEach(ws => ws.forEach(w => w.rej(e)));
     }
   }
   /* connection state: a failed load is shown as a connection problem (never as "no data") and retried quickly */
   let netBad = 0, netT = 0;
-  function netState(ok){
-    window.__netOK = ok; if(ok) window.__netLoadedAt = Date.now();
+  function netState(ok, why){
+    window.__netOK = ok; if(ok) window.__netLoadedAt = Date.now(); else window.__netWhy = why || "";
     if(ok){ if(netBad){ netBad = 0; const b = document.getElementById("anxNet"); if(b) b.remove(); } return; }
     netBad++;
     clearTimeout(netT); netT = setTimeout(notify, Math.min(15000, 2000 * netBad));
-    if(netBad < 2 || document.getElementById("anxNet")) return;
+    const ex = document.getElementById("anxNet"); if(ex){ const d = ex.querySelector("small"); if(d) d.textContent = window.__netWhy || ""; return; }
+    if(netBad < 2) return;
     addCss();
     const b = document.createElement("div"); b.id = "anxNet"; b.className = "anx-net"; b.setAttribute("role","status");
-    b.innerHTML = `<span>تعذّر الاتصال بالخادم مؤقتاً. بياناتك محفوظة، ونعيد المحاولة تلقائياً…</span><button type="button">إعادة المحاولة الآن</button>`;
+    b.innerHTML = `<span>تعذّر الاتصال بالخادم مؤقتاً. بياناتك محفوظة، ونعيد المحاولة تلقائياً…</span><button type="button">إعادة المحاولة الآن</button><small dir="ltr" style="flex-basis:100%;opacity:.8;font-size:.72rem;word-break:break-all">${(window.__netWhy||"").replace(/[<>&]/g,"")}</small>`;
     b.querySelector("button").onclick = () => notify();
     document.body.appendChild(b);
   }

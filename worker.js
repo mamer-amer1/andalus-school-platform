@@ -236,7 +236,7 @@ async function upsert(env, rows) {
 async function handleQuery(req, env) {
   const u = await who(req, env);
   if (u.badTok) return bad("session", 401);
-  await subSupOf(env, u);
+  await subSupOf(env, u).catch(() => { u.subsup = false; });
   const body = await req.json().catch(() => ({}));
   const docIds = [...new Set((body.docs || []).map(cleanPath).filter(Boolean))].slice(0, 400);
   const cols = [...new Set((body.cols || []).map(cleanPath).filter(Boolean))].slice(0, 200);
@@ -247,9 +247,20 @@ async function handleQuery(req, env) {
   const uidOf = p => (segs(p)[0] === "chess" ? uc : u).uid;
   const readable = docIds.filter(id => rd(id));
   docIds.filter(id => !readable.includes(id)).forEach(id => res.denied.push(id));
+  /* one failing piece must never take the whole page down: on an error the request is split, and only the
+     pieces that still fail are reported back as "failed" (the page keeps everything else and retries those) */
+  res.failed = []; res.err = "";
+  const safeRows = async (field, list, select) => {
+    try { return await sbRows(env, field, list, select); }
+    catch (e) {
+      res.err = String(e && e.message || e).slice(0, 160); const out = [];
+      for (const one of list) { try { out.push(...await sbRows(env, field, [one], select)); } catch (e2) { res.failed.push(one); res.err = String(e2 && e2.message || e2).slice(0, 160); } }
+      return out;
+    }
+  };
   if (readable.length) {
-    const rows = await sbRows(env, "id", readable, "id,data");
-    readable.forEach(id => res.docs[id] = null);
+    const rows = await safeRows("id", readable, "id,data");
+    readable.forEach(id => { if (!res.failed.includes(id)) res.docs[id] = null; });
     rows.forEach(r => res.docs[r.id] = r.data);
   }
 
@@ -260,20 +271,20 @@ async function handleQuery(req, env) {
     else res.denied.push(c);
   }
   if (fullCols.length) {
-    const rows = await sbRows(env, "col", fullCols, "id,col,data");
-    fullCols.forEach(c => res.cols[c] = []);
-    rows.forEach(r => { if (rd(r.id)) res.cols[r.col].push({ id: r.id, data: r.data }); });
+    const rows = await safeRows("col", fullCols, "id,col,data");
+    fullCols.forEach(c => { if (!res.failed.includes(c)) res.cols[c] = []; });
+    rows.forEach(r => { if (rd(r.id) && res.cols[r.col]) res.cols[r.col].push({ id: r.id, data: r.data }); });
   }
   if (selfCols.length) {
     const ids = selfCols.map(c => c + "/" + uidOf(c));
-    const rows = await sbRows(env, "id", ids, "id,col,data");
+    const rows = await safeRows("id", ids, "id,col,data");
     selfCols.forEach(c => res.cols[c] = []);
     rows.forEach(r => res.cols[r.col] && res.cols[r.col].push({ id: r.id, data: r.data }));
   }
   /* family messages: a teacher receives ONLY the messages addressed to them (never the whole collection) */
   if (cols.includes("fammsg") && u.level === LV.interact && res.denied.includes("fammsg")) {
     res.denied = res.denied.filter(x => x !== "fammsg");
-    res.cols.fammsg = await famMsgFor(env, u);
+    try { res.cols.fammsg = await famMsgFor(env, u); } catch (e) { res.failed.push("fammsg"); res.err = String(e && e.message || e).slice(0, 160); }
   }
   /* chess: visitors never see other participants' payment state */
   if (uc.level < LV.admin) {
@@ -286,7 +297,8 @@ async function handleQuery(req, env) {
       Object.values(res.cols).forEach(L => L.forEach(x => { if (isP(x.id)) x.data = red(x.id, x.data); }));
     }
   }
-  const nt = await renewToken(env, u.tok); if (nt) res.renew = nt;
+  try { const nt = await renewToken(env, u.tok); if (nt) res.renew = nt; } catch (e) { }
+  if (!res.failed.length) { delete res.failed; delete res.err; }
   return json(res);
 }
 
