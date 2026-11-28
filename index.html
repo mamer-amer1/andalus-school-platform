@@ -9644,7 +9644,8 @@ function famInboxWire(el,reb){ el.querySelectorAll("[data-fis]").forEach(b=>b.on
 const NTF_KINDS=[["ann","📣 الإعلانات"],["circ","📋 التعاميم"],["plan","📅 الخطط الأسبوعية"],["cal","📆 الأجندة والمواعيد"],["sub","⏱️ حصص الانتظار"],["task","🧩 المهام والخطط"],["msg","✉️ الرسائل"],["admin","🔔 تنبيهات الإدارة"]];
 function ntfItems(){ const today=new Date(Date.now()+3*36e5).toISOString().slice(0,10); const fam=!S.admin&&!(typeof staffProf==="function"&&staffProf());
   const recent=Date.now()-(fam?14:45)*864e5;   /* families: only recent notices; staff keep a longer history */
-  return ((S.ntf&&S.ntf.items)||[]).filter(x=>!x.del&&!(x.exp&&String(x.exp).slice(0,10)<today)&&!(x.at&&Date.parse(x.at)<recent)); }
+  /* notices without an end date were sent by the earlier version (e.g. one per imported agenda event): hidden */
+  return ((S.ntf&&S.ntf.items)||[]).filter(x=>!x.del&&x.exp&&!(String(x.exp).slice(0,10)<today)&&!(x.at&&Date.parse(x.at)<recent)); }
 function ntfUnread(){ return ntfItems().filter(x=>!x.read).length; }
 function ntfBoot(){ const k=window.andalusTokId&&window.andalusTokId(); if(!k||!S.db||S.ntfKey===k) return; S.ntfKey=k; try{ S.ntfUn&&S.ntfUn(); }catch(e){}
   S.ntfUn=S.db.doc("ntf/"+k).onSnapshot(d=>{ const prev=ntfUnread(); S.ntf=d.exists?d.data():{items:[]}; const n=ntfUnread(); if(S.ntfSeen&&n>prev){ const it=ntfItems()[0]; if(it) toast("🔔 "+it.title,"gold"); } S.ntfSeen=true; try{ ubRefresh(true); }catch(e){} if(route()==="ntf") renderNtf(); },()=>{}); }

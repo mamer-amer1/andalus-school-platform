@@ -601,7 +601,7 @@ async function notifyUsers0(env, msg, to) {
   /* 1) the in-platform notification centre (works even without phone notifications) */
   for (let i = 0; i < keys.length; i += 60) {
     const part = keys.slice(i, i + 60); const cur = new Map((await sbRows(env, "id", part.map(k => "ntf/" + k), "id,data")).map(r => [r.id, r.data || {}]));
-    await upsert(env, part.map(k => { const d = cur.get("ntf/" + k) || {}; const items = [item, ...(d.items || []).filter(x => x.id !== item.id && !(x.exp && x.exp < todayKSA()))].slice(0, 120); return { id: "ntf/" + k, col: "ntf", data: { items, updatedAt: now }, updated_at: now }; }));
+    await upsert(env, part.map(k => { const d = cur.get("ntf/" + k) || {}; const items = [item, ...(d.items || []).filter(x => x.id !== item.id && x.exp && !(x.exp < todayKSA()))].slice(0, 120); return { id: "ntf/" + k, col: "ntf", data: { items, updatedAt: now }, updated_at: now }; }));
   }
   /* 2) phones / browsers that turned notifications on */
   let pushed = 0, failed = 0;
@@ -630,7 +630,10 @@ async function autoNotify(env, id, d, u) {
       const aud = (d.aud || []).map(a => AUD_ROLE[a]).filter(Boolean); const circ = aud.length && !aud.some(a => a === "par" || a === "stu");
       await notifyUsers(env, { key: "ann:" + id, title: (circ ? "📋 تعميم جديد: " : "📣 إعلان جديد: ") + (d.title || ""), body: String(d.body || "").slice(0, 160), url: circ ? "#circ" : "#ann", kind: circ ? "circ" : "ann", imp: d.urgent ? "urgent" : "normal", exp: day(d.end) || addD(today, 14) }, { roles: aud.length ? aud : ["par", "stu"], grades: d.grades || [], secs: d.secs || [] });
     }
-    if (t === "calendar" && d.published && !d.sealed && d.title) {
+    /* agenda: saving or importing events sends nothing (an imported agenda would flood families);
+       only an event added or moved to the next two days is announced now. The rest come as ONE reminder
+       the day before (see calendarDigest). */
+    if (t === "calendar" && d.published && !d.sealed && d.title && day(d.start) >= today && day(d.start) <= addD(today, 1)) {
       const aud = (d.aud || []).map(a => AUD_ROLE[a]).filter(Boolean);
       await notifyUsers(env, { key: "cal:" + id + ":" + d.start, title: "📆 موعد في الأجندة: " + d.title, body: (d.start || "") + (d.time ? " • " + d.time : ""), url: "#cal", kind: "cal", exp: day(d.end || d.start) || addD(today, 7) }, { roles: aud.length ? aud : ["par", "stu", "tea"], grades: d.grades || [] });
     }
@@ -653,7 +656,19 @@ async function autoNotify(env, id, d, u) {
   } catch (e) { }
 }
 /* scheduled sends (admin) and reminders: processed by the cron trigger, and also opportunistically */
+/* once a day (afternoon, Riyadh time): one notice per audience listing tomorrow's agenda events */
+async function calendarDigest(env) {
+  const now = new Date(Date.now() + 3 * 36e5); if (now.getUTCHours() < 15) return;
+  const tom = addD(todayKSA(), 1);
+  if (!(await claimOnce(env, "srv/sent/calday-" + tom))) return;
+  const ev = (await sbRows(env, "col", ["calendar"], "id,data")).map(r => r.data || {}).filter(e => e.published && !e.sealed && e.title && String(e.start || "").slice(0, 10) <= tom && String(e.end || e.start || "").slice(0, 10) >= tom);
+  const groups = new Map();
+  for (const e of ev) { const aud = [...new Set((e.aud || []).map(a => AUD_ROLE[a]).filter(Boolean))].sort(); const g = [...new Set(e.grades || [])].sort(); const k = (aud.join(",") || "par,stu,tea") + "|" + g.join(",");
+    if (!groups.has(k)) groups.set(k, { roles: aud.length ? aud : ["par", "stu", "tea"], grades: g, list: [] }); groups.get(k).list.push(e.title + (e.time ? " (" + e.time + ")" : "")); }
+  for (const [k, g] of groups) await notifyUsers(env, { key: "calday:" + tom + ":" + k, title: g.list.length > 1 ? `📆 مواعيد الغد (${g.list.length})` : "📆 موعد الغد: " + g.list[0], body: g.list.slice(0, 6).join(" • "), url: "#cal", kind: "cal", exp: tom }, { roles: g.roles, grades: g.grades });
+}
 async function runQueue(env) {
+  await calendarDigest(env).catch(() => {});
   const rows = await sbRows(env, "col", ["ntflog"], "id,data");
   for (const r of rows) { const d = r.data || {}; if (d.state !== "scheduled" || !d.at || Date.parse(d.at) > Date.now()) continue;
     await upsert(env, [{ id: r.id, col: "ntflog", data: { ...d, state: "sending" }, updated_at: new Date().toISOString() }]);
