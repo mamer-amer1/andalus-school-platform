@@ -9,7 +9,7 @@ const LV = { view: 0, interact: 1, admin: 2 };
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
 /* official (external) registration reports: each family writes its own; reviews are admin-only (readable by status id) */
 /* family contact map: the public directory, and each family's own message thread (staff read and reply) */
-RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ntflog", "admin", "admin"]);
+RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ntflog", "admin", "admin"], ["cvplan", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
 RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"]);
 RULES.push(["rtpl", "admin", "admin"], ["extreg", "admin", "admin"], ["extreg/{self}", "view", "view"], ["extrev", "view", "admin"]);
 RULES.push(...CHESS_RULES.map(([p, r, w]) => [p ? "chess/t/" + p : "chess", r, w]));
@@ -332,6 +332,10 @@ async function handleQuery(req, env) {
     res.denied = res.denied.filter(x => x !== "fammsg");
     try { res.cols.fammsg = await famMsgFor(env, u); } catch (e) { res.failed.push("fammsg"); res.err = String(e && e.message || e).slice(0, 160); }
   }
+  if (cols.includes("cvisit") && u.level === LV.interact && res.denied.includes("cvisit")) {
+    res.denied = res.denied.filter(x => x !== "cvisit");
+    try { res.cols.cvisit = await cvFor(env, u); } catch (e) { res.failed.push("cvisit"); res.err = String(e && e.message || e).slice(0, 160); }
+  }
   /* chess: visitors never see other participants' payment state */
   if (uc.level < LV.admin) {
     const isP = id => String(id).startsWith(CH + "players/");
@@ -370,6 +374,14 @@ async function handleWrite(req, env, ctx) {
   if (data === undefined || JSON.stringify(data).length > 2_000_000) return bad("too large");
   /* a family writing its own message thread may only ADD its own messages: it can never change, remove
      or invent a reply from the school (replies go through /api/fammsg/reply) */
+  if (segs(id)[0] === "cvisit" && data && data.pub && data.status !== "cancelled" && !data.force) {
+    const who = x => x.aid ? "a:" + x.aid : "n:" + nName(x.name);
+    const mine = [who({ aid: data.teacherAid, name: data.teacher }), ...(data.visitors || []).map(who)];
+    const clash = (await sbRows(env, "col", ["cvisit"], "id,data")).find(r => { const o = r.data || {}; if (r.id === id || !o.pub || o.status === "cancelled" || o.date !== data.date || +o.p !== +data.p) return false;
+      const theirs = [who({ aid: o.teacherAid, name: o.teacher }), ...(o.visitors || []).map(who)]; return theirs.some(x => mine.includes(x)); });
+    if (clash) return json({ error: "conflict", with: clash.id, teacher: (clash.data || {}).teacher, date: data.date, p: data.p }, 409);
+  }
+  if (segs(id)[0] === "cvisit" && data) delete data.force;
   if (segs(id)[0] === "fammsg" && u.level < LV.admin) {
     const old = (await getDoc(env, id)) || {}; const ot = Array.isArray(old.thread) ? old.thread : []; const nt = Array.isArray(data && data.thread) ? data.thread : [];
     const seen = new Set(ot.map(m => JSON.stringify(m)));
@@ -379,6 +391,7 @@ async function handleWrite(req, env, ctx) {
   }
   await upsert(env, [{ id, col, data, updated_at: new Date().toISOString() }]);
   if (ctx && ["announcements", "calendar", "wppub", "rwppub", "wpsub", "fammsg", "pln"].includes(segs(id)[0])) ctx.waitUntil(autoNotify(env, id, data, u));
+  if (ctx && segs(id)[0] === "cvisit") ctx.waitUntil(cvNotify(env, id, data).catch(() => {}));
   return json({ ok: true });
 }
 
@@ -417,12 +430,15 @@ async function handleAcct(req, env) {
   await new Promise(r => setTimeout(r, 300));
   const code = normDigits(b.code || "").replace(/\s/g, "");
   if (!code) return bad("code", 401);
-  let ok = false, name = "", lead = false;
+  let ok = false, name = "", lead = false, aid = "";
   {
     const ph = intlPhone(b.phone || "");
     if (!/^9665\d{8}$/.test(ph)) return bad("phone", 401);
     const local = "0" + ph.slice(3);
     const rows = await sbRows(env, "col", ["accts"], "id,data");
+    const hitRow = rows.find(r => { const a = r.data || {}; return intlPhone(a.phone) === ph && a.status === "active" && STAFF_ROLES.includes(a.role) &&
+      [normDigits(a.code || "").trim()].some(c => c && (c === code || (intlPhone(code) === ph && c === local))); });
+    if (hitRow) aid = String(hitRow.id).split("/").pop();
     const hit = rows.map(r => r.data || {}).find(a =>
       intlPhone(a.phone) === ph && a.status === "active" && STAFF_ROLES.includes(a.role) &&
       [normDigits(a.code || "").trim()].some(c => c && (c === code || (intlPhone(code) === ph && c === local))));
@@ -431,7 +447,7 @@ async function handleAcct(req, env) {
   if (!ok) return bad("not staff", 401);
   const r = lead ? "sup" : "staff";
   const pid = "a_" + (await sha256hex("pid|" + intlPhone(b.phone || ""))).slice(0, 24);
-  const token = await makeToken(env, { r, n: name, id: pid, exp: Date.now() + 30 * 864e5 });
+  const token = await makeToken(env, { r, n: name, id: pid, aid, exp: Date.now() + 30 * 864e5 });
   return json({ token, role: r, name });
 }
 
@@ -669,6 +685,7 @@ async function calendarDigest(env) {
 }
 async function runQueue(env) {
   await calendarDigest(env).catch(() => {});
+  await cvDaily(env).catch(() => {});
   const rows = await sbRows(env, "col", ["ntflog"], "id,data");
   for (const r of rows) { const d = r.data || {}; if (d.state !== "scheduled" || !d.at || Date.parse(d.at) > Date.now()) continue;
     await upsert(env, [{ id: r.id, col: "ntflog", data: { ...d, state: "sending" }, updated_at: new Date().toISOString() }]);
@@ -797,6 +814,133 @@ ${ctx}`;
   } catch (e) { return bad("ai " + String(e && e.message || e).slice(0, 120), 502); }
 }
 
+/* =====================================================================================
+   Class visits (الزيارات الصفية): plans + visits are administration data. A teacher receives ONLY
+   the visits where they are the visited teacher or a visitor — filtered here, on the server — and the
+   report text only when the administration allowed it. Teachers act through /api/cv/* only.
+   ===================================================================================== */
+const CV_REP_FIELDS = ["goal", "strengths", "practices", "dev", "recs", "plan", "rating", "extra", "files", "domains", "ev", "score", "obs", "rubric", "learned", "applied"];
+const CV_OBJ = ["domains", "ev", "applied"];
+const cvIsMe = (p, u) => {   /* p = {aid, key, name} stored on the visit */
+  const aid = (u.tok && u.tok.aid) || "", pid = u.pid || "", name = nName((u.tok && u.tok.n) || "");
+  if (p.aid) return !!aid && aid === p.aid || (!aid && !!pid && p.key === pid);
+  if (p.key) return !!pid && p.key === pid;
+  return !!name && nName(p.name) === name;           // only when that person had no account at publishing time
+};
+const cvMeIs = (v, u) => ({ t: cvIsMe({ aid: v.teacherAid, key: v.teacherKey, name: v.teacher }, u), vis: (v.visitors || []).some(x => cvIsMe({ aid: x.aid, key: x.key, name: x.name }, u)) });
+const cvRepVisible = v => { const r = v.report || {}; const pv = v.privacy || "approved";
+  if (pv === "never") return false; if (pv === "always") return r.state === "submitted" || r.state === "approved"; return r.state === "approved"; };
+async function cvFor(env, u) {
+  const rows = await sbRows(env, "col", ["cvisit"], "id,data"); const out = [];
+  for (const r of rows) { const v = r.data || {}; if (!v.pub) continue; const me = cvMeIs(v, u); if (!me.t && !me.vis) continue;
+    const d = { ...v }; delete d.log; delete d.adminNote; delete d.notes;
+    if (!me.vis && !cvRepVisible(v)) { d.report = { state: v.report && v.report.state && v.report.state !== "none" ? "hidden" : "none" }; delete d.actions; if (d.meet) d.meet = { at: d.meet.at, place: d.meet.place }; delete d.reportHist; }
+    delete d.signHist;
+    d.me = { teacher: me.t, visitor: me.vis };
+    out.push({ id: r.id, data: d }); }
+  return out;
+}
+async function cvLoad(env, b, u) {
+  const id = cleanPath("cvisit/" + String(b.id || "").replace(/^cvisit\//, "")); if (segs(id).length !== 2) return [null, bad("bad")];
+  const v = await getDoc(env, id); if (!v || !v.pub) return [null, bad("not found", 404)];
+  return [{ id, v, me: u.level >= LV.admin ? { t: true, vis: true, adm: true } : cvMeIs(v, u) }, null];
+}
+const cvLog = (v, u, act, note) => [...(v.log || []), { at: new Date().toISOString(), by: (u.tok && u.tok.n) || "", act, note: String(note || "").slice(0, 300) }].slice(-200);
+async function handleCV(req, env, ctx, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  if (u.level < LV.interact) return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({})); const [X, err] = await cvLoad(env, b, u); if (err) return err;
+  const { id, v, me } = X; const now = new Date().toISOString(); let data = null, note = null;
+  if (p === "/api/cv/report") {
+    if (!me.vis && !me.adm) return bad("forbidden", 403);
+    if (v.status === "cancelled") return bad("cancelled", 409);
+    const cur = v.report || {};
+    if (cur.state === "approved" && !me.adm) {      /* after approval a visitor may only record how the practice was applied later */
+      if (!b.report || !b.report.applied) return bad("locked", 409);
+      const data2 = { ...v, report: { ...cur, applied: b.report.applied }, log: cvLog(v, u, "تحديث تطبيق الممارسات المكتسبة") };
+      await upsert(env, [{ id, col: "cvisit", data: data2, updated_at: now }]); return json({ ok: true });
+    }
+    const rep = { ...cur }; for (const k of CV_REP_FIELDS) if (b.report && b.report[k] !== undefined) rep[k] = k === "files" ? (Array.isArray(b.report.files) ? b.report.files.slice(0, 12).map(f => ({ id: String(f.id || "").slice(0, 80), name: String(f.name || "").slice(0, 120), type: String(f.type || "").slice(0, 60) })) : []) : CV_OBJ.includes(k) ? (b.report[k] && typeof b.report[k] === "object" && JSON.stringify(b.report[k]).length < 20000 ? b.report[k] : {}) : String(b.report[k] ?? "").slice(0, 4000);
+    rep.by = (u.tok && u.tok.n) || rep.by || ""; rep.updatedAt = now;
+    if (b.submit) { rep.state = v.needApproval === false ? "approved" : "submitted"; rep.submittedAt = now; if (rep.state === "approved") rep.approvedAt = now; } else if (!rep.state || rep.state === "none" || rep.state === "returned") rep.state = "draft";
+    data = { ...v, report: rep, status: v.status === "scheduled" || v.status === "postponed" ? "done" : v.status, log: cvLog(v, u, b.submit ? "رفع التقرير" : "حفظ مسودة التقرير") };
+    note = b.submit ? { title: "📝 رُفع تقرير زيارة صفية", body: `${v.teacher} • ${v.subj || ""} • ${v.date}`, to: { roles: ["adm"] } } : null;
+  } else if (p === "/api/cv/seen" || p === "/api/cv/sign") {
+    if (!me.t && !me.adm) return bad("forbidden", 403);
+    if (!cvRepVisible(v)) return bad("not visible", 403);
+    const sg = { ...(v.sign || {}) }; if (!sg.seenAt) sg.seenAt = now;
+    if (p === "/api/cv/sign") {
+      const name = String(b.name || "").trim().slice(0, 120); const img = String(b.img || ""); if (!name && !img) return bad("sign");
+      if (img && (!/^data:image\/png;base64,/.test(img) || img.length > 90000)) return bad("img");
+      Object.assign(sg, { name, img, comment: String(b.comment || "").slice(0, 1500), at: now, state: "signed", ack: true });
+      note = { title: "✍️ وقّع المعلم على تقرير الزيارة", body: `${v.teacher} • ${v.date}`, to: { roles: ["adm"] } };
+    }
+    data = { ...v, sign: sg, log: cvLog(v, u, p === "/api/cv/sign" ? "توقيع المعلم واطلاعه" : "اطلاع المعلم على التقرير", b.comment) };
+  } else if (p === "/api/cv/reflect") {            /* teacher's own reflection, before or after the visit */
+    if (!me.t && !me.adm) return bad("forbidden", 403);
+    const ph = b.phase === "post" ? "post" : "pre"; const R = { ...(v.reflect || {}) };
+    R[ph] = { focus: String(b.focus || "").slice(0, 2000), gained: String(b.gained || "").slice(0, 2000), want: String(b.want || "").slice(0, 2000), at: now };
+    data = { ...v, reflect: R, log: cvLog(v, u, ph === "pre" ? "تأمل المعلم قبل الزيارة" : "تأمل المعلم بعد الزيارة") };
+  } else if (p === "/api/cv/feedback") {           /* confidential: stored apart from the visit, the visitor never sees it */
+    if (!me.t) return bad("forbidden", 403); if (v.fbDone) return bad("done", 409);
+    const n = x => Math.max(1, Math.min(5, +x || 0));
+    await upsert(env, [{ id: "cvfb/" + segs(id)[1], col: "cvfb", data: { visit: segs(id)[1], visitors: (v.visitors || []).map(x => x.name), type: v.type, useful: n(b.useful), quality: n(b.quality), clarity: n(b.clarity), comment: String(b.comment || "").slice(0, 1500), at: now }, updated_at: now }]);
+    data = { ...v, fbDone: true };
+  } else if (p === "/api/cv/action") {             /* improvement plan: the teacher updates progress and evidence */
+    if (!me.t && !me.vis && !me.adm) return bad("forbidden", 403);
+    const A = (v.actions || []).map(a => a.id === b.aid ? { ...a, status: ["open", "doing", "done"].includes(b.status) ? b.status : a.status, evidence: String(b.evidence ?? a.evidence ?? "").slice(0, 2000), files: Array.isArray(b.files) ? b.files.slice(0, 8) : (a.files || []), updatedAt: now } : a);
+    if (!A.some(a => a.id === b.aid)) return bad("not found", 404);
+    data = { ...v, actions: A, log: cvLog(v, u, "تحديث خطة التحسين", (A.find(a => a.id === b.aid) || {}).text) };
+  } else if (p === "/api/cv/meet") {               /* post-visit meeting: the visitor documents it, both confirm */
+    if (!me.t && !me.vis && !me.adm) return bad("forbidden", 403);
+    const M = { ...(v.meet || {}) };
+    if ((me.vis || me.adm) && b.notes) Object.assign(M, { at: String(b.at || M.at || "").slice(0, 40), place: String(b.place || M.place || "").slice(0, 200), agreed: String(b.agreed || "").slice(0, 3000), recs: String(b.recs || "").slice(0, 3000), by: (u.tok && u.tok.n) || "", docAt: now });
+    if (b.ack) { if (me.t) M.tAck = now; if (me.vis) M.vAck = now; }
+    data = { ...v, meet: M, log: cvLog(v, u, b.ack ? "تأكيد محضر اللقاء" : "توثيق لقاء ما بعد الزيارة") };
+  } else if (p === "/api/cv/consent") {            /* the teacher agrees (or not) to share a practice in the practice bank */
+    if (!me.t) return bad("forbidden", 403);
+    data = { ...v, consent: { ok: !!b.ok, at: now }, log: cvLog(v, u, b.ok ? "موافقة المعلم على نشر الممارسة" : "اعتذار المعلم عن نشر الممارسة") };
+  } else return bad("not found", 404);
+  await upsert(env, [{ id, col: "cvisit", data, updated_at: now }]);
+  if (note && ctx) ctx.waitUntil(notifyUsers(env, { key: "cvn:" + id + ":" + note.title + ":" + now, ...note, url: "#cv", kind: "task", exp: addD(todayKSA(), 14), log: false }, note.to).catch(() => {}));
+  return json({ ok: true });
+}
+/* notices for a visit, sent once each: scheduled / cancelled / report waiting for the teacher's signature */
+async function cvKeys(env, people) {     /* feed keys from the CURRENT phone of each linked account */
+  const acc = new Map((await sbRows(env, "col", ["accts"], "id,data")).map(r => [String(r.id).split("/").pop(), r.data || {}]));
+  const out = []; for (const p of people) { const a = p.aid && acc.get(p.aid); if (a && a.phone && a.status === "active") out.push(await staffKey(a.phone)); else if (p.key) out.push(p.key); }
+  return [...new Set(out)];
+}
+async function cvNotify(env, id, d) {
+  if (!d || !d.pub) return; const today = todayKSA();
+  const tk = await cvKeys(env, [{ aid: d.teacherAid, key: d.teacherKey }]); const vk = await cvKeys(env, (d.visitors || []).map(x => ({ aid: x.aid, key: x.key })));
+  const when = `${d.dayName || ""} ${d.date} • الحصة ${d.pName || ((+d.p || 0) + 1)}${d.time ? " (" + d.time + ")" : ""}`;
+  if (d.status === "scheduled" && d.date >= today) {
+    await notifyUsers(env, { key: `cv:${id}:${d.date}:${d.p}:t`, title: "📋 زيارة صفية مجدولة لك", body: `${when} • ${d.subj || ""} ${d.secLabel || ""} • الزائر: ${(d.visitors || []).map(x => x.name).join(" و")}`, url: "#cv", kind: "task", exp: d.date }, { keys: tk, names: tk.length ? [] : [d.teacher] });
+    await notifyUsers(env, { key: `cv:${id}:${d.date}:${d.p}:v`, title: "👁️ زيارة صفية مسندة إليك", body: `${when} • ${d.teacher} • ${d.subj || ""} ${d.secLabel || ""}`, url: "#cv", kind: "task", exp: d.date }, { keys: vk, names: vk.length ? [] : (d.visitors || []).map(x => x.name) });
+  }
+  if (d.status === "cancelled") await notifyUsers(env, { key: `cvx:${id}`, title: "🚫 أُلغيت زيارة صفية", body: when + (d.cancelReason ? " • " + d.cancelReason : ""), url: "#cv", kind: "task", exp: addD(today, 3) }, { keys: [...tk, ...vk], names: [d.teacher, ...(d.visitors || []).map(x => x.name)] });
+  if (d.bankReq && !d.consent) await notifyUsers(env, { key: `cvbank:${id}`, title: "🌟 ممارستك المتميزة مرشحة لبنك الممارسات", body: "وافق على نشرها للزملاء من «زياراتي الصفية».", url: "#cv", kind: "task", exp: addD(today, 14) }, { keys: tk, names: tk.length ? [] : [d.teacher] });
+  if (d.meet && d.meet.at && !d.meet.docAt) await notifyUsers(env, { key: `cvmeet:${id}:${d.meet.at}`, title: "🗣️ لقاء ما بعد الزيارة", body: `${d.meet.at} • ${d.meet.place || ""}`, url: "#cv", kind: "task", exp: addD(today, 14) }, { keys: [...tk, ...vk], names: [d.teacher, ...(d.visitors || []).map(x => x.name)] });
+  if (d.signReq !== false && cvRepVisible(d) && !(d.sign && d.sign.at))
+    await notifyUsers(env, { key: `cvsign:${id}`, title: "✍️ تقرير زيارتك الصفية بانتظار اطلاعك وتوقيعك", body: when, url: "#cv", kind: "task", imp: "high", exp: addD(today, 14) }, { keys: tk, names: tk.length ? [] : [d.teacher] });
+}
+/* daily (afternoon): remind tomorrow's visits, ask today's visitors for their report, flag late reports */
+async function cvDaily(env) {
+  const now = new Date(Date.now() + 3 * 36e5); if (now.getUTCHours() < 14) return;
+  const today = todayKSA(), tom = addD(today, 1);
+  /* no single daily claim: each notice has its own once-only key, and a run sends at most a few new ones,
+     so a large school is served over several 5-minute runs instead of one long (and fragile) run */
+  let budget = 6; const send = async (msg, to) => { if (budget <= 0) return; const r = await notifyUsers(env, msg, to); if (!r.dup) budget--; };
+  const V = (await sbRows(env, "col", ["cvisit"], "id,data")).map(r => ({ id: r.id, ...(r.data || {}) })).filter(v => v.pub && v.status !== "cancelled");
+  for (const v of V.filter(v => v.date === tom)) { const ks = await cvKeys(env, [{ aid: v.teacherAid, key: v.teacherKey }, ...(v.visitors || []).map(x => ({ aid: x.aid, key: x.key }))]);
+    await send({ key: "cvrem:" + v.id + ":" + v.date, title: "⏰ تذكير: زيارة صفية غداً", body: `${v.dayName || ""} ${v.date} • الحصة ${v.pName || ""} • ${v.teacher} • ${v.subj || ""}`, url: "#cv", kind: "task", exp: v.date }, { keys: ks, names: ks.length ? [] : [v.teacher, ...(v.visitors || []).map(x => x.name)] }); }
+  for (const v of V.filter(v => v.date === today && !(v.report && ["submitted", "approved"].includes(v.report.state)))) { const ks = await cvKeys(env, (v.visitors || []).map(x => ({ aid: x.aid, key: x.key })));
+    await send({ key: "cvdone:" + v.id, title: "📝 ارفع تقرير زيارة اليوم", body: `${v.teacher} • ${v.subj || ""} • الحصة ${v.pName || ""}`, url: "#cv", kind: "task", imp: "high", exp: addD(today, 7) }, { keys: ks, names: ks.length ? [] : (v.visitors || []).map(x => x.name) }); }
+  const late = V.filter(v => v.date < today && !(v.report && ["submitted", "approved"].includes(v.report.state)));
+  if (late.length) await send({ key: "cvlate:" + today, title: `⚠️ تقارير زيارات صفية متأخرة (${late.length})`, body: late.slice(0, 5).map(v => `${v.teacher} (${v.date})`).join(" • "), url: "#cv-track", kind: "task", exp: addD(today, 1) }, { roles: ["adm"] });
+}
+
 /* ---------- chess: public self-registration (creates the player directly, with a number) ---------- */
 const CH = "chess/t/";
 function chessNorm(v) { let d = String(v || "").replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g, ""); if (d.startsWith("00966")) d = d.slice(5); if (d.startsWith("966")) d = d.slice(3); if (d.length === 9 && d[0] === "5") d = "0" + d; return d; }
@@ -900,10 +1044,13 @@ async function putAsset(env, id, type, b64) {
 }
 async function handleUpload(req, env) {
   const u0 = await who(req, env); const u = await forChess(env, "chess", u0);
-  if (u.level < LV.admin) return bad("forbidden", 403);
-  const buf = await req.arrayBuffer();
-  if (buf.byteLength > 15 * 1024 * 1024) return bad("too_large", 413);
+  /* administrators upload anything; teachers (e.g. evidence attached to a class-visit report) only
+     pictures, PDF and office documents up to 10 MB */
+  if (u.level < LV.interact) return bad("forbidden", 403);
   const type = (req.headers.get("content-type") || "application/octet-stream").slice(0, 100);
+  if (u.level < LV.admin && !/^(image\/(png|jpe?g|webp|gif|heic)|application\/(pdf|msword|vnd\.openxmlformats-officedocument\.[\w.]+|vnd\.ms-(excel|powerpoint)))$/i.test(type)) return bad("type", 415);
+  const buf = await req.arrayBuffer();
+  if (buf.byteLength > (u.level < LV.admin ? 10 : 15) * 1024 * 1024) return bad("too_large", 413);
   const u8 = new Uint8Array(buf); let s = "";
   for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -942,6 +1089,7 @@ export default {
         if (p === "/api/w") return await handleWrite(req, env, ctx);
         if (p.startsWith("/api/push/")) return await handlePush(req, env, ctx, p);
         if (p === "/api/ai") return await handleAI(req, env);
+        if (p.startsWith("/api/cv/")) return await handleCV(req, env, ctx, p);
         if (p === "/api/login") return await handleLogin(req, env);
         if (p === "/api/import") return await handleImport(req, env);
         if (p === "/api/acct") return await handleAcct(req, env);
