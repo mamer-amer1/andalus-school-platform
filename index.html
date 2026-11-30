@@ -106,7 +106,14 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
   }
   let decT = 0;
   const mo = new MutationObserver(() => { if(decT) return; decT = requestAnimationFrame(() => { decT = 0; try{ decorate(); }catch(e){} }); });
-  document.addEventListener("DOMContentLoaded", () => { try{ decorate(true); }catch(e){} mo.observe(document.body, { childList:true, subtree:true }); });
+  /* one clock for every turning emblem: a redrawn emblem continues at the same angle instead of starting again from 0
+     (runs before the browser paints, so there is no visible jump) */
+  const spinSync = root => { try{ const L = root && root.getAnimations ? root.getAnimations({ subtree:true }) : (document.getAnimations ? document.getAnimations() : []);
+    for(const a of L){ if(a.animationName === "al84spin" && a.startTime !== 0) a.startTime = 0; } }catch(e){} };
+  const spinMo = new MutationObserver(recs => { for(const r of recs) for(const n of r.addedNodes){ if(n.nodeType === 1 && (n.matches(".al84,.herocard") || n.querySelector(".al84,.herocard"))) spinSync(n); } });
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") spinSync(document); });
+  new MutationObserver(() => spinSync(document)).observe(document.documentElement, { attributes:true, attributeFilter:["data-motion"] });
+  document.addEventListener("DOMContentLoaded", () => { try{ decorate(true); }catch(e){} mo.observe(document.body, { childList:true, subtree:true }); spinMo.observe(document.body, { childList:true, subtree:true }); spinSync(document); });
   let UID = LS.get("andalusUid");
   if(!UID || !/^[a-z0-9]{16,64}$/.test(UID)){
     UID = Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
