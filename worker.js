@@ -586,14 +586,47 @@ async function handleFamReply(req, env, ctx) {
   if (ctx) ctx.waitUntil(autoNotify(env, id, data, u));
   return json({ ok: true });
 }
+/* families sign in with the student's national ID only. The ID must belong to a student registered in the platform;
+   the family (brothers and sisters) is found from the parent's phone saved on that student's record. */
+const FAM_TRIES = new Map();   // per-address failed attempts (slows down guessing IDs)
+function famThrottle(ip, failed) {
+  const now = Date.now(); const x = FAM_TRIES.get(ip) || { n: 0, t: now };
+  if (now - x.t > 15 * 60e3) { x.n = 0; x.t = now; }
+  if (failed) { x.n++; FAM_TRIES.set(ip, x); if (FAM_TRIES.size > 5000) FAM_TRIES.clear(); }
+  return x.n;
+}
+const nidOk = v => /^[12]\d{9}$/.test(v);
+async function famByNid(env, nid) {
+  const [studs, accts] = await Promise.all([sbRows(env, "col", ["students"], "id,data"), sbRows(env, "col", ["accts"], "id,data")]);
+  const S = studs.map(r => ({ ...(r.data || {}), id: r.id.split("/").pop() }));
+  const s = S.find(x => normDigits(x.nid || "").replace(/\D/g, "") === nid);
+  let ph = "";
+  if (s) {
+    ph = intlPhone(s.phone) || intlPhone(s.phone2) || "";
+    if (!ph) { const a = accts.map(r => r.data || {}).find(a => a.status === "active" && (a.studentIds || []).includes(s.id) && intlPhone(a.phone)); if (a) ph = intlPhone(a.phone); }
+  } else {
+    /* a student known only from a registration request */
+    const reqs = await sbRows(env, "col", ["requests"], "id,data").catch(() => []);
+    const r = reqs.map(x => x.data || {}).find(x => normDigits(x.nid || "").replace(/\D/g, "") === nid && x.status !== "مرفوض");
+    if (r) ph = intlPhone(r.phone) || "";
+  }
+  if (ph && /^9665\d{8}$/.test(ph)) { const fam = await famOf(env, ph, nid); if (fam.sids.length) return { fam, ph }; }
+  if (s) return { fam: { sids: [s.id], secs: [secOf(s)].filter(Boolean), kids: [{ id: s.id, name: s.name || "", grade: s.grade || "", cls: s.cls || "", sec: secOf(s) }] }, ph };
+  return null;
+}
 async function handleFam(req, env) {
   const b = await req.json().catch(() => ({}));
-  await new Promise(r => setTimeout(r, 300));
-  const ph = intlPhone(b.phone || ""); const code = normDigits(b.code || "").replace(/\D/g, "");
-  if (!/^9665\d{8}$/.test(ph) || !code) return bad("bad", 401);
-  const fam = await famOf(env, ph, code);
-  if (!fam.sids.length) return bad("not found", 401);
-  const token = await makeToken(env, { r: "fam", n: fam.kids.map(k => k.name.split(/\s+/)[0]).join(" و"), id: "f_" + (await sha256hex("fam|" + ph)).slice(0, 24), sids: fam.sids, secs: fam.secs, exp: Date.now() + 30 * 864e5 });
+  const ip = req.headers.get("cf-connecting-ip") || "x";
+  const tries = famThrottle(ip, false);
+  await new Promise(r => setTimeout(r, 300 + Math.min(tries, 10) * 200));
+  if (tries >= 12) return bad("too many", 429);
+  const nid = normDigits(b.nid || "").replace(/\D/g, "");
+  if (!nidOk(nid)) { famThrottle(ip, true); return bad("use nid", 401); }     // phone + code is no longer accepted for families
+  const hit = await famByNid(env, nid);
+  if (!hit || !hit.fam.sids.length) { famThrottle(ip, true); return bad("not found", 401); }
+  const fam = hit.fam;
+  const id = "f_" + (await sha256hex(hit.ph ? "fam|" + hit.ph : "fam|nid|" + nid)).slice(0, 24);   // same id as before for families with a phone (keeps their notifications and messages)
+  const token = await makeToken(env, { r: "fam", n: fam.kids.map(k => k.name.split(/\s+/)[0]).join(" و"), id, sids: fam.sids, secs: fam.secs, exp: Date.now() + 30 * 864e5 });
   return json({ token, role: "fam", kids: fam.kids });
 }
 

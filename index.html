@@ -351,9 +351,10 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
   }
   window.andalusAcctLogin = (phone, code) => staffPass({ kind:"acct", phone, code });
   /* parents / students: a family pass from the server, limited to their own children's classes */
-  window.andalusFamLogin = async (phone, code) => {
+  /* families: the student's national ID only (the server finds the student and the family) */
+  window.andalusFamLogin = async (nid) => {
     if(isAdmin() || ROLE === "staff") return { ok:true, staff:true };
-    try{ const j = await api("/api/fam", { phone, code });
+    try{ const j = await api("/api/fam", { nid: String(nid||"") });
       TOKEN = j.token; ROLE = "fam"; LS.set("andalusTok", TOKEN); LS.set("andalusRole", ROLE); LS.set("andalusFam", JSON.stringify(j.kids||[]));
       notify(); try{ window.dispatchEvent(new Event("andalusfam")); }catch(e){} return { ok:true, kids:j.kids||[] }; }catch(e){ return { ok:false, status:e.status }; } };
   window.andalusHasFam = () => (!!TOKEN && (ROLE === "fam" || ROLE === "staff" || ROLE === "admin"));
@@ -3285,7 +3286,7 @@ window.platFamily=()=>{ const P=(S.session&&S.session.profiles)||[]; const ks=P.
   if(!ks.length&&!srv.length) return null; const pass=!!(window.andalusHasFam&&window.andalusHasFam());
   const kids=(pass&&srv.length?srv:ks.map(k=>({name:k.name,grade:k.grade,cls:k.cls,sec:famSec(k)}))).filter((k,i,a)=>a.findIndex(x=>x.name===k.name)===i);
   return {kids,pass,phone:(S.session&&S.session.phone)||""}; };
-window.platFamVerify=async code=>{ if(!S.session||!window.andalusFamLogin) return false; const r=await window.andalusFamLogin(S.session.phone,code); return !!(r&&r.ok); };
+window.platFamVerify=async code=>{ if(!S.session||!window.andalusFamLogin) return false; const r=await window.andalusFamLogin(code); return !!(r&&r.ok); };
 window.platStaffAccts=()=>S.admin?(S.accts||[]).filter(x=>x.status==="active"&&x.phone&&x.role!=="parent"&&x.role!=="student").map(x=>({id:"acct:"+x.id,name:x.name||"",phone:x.phone,spec:({teacher:"معلم",principal:"قائد المدرسة",deputy:"وكيل",supervisor:"مشرف",coordinator:"منسق",admin:"إداري",staff:"إداري"})[x.role]||""})):[];
 window.platStaff=()=>{ const tp=staffProf(); if(!tp) return null; const a=tpAttrs(tp); return {name:a.name||tp.name||"",role:a.role,lead:LEAD_R.includes(a.role),phone:(S.session&&S.session.phone)||""}; };
 const cmFull=()=>cmAdmin(); /* m23: admin areas need the unified platform admin code */
@@ -4618,7 +4619,7 @@ function rlAdmLinks(box,re){ const v=rlActive()||rlVers().find(x=>x.status!=="ar
 function rlAdmSet(box,re){ const c=rlCfg(); box.innerHTML=`<section class="panel stack" style="gap:12px;max-width:720px"><h2 class="sec-title" style="margin:0">⚙️ إعدادات التعليم عن بُعد</h2>
     <label class="f">إتاحة زر «دخول الحصة» قبل بدايتها بـ (دقيقة)<input class="in num" type="number" min="0" max="60" id="sE" value="${esc(c.early)}" style="max-width:120px"></label>
     <label class="f">إبقاء الدخول متاحاً بعد نهاية الحصة بـ (دقيقة)<input class="in num" type="number" min="0" max="30" id="sG" value="${esc(c.grace)}" style="max-width:120px"></label>
-    <label class="check"><input type="checkbox" id="sL" ${c.requireLogin?"checked":""}> يتطلب دخول ولي الأمر أو الطالب (رقم الجوال، والرمز السري رقم هوية الطالب)، ويرى جدول ابنه فقط</label>
+    <label class="check"><input type="checkbox" id="sL" ${c.requireLogin?"checked":""}> يتطلب دخول ولي الأمر أو الطالب (برقم هوية الطالب)، ويرى جدول ابنه فقط</label>
     <label class="check"><input type="checkbox" id="sA" ${c.linkApprove?"checked":""}> روابط المعلمين تحتاج اعتماد الإدارة قبل ظهورها للطلاب</label>
     <div class="note info small">تفعيل الخدمة لكل معلم من «حسابات الدخول» ← تعديل الحساب ← الخدمات المتاحة («💻 التعليم عن بُعد»). الحساب الموحّد نفسه يعمل هنا.</div>
     <div class="row"><button class="btn primary" id="sSave">حفظ</button></div></section>`;
@@ -4643,22 +4644,20 @@ async function acctTry(phone,code,rem){ try{ if(!S.db) return false; const d=awa
     S.session={phone,updatedAt:L.updatedAt,profiles:found}; try{ if(found.some(p=>p.role!=="student")) sessionStorage.setItem("gaK",JSON.stringify({p:phone,c:codes[0]})); }catch(e){} const raw=JSON.stringify(S.session); try{ sessionStorage.setItem("acct",raw); if(rem) localStorage.setItem("acct",raw); }catch(e){}
     const st=found.find(p=>p.role==="student"); if(st&&st.students&&st.students[0]&&!(S.trainee&&S.trainee.name)){ S.trainee={name:st.students[0].name,grade:st.students[0].grade}; try{ localStorage.setItem("trainee",JSON.stringify(S.trainee)); }catch(e){} }
     if(found.some(p=>p.role!=="student"&&p.role!=="parent")&&window.andalusAcctLogin){ try{ await window.andalusAcctLogin(phone,codes[0]); }catch(e){} }
-    else if(window.andalusFamLogin){ for(const c of codes){ try{ const r=await window.andalusFamLogin(phone,c); if(r&&r.ok) break; }catch(e){} } }
+
     return true; }catch(e){ return false; } }
 function rlLoginBox(el){ el.innerHTML=`<section class="panel stack" style="gap:12px;max-width:520px;margin:auto;width:100%">${S.site.logo?`<div class="rl-logo"><img alt="شعار مدارس الأندلس الأهلية" src="${blob(S.site.logo)}"></div>`:""}<h2 class="sec-title" style="margin:0">🔐 دخول الطالب أو ولي الأمر</h2>
-  <p class="small muted" style="margin:0">اسم المستخدم: رقم الجوال المسجّل لدى المدرسة • الرمز السري: <b>رقم هوية الطالب</b>. بعد الدخول يظهر جدول ابنك فقط.</p>
-  <form class="stack" id="rlLg" style="gap:10px" novalidate><label class="f">رقم الجوال<input class="in num" id="rlP" dir="ltr" inputmode="tel" autocomplete="username" placeholder="05xxxxxxxx"></label>
-  <label class="f">الرمز السري<span class="h">رقم هوية الطالب (10 أرقام)</span><input class="in num" id="rlC" dir="ltr" type="password" inputmode="numeric" maxlength="10" autocomplete="current-password" placeholder="••••••••••"></label>
+  <p class="small muted" style="margin:0">الدخول <b>برقم هوية الطالب فقط</b> كما هو مسجّل لدى المدرسة. بعد الدخول يظهر جدول ابنك فقط.</p>
+  <form class="stack" id="rlLg" style="gap:10px" novalidate><label class="f">رقم هوية الطالب<input class="in num" id="rlC" dir="ltr" type="password" inputmode="numeric" maxlength="10" autocomplete="current-password" placeholder="10 أرقام"></label>
   <label class="check" style="font-weight:400"><input type="checkbox" id="rlR"> تذكرني على هذا الجهاز</label><button class="btn primary" id="rlGo">دخول</button><div id="rlM" role="alert"></div></form>
   <p class="small muted" style="margin:0">المعلمون: <a href="#login" onclick="try{sessionStorage.setItem('afterLogin','#rl-teacher')}catch(e){}">الدخول بالحساب الموحّد</a></p></section>`;
   const q=k=>el.querySelector(k);
-  q("#rlLg").onsubmit=async e=>{ e.preventDefault(); const M=q("#rlM"), b=q("#rlGo"); const ph=normDigits(q("#rlP").value.trim()).replace(/\s|-/g,""), code=normDigits(q("#rlC").value.trim()).replace(/\s|-/g,"");
-    if(!/^(\+?9665|05|5)\d{8}$/.test(ph)){ M.innerHTML='<div class="note bad">اكتب رقم الجوال بصيغة 05xxxxxxxx.</div>'; return; }
-    if(!code){ M.innerHTML='<div class="note bad">اكتب الرمز السري (رقم هوية الطالب).</div>'; return; }
+  q("#rlLg").onsubmit=async e=>{ e.preventDefault(); const M=q("#rlM"), b=q("#rlGo"); const nid=normNid(q("#rlC").value);
+    if(!validNid(nid)){ M.innerHTML='<div class="note bad">'+famNidMsg("format")+'</div>'; return; }
     b.disabled=true; b.textContent="جارٍ التحقق…"; M.innerHTML="";
-    if(await acctTry(ph,code,q("#rlR").checked)){ toast("أهلاً بك"); S.rlF=null; render(); return; }
-    b.disabled=false; b.textContent="دخول"; q("#rlC").value=""; M.innerHTML='<div class="note bad">رقم الجوال أو الرمز غير صحيح، أو الرقم غير مسجّل لدى المدرسة. تواصل مع الإدارة.</div>'; };
-  setTimeout(()=>q("#rlP")?.focus(),30); }
+    const r=await famNidTry(nid,q("#rlR").checked); if(r.ok){ toast("أهلاً بك"); S.rlF=null; render(); return; }
+    b.disabled=false; b.textContent="دخول"; q("#rlC").value=""; M.innerHTML='<div class="note bad">'+famNidMsg(r.why)+'</div>'; };
+  setTimeout(()=>q("#rlC")?.focus(),30); }
 
 /* ---- m23: published days ---- */
 const rlPubDays=v=>Array.isArray(v&&v.pubDays)&&v.pubDays.length?v.pubDays.map(Number):[0,1,2,3,4];
@@ -7714,6 +7713,21 @@ const todayISO=()=>{ const d=new Date(); return d.getFullYear()+"-"+String(d.get
 async function pbk(secret,salt,it){ const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),"PBKDF2",false,["deriveBits"]); return new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:it},k,512)); }
 const acctSecret=(phone,code)=>intlPhone(phone)+"|"+normDigits(code).trim();
 async function bucketOf(phone,pepper){ return (await sha256(pepper+"|"+intlPhone(phone))).slice(0,2); }
+/* families sign in with the student's national ID only: their sign-in data is also kept under the ID */
+const nidSecret=nid=>"nid|"+normNid(nid);
+async function nidBucket(nid,pepper){ return (await sha256(pepper+"|nid|"+normNid(nid))).slice(0,2); }
+async function famNidTry(nid,rem){ nid=normNid(nid); if(!validNid(nid)) return {ok:false,why:"format"};
+  let found=[], L=null; try{ const d=await S.db.doc("site/logins").get(); L=d.exists?d.data():null;
+    if(L&&L.n){ const k=await nidBucket(nid,L.pepper); for(const en of (L.n[k]||[])){ const p=await unseal(nidSecret(nid),en,L.it||PBK_IT); if(p) found.push(p); } } }catch(e){}
+  /* the server decides: the ID must belong to a student registered in the platform */
+  const r=window.andalusFamLogin?await window.andalusFamLogin(nid):null; if(!r||!r.ok) return {ok:false,why:r&&r.status===429?"busy":"nf"};
+  found=[...new Map(found.filter(p=>p.role==="student"||p.role==="parent").map(p=>[JSON.stringify((p.students||[]).map(x=>x.name)),p])).values()];
+  if(!found.length) found=[{role:"student",phone:"",students:(r.kids||[]).map(k=>({name:k.name,grade:k.grade,cls:k.cls,comps:[]}))}];
+  S.session={phone:found[0].phone||"",nid,updatedAt:(L&&L.updatedAt)||"",profiles:found}; const raw=JSON.stringify(S.session);
+  try{ sessionStorage.setItem("acct",raw); if(rem) localStorage.setItem("acct",raw); sessionStorage.removeItem("useL"); }catch(e){}
+  const st=found.find(p=>p.role==="student"); if(st&&st.students&&st.students[0]&&!(S.trainee&&S.trainee.name)){ S.trainee={name:st.students[0].name,grade:st.students[0].grade}; try{ localStorage.setItem("trainee",JSON.stringify(S.trainee)); }catch(e){} }
+  return {ok:true}; }
+const famNidMsg=why=>why==="format"?"رقم الهوية 10 أرقام ويبدأ بـ 1 أو 2.":why==="busy"?"محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.":"رقم الهوية غير مسجّل في المنصة. تأكد من الرقم أو تواصل مع إدارة المدرسة لتسجيله.";
 async function seal(secret,obj){
   const salt=crypto.getRandomValues(new Uint8Array(16)); const bits=await pbk(secret,salt,PBK_IT);
   const key=await crypto.subtle.importKey("raw",bits.slice(32),"AES-GCM",false,["encrypt"]); const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -7777,15 +7791,17 @@ function maybeSync(){ if(!S.admin||!S.db||!S.gotStu||!S.gotReq||!S.gotT||!S.gotA
 async function syncLogins(manual){
   if(S.syncing) return;
   try{ await keysEnsure(); }catch(e){}
-  const accts=buildAccounts(); const fp=await sha256(JSON.stringify(accts));
+  const accts=buildAccounts(); const fp=await sha256(JSON.stringify(accts)+"|nid-login-1");
   if(!manual&&S.acct&&S.acct.fp===fp) return;
   S.syncing=true; S.syncProg=[0,accts.length]; updSyncUI();
   try{
     const pepper=(S.acct&&S.acct.pepper)||hexOf(crypto.getRandomValues(new Uint8Array(16)));
     const b={};
     for(const a of accts){ const e=await seal(acctSecret(a.phone,a.code),a.profile); const k=await bucketOf(a.phone,pepper); (b[k]=b[k]||[]).push(e); S.syncProg[0]++; if(S.syncProg[0]%3===0) updSyncUI(); }
+    const n={}; const seenN=new Set();
+    for(const a of accts){ if(a.profile.role!=="student") continue; for(const nd of [...new Set((a.profile.students||[]).map(stuNid).filter(Boolean))]){ const sig=nd+"|"+JSON.stringify((a.profile.students||[]).map(x=>x.name)); if(seenN.has(sig)) continue; seenN.add(sig); const e=await seal(nidSecret(nd),a.profile); const k=await nidBucket(nd,pepper); (n[k]=n[k]||[]).push(e); } }
     const now=new Date().toISOString();
-    await S.db.doc("site/logins").set({it:PBK_IT,pepper,b,updatedAt:now});
+    await S.db.doc("site/logins").set({it:PBK_IT,pepper,b,n,updatedAt:now});
     const counts={students:accts.filter(a=>a.profile.role==="student").length,teachers:accts.filter(a=>a.profile.role==="teacher").length};
     const next={...(S.acct||{}),fp,pepper,syncedAt:now,counts}; await S.db.doc("secure/accounts").set(next); S.acct=next;
     if(manual) toast("تم تحديث حسابات الدخول");
@@ -7794,20 +7810,40 @@ async function syncLogins(manual){
 }
 function syncStateHtml(){ if(S.syncing&&S.syncProg) return `<span class="pill warn num">جارٍ التحديث ${S.syncProg[0]} / ${S.syncProg[1]}</span>`; const a=S.acct||{}; return a.syncedAt?`<span class="pill ok num">محدّثة • ${esc(fmtTime(a.syncedAt))}</span>`:`<span class="pill warn">لم تُنشأ بعد</span>`; }
 function updSyncUI(){ const el=$("#syncState"); if(el) el.innerHTML=syncStateHtml(); }
-function credMsg(name,phone,parent){ return `السلام عليكم ورحمة الله ${parent?"ولي أمر الطالب "+name:"أ. "+name}،\n\nأصبح بإمكانك الدخول إلى منصة المراكز التنافسية:\n• رقم الجوال: ${normDigits(phone)}\n${parent?"• الرمز السري: رقم هوية الطالب":"• الرقم السري: رقم هويتك (10 أرقام)"}\n\nاضغط «دخول» في القائمة العلوية ثم أدخل البيانات.\nإدارة المراكز التنافسية – الزهراء`; }
+function credMsg(name,phone,parent){ return `السلام عليكم ورحمة الله ${parent?"ولي أمر الطالب "+name:"أ. "+name}،\n\nأصبح بإمكانك الدخول إلى منصة المراكز التنافسية:\n${parent?"• اختر «ولي أمر / طالب» ثم اكتب رقم هوية الطالب فقط":"• رقم الجوال: "+normDigits(phone)+"\n• رمز الدخول: الرمز الذي أرسلته الإدارة"}\n\nاضغط «دخول» في القائمة العلوية ثم أدخل البيانات.\nإدارة المراكز التنافسية – الزهراء`; }
 
 /* public: sign-in page */
 function renderAcctLogin(){
   if(S.session){ location.hash="#me"; return; }
+  let back0=""; try{ back0=sessionStorage.getItem("afterLogin")||""; }catch(e){}
+  let tab=/^#(wp-teacher|wp-admin|rl-teacher|cv|subs)/.test(back0)?"staff":(()=>{ try{ return localStorage.getItem("lgTab")||"fam"; }catch(e){ return "fam"; } })();
   $("#app").innerHTML=`<div class="regbox" style="max-width:480px"><div class="surface login-card">
-    <div class="login-head">${loginLogo("🔐")}<h2>الدخول إلى المنصة</h2><p>اسم المستخدم هو رقم الجوال المسجّل لدى المدرسة، ورمز الدخول هو الرمز الذي أرسلته لك الإدارة.</p></div>
-    <form class="stack" id="acForm" style="gap:14px;padding:24px 28px 28px" novalidate>
+    <div class="login-head">${loginLogo("🔐")}<h2>الدخول إلى المنصة</h2></div>
+    <div class="lg-tabs" role="tablist" style="display:flex;gap:6px;padding:0 28px"><button type="button" role="tab" class="btn" data-lt="fam" style="flex:1;white-space:nowrap;padding-inline:8px">ولي أمر / طالب</button><button type="button" role="tab" class="btn" data-lt="staff" style="flex:1;white-space:nowrap;padding-inline:8px">معلم / إدارة</button></div>
+    <form class="stack" id="famForm" style="gap:14px;padding:20px 28px 28px" novalidate>
+      <p class="small muted" style="margin:0">يدخل ولي الأمر والطالب <b>برقم هوية الطالب فقط</b>، كما هو مسجّل لدى المدرسة.</p>
+      <label class="f">رقم هوية الطالب<input class="in num" id="fmNid" dir="ltr" type="password" inputmode="numeric" maxlength="10" autocomplete="current-password" placeholder="10 أرقام"></label>
+      <label class="check" style="font-weight:400"><input type="checkbox" id="fmRem"> تذكرني على هذا الجهاز</label>
+      <button class="btn primary" type="submit" id="fmGo">دخول</button><div id="fmMsg" role="alert"></div>
+      <p class="small muted" style="margin:0">رقم الهوية غير مسجّل؟ <a href="#contact">تواصل مع إدارة المدرسة</a> لإضافته.</p>
+    </form>
+    <form class="stack" id="acForm" style="gap:14px;padding:20px 28px 28px" novalidate>
+      <p class="small muted" style="margin:0">للمعلمين والإدارة: رقم الجوال المسجّل ورمز الدخول الذي أرسلته الإدارة.</p>
       <label class="f">رقم الجوال<input class="in num" id="acPhone" dir="ltr" inputmode="tel" autocomplete="username" placeholder="05xxxxxxxx"></label>
-      <label class="f">رمز الدخول<span class="h">الرمز الذي أرسلته لك الإدارة. إذا لم يصلك رمز، فولي الأمر والطالب يدخلان برقم هوية الطالب (10 أرقام)</span><input class="in num" id="acCode" dir="ltr" type="password" inputmode="numeric" maxlength="10" autocomplete="current-password" placeholder="••••••"></label>
+      <label class="f">رمز الدخول<input class="in num" id="acCode" dir="ltr" type="password" inputmode="numeric" maxlength="10" autocomplete="current-password" placeholder="••••••"></label>
       <label class="check" style="font-weight:400"><input type="checkbox" id="acRem"> تذكرني على هذا الجهاز</label>
       <button class="btn primary" type="submit" id="acGo">دخول</button><div id="acMsg" role="alert"></div>
       <p class="small muted" style="margin:0"><a href="#" id="acForgot">نسيت رمز الدخول؟</a> • لا تستطيع الدخول؟ <a href="#contact">تواصل مع إدارة المراكز التنافسية</a></p>
     </form></div></div>`;
+  const show=t=>{ tab=t; try{ localStorage.setItem("lgTab",t); }catch(e){} $("#famForm").hidden=t!=="fam"; $("#acForm").hidden=t!=="staff"; document.querySelectorAll("[data-lt]").forEach(b=>{ const on=b.dataset.lt===t; b.classList.toggle("primary",on); b.setAttribute("aria-selected",on); }); setTimeout(()=>(t==="fam"?$("#fmNid"):$("#acPhone"))?.focus(),30); };
+  document.querySelectorAll("[data-lt]").forEach(b=>b.onclick=()=>show(b.dataset.lt)); show(tab);
+  $("#famForm").onsubmit=async e=>{ e.preventDefault(); const msg=$("#fmMsg"), btn=$("#fmGo"); const nid=normNid($("#fmNid").value);
+    if(!validNid(nid)){ msg.innerHTML='<div class="note bad">'+famNidMsg("format")+'</div>'; return; }
+    if(!S.db){ msg.innerHTML='<div class="note bad">تعذّر الاتصال بالمنصة الآن. أعد المحاولة لاحقاً.</div>'; return; }
+    btn.disabled=true; btn.textContent="جارٍ التحقق…"; msg.innerHTML="";
+    const r=await famNidTry(nid,$("#fmRem").checked);
+    if(r.ok){ toast("أهلاً بك في المنصة"); let back=null; try{ back=sessionStorage.getItem("afterLogin"); sessionStorage.removeItem("afterLogin"); }catch(err){} location.hash=back||"#me"; return; }
+    btn.disabled=false; btn.textContent="دخول"; $("#fmNid").value=""; msg.innerHTML='<div class="note bad">'+famNidMsg(r.why)+'</div>'; };
   $("#acForm").onsubmit=async e=>{ e.preventDefault();
     const msg=$("#acMsg"), btn=$("#acGo"); const phone=normDigits($("#acPhone").value.trim()).replace(/\s|-/g,""), code=normNid($("#acCode").value);
     if(!/^(\+?9665|05|5)\d{8}$/.test(phone)){ msg.innerHTML='<div class="note bad">اكتب رقم الجوال بصيغة 05xxxxxxxx.</div>'; return; }
@@ -7817,13 +7853,13 @@ function renderAcctLogin(){
     try{
       const d=await S.db.doc("site/logins").get(); const L=d.exists?d.data():null; const found=[];
       if(L&&L.b){ const k=await bucketOf(phone,L.pepper); for(const en of (L.b[k]||[])){ const p=await unseal(acctSecret(phone,code),en,L.it||PBK_IT); if(p) found.push(p); } }
+      if(found.length&&!found.some(p=>p.role!=="student"&&p.role!=="parent")){ btn.disabled=false; btn.textContent="دخول"; $("#acCode").value=""; msg.innerHTML='<div class="note warn">أولياء الأمور والطلاب يدخلون <b>برقم هوية الطالب فقط</b> من تبويب «ولي أمر / طالب».</div>'; show("fam"); return; }
       if(found.length){
         S.session={phone,updatedAt:L.updatedAt,profiles:found}; const raw=JSON.stringify(S.session);
         try{ const tp=found.find(p=>p.role==="teacher"); if(found.some(p=>p.role!=="student")) sessionStorage.setItem("gaK",JSON.stringify({p:phone,c:code})); if(tp&&(!Array.isArray(tp.svc)||tp.svc.includes("wp"))) sessionStorage.setItem("uc",JSON.stringify({p:phone,c:code})); sessionStorage.removeItem("useL"); }catch(err){}
         try{ sessionStorage.setItem("acct",raw); if($("#acRem").checked) localStorage.setItem("acct",raw); }catch(err){}
         const st=found.find(p=>p.role==="student"); if(st&&st.students[0]&&!(S.trainee&&S.trainee.name)){ S.trainee={name:st.students[0].name,grade:st.students[0].grade}; try{ localStorage.setItem("trainee",JSON.stringify(S.trainee)); }catch(err){} }
-        if(!found.some(p=>p.role==="teacher")&&window.andalusFamLogin){ try{ await window.andalusFamLogin(phone,code); }catch(err){} }
-        else if(window.andalusAcctLogin){ try{ await window.andalusAcctLogin(phone,code); }catch(err){} }
+        if(window.andalusAcctLogin){ try{ await window.andalusAcctLogin(phone,code); }catch(err){} }
         toast("أهلاً بك في المنصة"); let back=null; try{ back=sessionStorage.getItem("afterLogin"); sessionStorage.removeItem("afterLogin"); }catch(err){} location.hash=back||"#me"; return;
       }
     }catch(err){}
@@ -7831,7 +7867,6 @@ function renderAcctLogin(){
     msg.innerHTML='<div class="note bad">رقم الجوال أو رمز الدخول غير صحيح، أو الحساب موقوف. استخدم «نسيت رمز الدخول؟» لطلب رمز جديد.</div>';
   };
   $("#acForgot").onclick=e=>{ e.preventDefault(); acctForgot(normDigits($("#acPhone").value.trim())); };
-  setTimeout(()=>$("#acPhone")?.focus(),30);
 }
 function acctForgot(ph){ const m=document.createElement("div"); m.className="modal"; m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true");
   m.innerHTML=`<div class="box" style="max-width:460px"><div class="mh"><h3>🔑 استعادة رمز الدخول</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:10px">
@@ -7988,7 +8023,7 @@ function admAccounts(el){ const tab=S.acTab||"reg"; const reqs=(S.acctReqs||[]).
       <td class="small">${st.map(s=>esc(s.name)).join("، ")||"—"}${(a.programs||[]).length?`<br><span class="muted">صلاحيات: ${a.programs.map(id=>esc(compById(id)?.name||id)).join("، ")}</span>`:""}</td>
       <td>${{active:'<span class="pill ok">مفعّل</span>',suspended:'<span class="pill warn">موقوف</span>',archived:'<span class="pill">مؤرشف</span>'}[a.status]||""}</td>
       <td><div class="row" style="gap:4px"><button class="btn sm" data-aed="${esc(a.id)}">تعديل</button>${a.status==="active"?`<button class="btn sm wa" data-acred="${esc(a.id)}">بيانات الدخول</button>`:""}<button class="btn sm ghost" data-areset="${esc(a.id)}" title="إعادة تعيين الرمز">🔑</button>${a.verified?"":`<button class="btn sm ghost" data-aver="${esc(a.id)}" title="التحقق من الجوال">✔️</button>`}<button class="btn sm ghost" data-atog="${esc(a.id)}">${a.status==="active"?"إيقاف":"تفعيل"}</button>${a.status!=="archived"?`<button class="btn sm ghost" data-aarc="${esc(a.id)}">أرشفة</button>`:`<button class="btn sm ghost" data-adel="${esc(a.id)}" title="حذف نهائي">🗑</button>`}</div></td></tr>`; }).join("")}</tbody></table></div>`:'<div class="empty">لا توجد حسابات مطابقة. أنشئ حساباً جديداً أو استخدم الإنشاء دفعة واحدة.</div>'}
-    <p class="small muted">الطالب أو ولي الأمر الذي ليس له حساب هنا يبقى يدخل بالطريقة القديمة (جوال ولي الأمر + رقم هوية الطالب) إلى أن يُنشأ له حساب.</p>`;
+    <p class="small muted">الطالب وولي الأمر يدخلان برقم هوية الطالب فقط من تبويب «ولي أمر / طالب» في صفحة الدخول، ويكفي أن يكون رقم الهوية مسجّلاً في «الطلاب وأولياء الأمور».</p>`;
   const q=k=>body.querySelector(k); const reb=()=>admAccounts(el);
   q("#syncNow").onclick=()=>syncLogins(true); q("#acBulk").onclick=acctBulk;
   q("#acF").oninput=e=>{ f.q=e.target.value.trim(); reb(); const n=$("#acF"); n.focus(); n.setSelectionRange(n.value.length,n.value.length); }; q("#acFR").onchange=e=>{ f.role=e.target.value; reb(); }; q("#acFS").onchange=e=>{ if(e.target.value==="noacc"){ const tea=["teacher","principal","deputy","supervisor"].includes(f.role)||f.grp==="tea"||f.grp==="adm"; S.naF={...(S.naF||{mode:"par",gr:"",q:""}),who:tea?"tea":"stu",mode:f.role==="student"||f.grp==="stu"?"stu":"par",gr:"",q:""}; S.acTab="none"; admAccounts(el); return; } f.st=e.target.value; reb(); };
@@ -8053,7 +8088,7 @@ function admAccountsLegacy(el){
   const accts=S.gotStu&&S.gotReq?buildAccounts():[]; const miss=S.gotStu&&S.gotReq?missingNid():[];
   const stu=accts.filter(x=>x.profile.role==="student"); const tea=S.teachers||[]; const q=S.acQ;
   el.innerHTML=`<div class="row" style="justify-content:space-between"><h2 class="sec-title" style="font-size:1.5rem">حسابات الدخول</h2><div class="row"><span id="syncState">${syncStateHtml()}</span><button class="btn primary sm" id="syncNow">تحديث الحسابات الآن</button><a class="btn sm ghost" href="#login">معاينة صفحة الدخول</a></div></div>
-  <div class="note info">الدخول برقم الجوال + رقم الهوية كرقم سري. <b>الطالب وولي الأمر:</b> جوال ولي الأمر المسجّل + رقم هوية الطالب. <b>المعلم:</b> جواله + رقم هويته. تُنشأ حسابات الطلاب تلقائياً لكل طالب له رقم هوية في «الطلاب وأولياء الأمور» أو في طلب التسجيل، وتتحدث تلقائياً ما دامت بوابة الإدارة مفتوحة.</div>
+  <div class="note info"><b>الطالب وولي الأمر:</b> رقم هوية الطالب فقط. <b>المعلم والإدارة:</b> رقم الجوال + رمز الدخول. تُنشأ حسابات الطلاب تلقائياً لكل طالب له رقم هوية في «الطلاب وأولياء الأمور» أو في طلب التسجيل، وتتحدث تلقائياً ما دامت بوابة الإدارة مفتوحة.</div>
   <div class="kpis num"><div class="kpi surface"><b>${tea.filter(t=>t.active!==false&&validNid(t.nid)).length}</b><small>حساب معلم</small></div><div class="kpi surface"><b>${new Set(stu.map(x=>x.profile.students[0].name)).size}</b><small>طالب له حساب</small></div><a href="#admin-students" class="kpi surface ${miss.length?"hot":""}"><b>${miss.length}</b><small>طالب بدون رقم هوية</small></a></div>
   <div class="panel stack" style="gap:12px"><div class="row" style="justify-content:space-between"><h3 class="sec-title" style="font-size:1.05rem">المعلمون</h3><button class="btn primary sm" id="addTea">+ إضافة معلم</button></div>
     ${tea.length?`<div class="adm-list">${tea.map((t,i)=>`<div class="adm-item"><div class="th">${monogram(t.name)}</div><div class="tx"><b>${esc(t.name)}</b><small class="muted">${esc(t.title||"معلم")} • <span class="num" dir="ltr">${esc(t.phone)}</span> • ${(t.comps||[]).map(id=>compById(id)?.name).filter(Boolean).map(esc).join("، ")||"بدون مسابقات"}</small></div>${!validNid(t.nid)?'<span class="pill bad">بدون رقم هوية – لا يستطيع الدخول</span>':`<span class="pill ${t.active===false?"warn":"ok"}">${t.active===false?"موقوف":"مفعّل"}</span>`}<div class="row" style="gap:4px"><a class="btn sm wa" target="_blank" rel="noopener" href="${esc(waLink(t.phone,credMsg(t.name,t.phone,false)))}">إرسال طريقة الدخول</a><button class="btn sm" data-tea-e="${i}">تعديل</button><button class="btn sm danger" data-tea-d="${i}">حذف</button></div></div>`).join("")}</div>`:'<div class="empty" style="padding:16px">أضف المعلمين برقم الجوال ورقم الهوية ليتمكنوا من الدخول ومتابعة طلابهم.</div>'}</div>
@@ -8203,7 +8238,7 @@ function renderQzGate(acad){ const c=compById(acad); const nm=c?c.name:"أكاد
     <div style="font-size:3rem" aria-hidden="true">🔒</div><h2 class="sec-title" style="margin:0">ساحة كويزات ${esc(nm)}</h2>
     <p style="margin:0">هذه الساحة خاصة بأولياء أمور الطلاب المشاركين في ${esc(nm)}، للتدريب على كويزات الأكاديمية وأوراق العمل في المواد الأساسية.</p>
     ${S.session?`<div class="note warn" style="text-align:start">حسابك الحالي غير مرتبط بطالب مسجّل في ${esc(nm)}. إذا كان ابنك مشاركاً فتواصل مع إدارة المراكز التنافسية لإضافته.</div><div class="row" style="justify-content:center"><a class="btn" href="#me">حسابي</a><a class="btn ghost" href="#contact">تواصل مع الإدارة</a></div>`
-      :`<div class="note info" style="text-align:start"><b>طريقة الدخول:</b> رقم جوال ولي الأمر المسجّل في الأكاديمية، والرقم السري هو رقم هوية الطالب.</div><a class="btn primary" href="#login" id="qzGateLogin">تسجيل دخول ولي الأمر ←</a>`}</section></div>`;
+      :`<div class="note info" style="text-align:start"><b>طريقة الدخول:</b> رقم هوية الطالب المسجّل في المنصة.</div><a class="btn primary" href="#login" id="qzGateLogin">تسجيل دخول ولي الأمر ←</a>`}</section></div>`;
   $("#qzGateLogin")?.addEventListener("click",()=>{ try{ sessionStorage.setItem("afterLogin","#qz-"+acad); }catch(e){} }); }
 function qzKidPrefill(){ const k=acadKids("c-tamkeen")[0]||(((S.session&&S.session.profiles)||[]).find(p=>p.role==="student")||{students:[]}).students[0]; return k?{name:k.name.trim().split(/\s+/).slice(0,2).join(" "),grade:k.grade||"",cls:k.cls||""}:{}; }
 function qzSubjBar(acad){ const cs=qzCourseOf(acad), sh=(QZ.sheets||[]).filter(x=>x.academy===acad&&(x.published!==false||qzAdmin())); const cur=S.qzSubj||"";
@@ -11208,7 +11243,7 @@ document.addEventListener("focusout",()=>setTimeout(()=>{ if(isWp()&&rDirty&&!ty
 function wpStaffView(){ return !!(S.canEdit||S.me||adminUser()||(typeof window.platStaff==="function"&&window.platStaff())); }
 function famGate(){ const app=$("#wpApp"); const F=typeof window.platFamily==="function"?window.platFamily():null; const C=cfg();
   const head=`<section class="hero"><div><span class="small" style="opacity:.85">${esc(C.school||"")} • ${esc(C.stage||"")}</span><h1>الخطة الأسبوعية لابنك</h1><p>تظهر لك خطة فصل ابنك فقط بعد تسجيل الدخول.</p></div></section>`;
-  if(!F||!F.kids.length){ app.innerHTML=`<div class="stack">${head}<section class="panel stack" style="gap:10px;text-align:center;padding:26px"><b style="font-size:1.1rem">🔐 سجّل الدخول لعرض خطة فصل ابنك</b><p class="muted" style="margin:0">اسم المستخدم: رقم الجوال المسجّل لدى المدرسة • الرمز السري: رقم هوية الطالب.</p><div><a class="btn primary" href="#login" id="fgLogin">تسجيل الدخول</a></div></section></div>`;
+  if(!F||!F.kids.length){ app.innerHTML=`<div class="stack">${head}<section class="panel stack" style="gap:10px;text-align:center;padding:26px"><b style="font-size:1.1rem">🔐 سجّل الدخول لعرض خطة فصل ابنك</b><p class="muted" style="margin:0">الدخول برقم هوية الطالب فقط، كما هو مسجّل لدى المدرسة.</p><div><a class="btn primary" href="#login" id="fgLogin">تسجيل الدخول</a></div></section></div>`;
     $("#fgLogin").onclick=()=>{ try{ sessionStorage.setItem("afterLogin","#wp"); }catch(e){} }; return true; }
   if(!F.pass){ app.innerHTML=`<div class="stack">${head}<section class="panel stack" style="gap:10px;max-width:520px;margin:auto;width:100%"><b>🔑 تأكيد الدخول (مرة واحدة)</b><p class="small muted" style="margin:0">لحماية بيانات أبنائك أصبحت الخطط تُعرض بعد التحقق من الخادم. اكتب الرمز السري (رقم هوية الطالب) مرة واحدة على هذا الجهاز.</p>
       <form class="row" id="fgF" style="gap:8px"><input class="in num" id="fgC" dir="ltr" type="password" inputmode="numeric" maxlength="10" placeholder="••••••••••" style="max-width:220px" autocomplete="current-password"><button class="btn primary" id="fgGo">تأكيد</button></form><div id="fgM" role="alert"></div></section></div>`;
@@ -12215,20 +12250,38 @@ window.wpTTInfo=()=>({periods:(cfg().periods||[]).length,days:DAYS.slice(),mode:
 
 
 
-function ttIssues(){ const out=[]; const slot={}; const subs=new Set(Object.keys(cfg().subjects||{})); const specMap={عربي:["اللغة العربية","قدرات لفظي / تفكير ناقد","المهارات الحياتية"],إنجليزي:["اللغة الإنجليزية"],رياضيات:["الرياضيات","القدرات"],علوم:["العلوم","المهارات الحياتية","السيرة النبوية"]};
-  sections().forEach(s=>(s.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(!c||!c.t) return; const k=normName(c.t)+"|"+d+"|"+p; (slot[k]=slot[k]||[]).push(s.id); const t=tByName(c.t); if(!t) out.push({sec:s.id,d,p,m:`المعلم «${c.t}» غير موجود في قائمة المعلمين`}); else if(t.spec&&specMap[t.spec]&&!specMap[t.spec].includes(c.s)) out.push({sec:s.id,d,p,m:`مادة «${c.s}» لا تطابق تخصص ${t.name} (${t.spec}) – تأكد من صحتها`}); })));
+/* does a subject fit a teacher's specialty? A warning is raised ONLY when both the subject and the specialty are clearly
+   recognised and belong to different fields. Unknown names, other spellings («رياضيات»/«الرياضيات», «الانجليزية»/«إنجليزي»),
+   combined specialties («إسلامية وقرآن») and pairs the admin approved never raise a warning. */
+const subjKey=v=>String(v||"").toLowerCase().replace(/[\u064B-\u0652\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ة(?=\s|$)/g,"ه").replace(/ى(?=\s|$)/g,"ي").replace(/[()«»"'.]/g," ").replace(/اللغه\s*/g,"").replace(/(^|\s)ال(?=\S{2})/g,"$1").replace(/\s+/g," ").trim();
+const SUBJ_FIELDS={ar:["عربي","لغتي","لفظي","تفكير ناقد","نحو","املاء","خط","بلاغه","ادب"],en:["انجليزي","انجلزي","english"],math:["رياضيات","رياضه","قدرات","كمي","حساب","جبر","هندسه"],sci:["علوم","فيزياء","كيمياء","احياء","مهارات حياتيه","sciences","science"],
+  isl:["اسلامي","دين","قران","تجويد","فقه","توحيد","حديث","تفسير","سيره","تلاوه","شرعي"],soc:["اجتماعيات","اجتماعي","تاريخ","جغرافيا","وطنيه","مواطنه"],cs:["حاسب","حاسوب","رقميه","تقنيه","برمجه","معلومات"],pe:["بدنيه","تربيه رياضيه","لياقه"],art:["فنيه","فن","رسم"],life:["مهارات حياتيه","اسريه","حياتيه"]};
+const fieldsOf=v=>{ const k=subjKey(v); if(!k) return []; return Object.entries(SUBJ_FIELDS).filter(([,ws])=>ws.some(w=>k.includes(w))).map(([f])=>f); };
+function subjFitsSpec(spec,subj){ const a=subjKey(spec), b=subjKey(subj); if(!a||!b) return true;
+  const ok=((S.cfg||{}).specOk)||{}; if(ok[a+"|"+b]) return true;
+  if(b.includes(a)||a.includes(b)) return true;
+  const parts=a.split(/\s*(?:،|,|\/|-|\+|&|\sو(?=\S))\s*/).map(x=>x.trim()).filter(Boolean);
+  const fs=[...new Set(parts.flatMap(fieldsOf))], fb=fieldsOf(subj);
+  if(!fs.length||!fb.length) return true;                     /* not clearly recognised → never warn */
+  return fb.some(f=>fs.includes(f)); }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-spok]"); if(!b) return; e.preventDefault(); const [sp,...rest]=b.dataset.spok.split("|"); specApprove(sp,rest.join("|")); });
+document.addEventListener("change",async e=>{ if(!e.target.matches||!e.target.matches("[data-spoff]")||!e.target.checked) return; if(!await ask("إيقاف فحص تطابق المادة مع تخصص المعلم؟\nتبقى تنبيهات التعارض والمعلم غير الموجود تعمل.","إيقاف")){ e.target.checked=false; return; }
+  try{ await S.db.doc("wp/config").patch([[["specCheck"],false]]); S.cfg={...S.cfg,specCheck:false}; toast("أُوقف فحص التخصص"); render(); }catch(err){ toast("تعذّر الحفظ","bad"); } });
+async function specApprove(spec,subj){ const k=subjKey(spec)+"|"+subjKey(subj); try{ await S.db.doc("wp/config").patch([[["specOk",k],1]]); S.cfg={...S.cfg,specOk:{...((S.cfg||{}).specOk||{}),[k]:1}}; toast("حُفظ: لن يظهر هذا التنبيه مرة أخرى"); render(); }catch(e){ toast("تعذّر الحفظ","bad"); } }
+function ttIssues(){ const out=[]; const slot={};
+  sections().forEach(s=>(s.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(!c||!c.t) return; const k=normName(c.t)+"|"+d+"|"+p; (slot[k]=slot[k]||[]).push(s.id); const t=tByName(c.t); if(!t) out.push({sec:s.id,d,p,m:`المعلم «${c.t}» غير موجود في قائمة المعلمين`}); else if(t.spec&&c.s&&cfg().specCheck!==false&&!subjFitsSpec(t.spec,c.s)) out.push({sec:s.id,d,p,m:`مادة «${c.s}» لا تطابق تخصص ${t.name} (${t.spec}) – تأكد من صحتها`,spec:t.spec,subj:c.s}); })));
   Object.entries(slot).forEach(([k,v])=>{ if(v.length>1){ const [n,d,p]=k.split("|"); out.push({sec:v.join("، "),d:+d,p:+p,m:`تعارض: ${n} في أكثر من فصل في الوقت نفسه`}); } });
   sections().forEach(s=>{ if(!(s.days||[]).some(r=>r&&r.length)) out.push({sec:s.id,d:-1,p:-1,m:"لا يوجد جدول لهذا الفصل"}); });
   return out; }
 function admTT(el){ const secs=sections(); const sid=S.ttSel&&S.tt[S.ttSel]?S.ttSel:(secs[0]||{}).id; const s=S.tt[sid];
   if(!s){ el.innerHTML=`<div class="empty">لا توجد فصول بعد.<br><button class="btn primary" id="secAdd0" style="margin-top:10px">+ إضافة فصل</button> <button class="btn" id="impPdf0" style="margin-top:10px">📄 استيراد الجداول من PDF</button></div>`; $("#secAdd0").onclick=()=>secEditor(null); $("#impPdf0").onclick=()=>importTTPdf(); return; } const iss=ttIssues(); const C=cfg();
   const subjects=subjAll().map(x=>x.name); const tnames=S.teachers.map(t=>t.name).sort((a,b)=>a.localeCompare(b,"ar"));
-  el.innerHTML=`${iss.length?`<div class="note warn small"><b>تنبيهات المراجعة (${iss.length}):</b><ul style="margin:4px 0">${iss.map(i=>`<li>${esc(i.sec)}${i.d>=0?` • ${DAYS[i.d]} الحصة ${i.p+1}`:""}: ${esc(i.m)}</li>`).join("")}</ul></div>`:'<div class="note ok small">لا تعارضات أو بيانات غير واضحة في الجداول.</div>'}
+  el.innerHTML=`${iss.length?`<details class="note warn small" ${iss.length<=8?"open":""}><summary style="cursor:pointer"><b>تنبيهات المراجعة (${iss.length})</b> – اضغط للعرض</summary><ul style="margin:4px 0;max-height:320px;overflow:auto">${iss.map(i=>`<li>${esc(i.sec)}${i.d>=0?` • ${DAYS[i.d]} الحصة ${i.p+1}`:""}: ${esc(i.m)}${i.spec?` <button type="button" class="btn sm ghost" data-spok="${esc(i.spec)}|${esc(i.subj)}" title="هذا الإسناد صحيح">✓ صحيح – لا تنبّه مرة أخرى</button>`:""}</li>`).join("")}</ul>${iss.some(i=>i.spec)?'<label class="check small"><input type="checkbox" data-spoff> إيقاف فحص تطابق المادة مع تخصص المعلم نهائياً</label>':""}</details>`:'<div class="note ok small">لا تعارضات أو بيانات غير واضحة في الجداول.</div>'}
     <section class="panel stack"><div class="row" style="justify-content:space-between"><div class="chips">${secs.map(x=>`<button class="chip sm ${x.id===sid?"on":""}" data-sel="${x.id}">${x.id}</button>`).join("")}</div><div class="row"><button class="btn sm" id="secAdd">+ إضافة فصل</button><button class="btn sm" id="secEd">✎ اسم الفصل ${esc(sid)}</button><button class="btn sm danger" id="secDel">🗑 حذف الفصل ${esc(sid)}</button><button class="btn sm primary" id="impPdf">📄 استيراد الجداول من PDF</button><button class="btn sm" id="imp">📥 استيراد جدول (لصق)</button><button class="btn sm primary" id="ttSave">حفظ جدول ${esc(sid)}</button></div></div>
       <div class="small muted">المصدر: ${esc(s&&s.source||"—")} • آخر تحديث ${fmtDT(s&&s.updatedAt)}</div>
       <div class="tbl"><table class="ttgrid"><thead><tr><th>اليوم</th>${C.periods.map((pp,i)=>`<th>الحصة ${i+1}<br><span class="small muted num">${pp[0]}–${pp[1]}</span></th>`).join("")}</tr></thead><tbody>${DAYS.map((dn,d)=>`<tr><th>${dn}</th>${C.periods.map((_,p)=>{ const c=(s.days[d]||[])[p]||{}; const fl=iss.some(i=>String(i.sec).includes(sid)&&i.d===d&&i.p===p);
         return `<td class="${fl?"flag":""}"><select data-d="${d}" data-p="${p}" data-k="s" aria-label="${dn} الحصة ${p+1} المادة"><option value="">—</option>${subjects.map(x=>`<option ${x===c.s?"selected":""}>${esc(x)}</option>`).join("")}</select><select data-d="${d}" data-p="${p}" data-k="t" aria-label="${dn} الحصة ${p+1} المعلم" style="margin-top:3px"><option value="">—</option>${tnames.map(x=>`<option ${normName(x)===normName(c.t)?"selected":""}>${esc(x)}</option>`).join("")}</select></td>`; }).join("")}</tr>`).join("")}</tbody></table></div></section>
-    <section class="panel stack" style="gap:6px"><b>📄 استيراد ملفات PDF من برنامج Timetables</b><p class="small muted" style="margin:0">سيُبنى الاستخراج الآلي على نموذج ملف PDF الفعلي من برنامج Timetables عند وصوله. حتى ذلك الحين استخدم «استيراد جدول» بلصق الجدول من Excel أو Google Sheets.</p></section>`;
+    <section class="panel stack" style="gap:6px"><b>📄 استيراد ملفات PDF من برنامج aSc Timetables</b><p class="small muted" style="margin:0">استخدم زر «استيراد الجداول من PDF» أعلاه لملف «الجدول العام للشعب الدراسية»، أو «استيراد جدول (لصق)» من Excel أو Google Sheets.</p></section>`;
   $$("[data-sel]").forEach(b=>b.onclick=()=>{ S.ttSel=b.dataset.sel; render(); });
   $("#ttSave").onclick=async()=>{ const days=DAYS.map((_,d)=>{ const row=[]; C.periods.forEach((_,p)=>{ const sv=$(`select[data-d="${d}"][data-p="${p}"][data-k="s"]`).value, tv=$(`select[data-d="${d}"][data-p="${p}"][data-k="t"]`).value; row.push(sv?{s:sv,t:tv}:null); }); while(row.length&&!row[row.length-1]) row.pop(); return row.map(x=>x||{s:"",t:""}); });
     await S.db.doc("wptt/"+sid).set({...s,days,updatedAt:new Date().toISOString(),source:"تعديل يدوي من الإدارة"}); addLog(`تعديل جدول ${sid}`); toast("حُفظ الجدول"); };
