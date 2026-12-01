@@ -1489,7 +1489,14 @@ function hScrollRestore(m){ if(!m||!m.size) return; try{ document.querySelectorA
 /* while a finger is on the screen (swiping a list or tabs), hold background refreshes for a moment */
 ["touchstart","touchmove","wheel","pointerdown"].forEach(ev=>document.addEventListener(ev,()=>{ window.__lastTouch=Date.now(); },{passive:true,capture:true}));
 document.addEventListener("scroll",()=>{ window.__lastTouch=Date.now(); },{passive:true,capture:true});
-function render(){ const __hs=hScrollSnap(); try{ render0(); } finally{ hScrollRestore(__hs); } }
+/* «إدارة الجداول الدراسية» works on ONE of two independent timetables, chosen by the admin: in-person (حضوري) or remote (عن بُعد) */
+function ttWs(){ try{ return sessionStorage.getItem("ttWs")==="r"?"r":"f"; }catch(e){ return S.ttWsMem==="r"?"r":"f"; } }
+function setTtWs(w){ try{ sessionStorage.setItem("ttWs",w); }catch(e){ S.ttWsMem=w; } S.blDraft=null; try{ S.pttSync&&S.pttSync(); }catch(e){} }
+window.andalusTTWs=ttWs;
+const remoteReadyTT=()=>!!(S.wpmd&&S.wpmd.remoteReady);
+/* which bell schedule: the page being edited in «إدارة الجداول», otherwise the one of the study mode parents see */
+const blWs=()=>/^tt/.test(route())?ttWs():(S.wpmd&&S.wpmd.active==="r"&&S.wpmd.remoteReady&&S.rbell?"r":"f");
+function render(){ const __hs=hScrollSnap(); try{ try{ S.pttSync&&S.pttSync(); }catch(e){} render0(); } finally{ hScrollRestore(__hs); } }
 function render0(){
   if(route()==="admin-qz"){ location.replace("#qzm-c-tamkeen"); return; }
   const r=route(), app=$("#app"); updateAcctNav(); try{ document.querySelectorAll("[data-staffonly]").forEach(a=>a.hidden=!isStaff()); document.querySelectorAll("[data-adminonly]").forEach(a=>a.hidden=!S.admin); }catch(e){} if(!/^(rev|tsk)-(my|subj|design)$/.test(r)) S.ppDirty=false; try{ useTick(); }catch(e){} try{ gsFabSync(); }catch(e){}
@@ -3843,10 +3850,12 @@ function ppAutoSync(){ if(!S.admin||!S.db||!S.pttReady||S.ppSyncing||!S.pcfgRead
       let ph=normDigits((w&&w.phone)||(ac&&ac.phone)||(c&&c.phone)||"").replace(/[^\d+]/g,""); if(/^9665\d{8}$/.test(ph)) ph="0"+ph.slice(3); if(/^5\d{8}$/.test(ph)) ph="0"+ph; if(ph) items[a.name]=ph; });
     const P=pcf("tphones")||{}; if(JSON.stringify(items)!==JSON.stringify(P.items||{})) jobs.push(["tphones",{show:P.show!==false,hide:P.hide||[],items}]); }
   if(!jobs.length) return; S.ppSyncing=true; Promise.all(jobs.map(([k,v])=>ppCfgSave(k,v))).catch(()=>{}).finally(()=>{ setTimeout(()=>{ S.ppSyncing=false; try{ ppAutoSync(); }catch(e){} },2500); }); }
-function ppTTBoot(db){ const go=m=>{ if(S.pttMode===m&&S.pttUn) return; S.pttMode=m; try{ S.pttUn&&S.pttUn(); S.wpTUn&&S.wpTUn(); }catch(e){}
+function ppTTBoot(db){ const go=m=>{ if(S.pttMode===m&&S.pttUn) return; S.pttMode=m; S.pttReady=false; S.ptt=[]; try{ S.pttUn&&S.pttUn(); S.wpTUn&&S.wpTUn(); }catch(e){}
     S.pttUn=db.collection(m+"wptt").onSnapshot(sn=>{ S.ptt=sn.docs.map(x=>({...x.data(),id:x.id})); S.pttV=(S.pttV||0)+1; S.pttReady=true; try{ ttTrack(); }catch(e){} try{ if(cmAdmin()&&S.gotGac&&S.gotGax&&S.gotGast) gaSyncSoon(); }catch(e){} rerender(); },()=>{ S.pttReady=true; });
     if(S.admin) S.wpTUn=db.doc(m+"wpsec/teachers").onSnapshot(x=>{ S.wpT=(x.exists&&x.data().items)||[]; S.gotWpT=true; rerender(); },()=>{ S.gotWpT=true; }); };
-  db.doc("wpmode/main").onSnapshot(d=>go(d.exists&&d.data().active==="r"?"r":""),()=>go("")); }
+  const want=()=>/^tt/.test(route())?(ttWs()==="r"&&remoteReadyTT()?"r":""):(S.wpmd&&S.wpmd.active==="r"&&S.wpmd.remoteReady?"r":"");
+  S.pttSync=()=>go(want());
+  db.doc("wpmode/main").onSnapshot(d=>{ S.wpmd=d.exists?d.data():{active:"f"}; go(want()); rerender(); },()=>{ S.wpmd={active:"f"}; go(want()); }); }
 /* ================= login & usage tracking ================= */
 const USE_T={admin:["إدارة","🏫"],teacher:["معلم","👨‍🏫"],student:["طالب","🎒"],parent:["ولي أمر","👪"]};
 function useWho(){ if(cmAdmin()) return {key:"adm-"+tKey(admMe()),name:admMe(),type:"admin",ph:""};
@@ -5557,13 +5566,54 @@ function renderTTC(view){ const app=$("#app"); view=view||"cls";
   if(!S.userKnown||(S.admin&&!S.authLoaded)){ app.innerHTML='<div class="empty">جارٍ التحقق من الصلاحيات…</div>'; return; }
   if(!S.admin){ app.innerHTML='<div class="empty">إدارة الجداول الدراسية متاحة للإدارة فقط.</div>'; return; } if(!cmAdmin()){ renderLogin(); return; }
   gaCssOnce(); try{ gaBoot(); }catch(e){} if(!S.ttPrev) S.ttPrev=null; if(view!=="cls"){ try{ window.wpTTLeave&&window.wpTTLeave(); }catch(e){} }
-  const iss=S.pttReady?ttIssues():[]; const nBad=iss.filter(i=>i.lv==="bad").length;
+  const ws=ttWs(); const rr=remoteReadyTT(); try{ S.pttSync&&S.pttSync(); }catch(e){}
+  const iss=S.pttReady&&(ws==="f"||rr)?ttIssues():[]; const nBad=iss.filter(i=>i.lv==="bad").length;
   app.innerHTML=`<section class="panel stack" style="gap:10px"><div class="row" style="justify-content:space-between;gap:8px"><div><h1 class="sec-title" style="margin:0">🗓️ إدارة الجداول الدراسية</h1><div class="small muted" id="ttSub">${ttSubTxt()}</div></div><span id="ttPill">${ttPillTxt(nBad)}</span></div>
+    <div class="ttws" role="group" aria-label="نوع الجدول"><button type="button" class="btn ${ws==="f"?"primary":""}" data-ttws="f" aria-pressed="${ws==="f"}">🏫 الجدول الحضوري</button><button type="button" class="btn ${ws==="r"?"primary":""}" data-ttws="r" aria-pressed="${ws==="r"}" style="${ws==="r"?"background:#6d28d9;border-color:#6d28d9":""}">💻 جدول التعليم عن بُعد</button>
+      <span class="small muted">${ws==="f"?"تعمل الآن على <b>الجدول الحضوري</b>: يُطبَّق على الخطة الأسبوعية الحضورية فقط.":"تعمل الآن على <b>جدول التعليم عن بُعد</b>: مستقل تماماً، ويُطبَّق على خطة التعليم عن بُعد فقط."}</span></div>
     <nav class="ga-tabs">${TT_TABS.map(([k,l])=>`<a class="btn sm ${k===view?"primary":"ghost"}" href="#tt${k==="cls"?"":"-"+k}">${l}</a>`).join("")}</nav></section><div id="ttBody" class="stack" style="gap:14px"></div>`;
-  const el=$("#ttBody"); if(!S.pttReady&&view!=="cls"){ el.innerHTML='<div class="empty">جارٍ تحميل الجداول…</div>'; return; }
+  document.querySelectorAll("[data-ttws]").forEach(b=>b.onclick=()=>{ if(b.dataset.ttws===ttWs()) return; setTtWs(b.dataset.ttws); try{ window.wpTTLeave&&window.wpTTLeave(); }catch(e){} renderTTC(view); });
+  const el=$("#ttBody");
+  if(ws==="r"&&!rr){ el.innerHTML=`<section class="panel stack" style="gap:10px;border:2px solid #a78bfa"><h2 class="sec-title" style="margin:0">💻 جدول التعليم عن بُعد غير مُنشأ بعد</h2><p class="small" style="margin:0">ينشئ هذا جدولاً <b>مستقلاً تماماً</b> عن الجدول الحضوري: أيام التعليم عن بُعد وعدد حصصها وأوقاتها، وجداول الفصول، وخطة أسبوعية خاصة بها يسلّمها المعلم وتتابعها الإدارة منفصلة عن الحضوري. لا يُنسخ شيء من الجدول الحضوري ولا يتأثر.</p><div class="row"><button class="btn primary" id="ttMkR">💻 إنشاء جدول التعليم عن بُعد</button></div></section>`;
+    el.querySelector("#ttMkR").onclick=async e=>{ e.target.disabled=true; try{ await ttMakeRemote(); S.pttSync&&S.pttSync(); toast("أُنشئ جدول التعليم عن بُعد المستقل"); renderTTC(view); }catch(err){ e.target.disabled=false; toast("تعذّر الإنشاء","bad"); } }; return; }
+  if(!S.pttReady&&view!=="cls"){ el.innerHTML='<div class="empty">جارٍ تحميل الجداول…</div>'; return; }
   ({cls:ttViewCls,bell:el=>admBell(el),tch:ttViewTch,asg:ttViewAsg,chk:ttViewChk,arch:ttViewArch,log:ttViewLog,use:ttViewUse}[view]||ttViewCls)(el,()=>renderTTC(view)); }
-function ttViewCls(el){ el.innerHTML=`<div class="note info small">هنا تُدخل الإدارة جدول كل فصل مرة واحدة (المادة والمعلم لكل حصة)، أو تستورده من ملف. كل الأقسام تستمد منه الإسنادات تلقائياً. التعديلات تُسجَّل في «سجل التعديلات»، ولا تغيّر الدرجات أو الخطط المحفوظة سابقاً.</div><div class="wpx wp-host" style="max-width:100%;overflow:hidden"><div id="ttHost" class="stack" style="min-width:0"></div></div>`;
-  const h=el.querySelector("#ttHost"); if(window.wpTTHost) window.wpTTHost(h); else h.innerHTML='<div class="empty">جارٍ تحميل محرر الجداول…</div>'; }
+function ttViewCls(el){ const ws=ttWs(); const other=ws==="f"?"r":"f"; const N={f:"الجدول الحضوري",r:"جدول التعليم عن بُعد"};
+  const tools=`<details class="panel small" style="padding:8px 12px"><summary style="cursor:pointer"><b>⧉ أدوات النقل بين الجدولين</b> <span class="muted">(للنسخ مرة واحدة فقط – الجدولان يبقيان مستقلين)</span></summary><div class="row" style="gap:8px;margin-top:8px">
+    ${other==="f"||remoteReadyTT()?`<button class="btn sm" id="ttCpIn">⧉ نسخ جداول الفصول من ${N[other]} إلى ${N[ws]}</button>`:""}${ws==="r"?'<button class="btn sm" id="ttRl">📥 جلب من جدول التعليم عن بُعد المنشور (صفحة التعليم عن بُعد)</button>':""}</div>
+    <p class="muted" style="margin:6px 0 0">قبل أي نسخ تُحفظ نسخة احتياطية من ${N[ws]} الحالي في «النسخ والأرشيف». مفيد إذا استوردت جدولاً في المكان الخطأ.</p></details>`;
+  el.innerHTML=tools+`<div class="note info small">هنا تُدخل الإدارة جدول كل فصل مرة واحدة (المادة والمعلم لكل حصة)، أو تستورده من ملف. كل الأقسام تستمد منه الإسنادات تلقائياً. التعديلات تُسجَّل في «سجل التعديلات»، ولا تغيّر الدرجات أو الخطط المحفوظة سابقاً.</div><div class="wpx wp-host" style="max-width:100%;overflow:hidden"><div id="ttHost" class="stack" style="min-width:0"></div></div>`;
+  const h=el.querySelector("#ttHost"); if(window.wpTTHost) window.wpTTHost(h); else h.innerHTML='<div class="empty">جارٍ تحميل محرر الجداول…</div>';
+  el.querySelector("#ttCpIn")?.addEventListener("click",()=>ttCopyFrom(other,ws));
+  el.querySelector("#ttRl")?.addEventListener("click",()=>ttFromRl()); }
+const ttColOf=w=>(w==="r"?"r":"")+"wptt";
+async function ttList(col){ return new Promise((res,rej)=>{ let done=false, u=null; u=S.db.collection(col).onSnapshot(sn=>{ if(done) return; done=true; res(sn.docs.map(d=>({...d.data(),id:d.id}))); setTimeout(()=>{ try{ u&&u(); }catch(x){} },0); },rej); }); }
+async function ttBackup(w,why){ const cur=await ttList(ttColOf(w)); if(!cur.length) return; await S.db.doc("ttarch/"+uid("ta-")).set({name:"نسخة احتياطية تلقائية – "+(w==="r"?"التعليم عن بُعد":"الحضوري")+" – "+why,at:new Date().toISOString(),by:admMe(),mode:w==="r"?"r":"",n:cur.length,data:JSON.stringify(cur)}); }
+async function ttReplace(w,secs,src){ const col=ttColOf(w); const cur=await ttList(col); const keep=new Set(secs.map(x=>x.id)); const at=new Date().toISOString();
+  for(const x of secs){ const {id,...d}=x; await S.db.doc(col+"/"+id).set({...d,updatedAt:at,source:src}); }
+  for(const x of cur){ if(!keep.has(x.id)) await S.db.doc(col+"/"+x.id).delete(); }
+  S.db.doc("ttlog/"+uid("tl-")).set({at,by:admMe(),mode:w==="r"?"r":"",changes:[{sid:"*",m:src+" – "+secs.length+" فصل",n:secs.length}]}).catch(()=>{}); }
+async function ttCopyFrom(from,to){ const N={f:"الجدول الحضوري",r:"جدول التعليم عن بُعد"};
+  const src=await ttList(ttColOf(from)); if(!src.length){ toast(N[from]+" فارغ","bad"); return; }
+  if(!await qzAsk(`نسخ جداول الفصول (${src.length} فصل) من ${N[from]} إلى ${N[to]}؟\nيحل محل جداول الفصول الحالية في ${N[to]} (تُحفظ نسخة احتياطية منها أولاً). ${N[from]} لا يتغير، والخطط المكتوبة لا تُحذف.`,"نسخ",false)) return;
+  try{ await ttBackup(to,"قبل النسخ من "+N[from]); await ttReplace(to,src,"نسخ من "+N[from]); toast("✓ نُسخت جداول الفصول إلى "+N[to]); }catch(e){ toast("تعذّر النسخ: "+(e.message||""),"bad"); } }
+/* the remote live-lesson timetable (صفحة التعليم عن بُعد) → class timetables + bell of the remote workspace */
+async function ttFromRl(){ try{ const c=await S.db.doc("rlcfg/main").get(); const act=c.exists&&c.data().active; if(!act){ toast("لا يوجد جدول تعليم عن بُعد منشور في صفحة التعليم عن بُعد","bad"); return; }
+    const vd=await S.db.doc("rltt/"+act).get(); const v=vd.exists?vd.data():null; const ses=((v&&v.sessions)||[]).filter(x=>rlSecId(x)&&!/^0-|-$/.test(rlSecId(x))&&rlMin(x.start)!=null);
+    if(!ses.length){ toast("الجدول المنشور لا يحتوي حصصاً","bad"); return; }
+    /* periods of each day = its distinct start times, in order */
+    const days=[...new Set(ses.map(x=>+x.day))].filter(d=>d>=0&&d<=4).sort(); const starts={}; days.forEach(d=>{ starts[d]=[...new Set(ses.filter(x=>+x.day===d).map(x=>rlMin(x.start)))].sort((a,b)=>a-b); });
+    const secIds=[...new Set(ses.map(rlSecId))].sort((a,b)=>a.localeCompare(b,"en",{numeric:true}));
+    const secs=secIds.map(id=>{ const [g,c2]=id.split("-"); const rows=[0,1,2,3,4].map(d=>{ const P=starts[d]||[]; const row=P.map(()=>null); ses.filter(x=>rlSecId(x)===id&&+x.day===d).forEach(x=>{ const p=P.indexOf(rlMin(x.start)); if(p>=0) row[p]={s:x.subject||"",t:x.teacher||""}; }); return row; });
+      return {id,grade:+g,sec:+c2,label:(GRADES[+g-1]||"")+" – "+c2,days:rows}; });
+    if(!await qzAsk(`جلب جدول «${v.name||"التعليم عن بُعد"}» المنشور (${secs.length} فصل، ${ses.length} حصة) إلى جدول التعليم عن بُعد؟\nتُحدَّد أيام التعليم عن بُعد وعدد حصص كل يوم وأوقاتها منه. الجدول الحضوري لا يتأثر.`,"جلب",false)) return;
+    if(!remoteReadyTT()) await ttMakeRemote();
+    await ttBackup("r","قبل الجلب من صفحة التعليم عن بُعد"); await ttReplace("r",secs,"جلب من جدول التعليم عن بُعد المنشور");
+    const hm=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`; const dayPeriods={}, dayTimes={};
+    days.forEach(d=>{ dayPeriods[d]=starts[d].length; dayTimes[d]=starts[d].map(st=>{ const e=Math.max(...ses.filter(x=>+x.day===d&&rlMin(x.start)===st).map(x=>rlMin(x.end)||st+40)); return [hm(st),hm(e)]; }); });
+    const main=days.slice().sort((a,b)=>dayPeriods[b]-dayPeriods[a])[0]; const nP=Math.max(...Object.values(dayPeriods));
+    await S.db.doc("rwp/config").update({periods:Array.from({length:nP},(_,i)=>dayTimes[main][i]||days.map(d=>dayTimes[d][i]).find(Boolean)),breakAfter:0,breakTime:["",""],schoolDays:days,dayPeriods,dayTimes,bellAt:new Date().toISOString()});
+    toast("✓ جُلب جدول التعليم عن بُعد: "+days.length+" أيام، حتى "+nP+" حصص يومياً"); }catch(e){ console.error(e); toast("تعذّر الجلب: "+(e.message||""),"bad"); } }
 function ttGrid(cells,label){ const P=ttPeriods(); return `<div class="tbl-wrap"><table class="ga-heat"><thead><tr><th>اليوم</th>${[...Array(P)].map((_,p)=>`<th>ح${p+1}</th>`).join("")}<th>المجموع</th></tr></thead><tbody>${TT_DAYS.map((dn,d)=>{ const row=cells.filter(c=>c.d===d); return `<tr><th>${dn}</th>${[...Array(P)].map((_,p)=>{ const L=row.filter(c=>c.p===p); return `<td class="small" ${L.length>1?'style="background:#fee2e2"':""}>${L.map(c=>label(c)).join("<hr style='margin:2px 0'>")}</td>`; }).join("")}<td class="num">${row.length}</td></tr>`; }).join("")}</tbody></table></div>`; }
 function ttViewTch(el,re){ const T=ttTeachers(); const F=S.ttT=S.ttT||{t:T[0]||""}; if(!T.includes(F.t)) F.t=T[0]||""; const C=ttCells().filter(c=>c.t&&sameName(c.t,F.t));
   el.innerHTML=`<section class="panel ga-filt"><label class="f" style="min-width:240px"><span>المعلم</span><select class="in" id="ttTs">${T.map(t=>`<option ${t===F.t?"selected":""}>${esc(t)}</option>`).join("")}</select></label><span class="small muted">${C.length} حصة أسبوعياً • ${new Set(C.map(c=>c.sid)).size} فصل • ${new Set(C.map(c=>c.sm||c.s)).size} مادة</span><button class="btn sm ghost" id="ttTX">📊 Excel لكل المعلمين</button></section>
@@ -9455,7 +9505,7 @@ function blCompute(g){
   return {rows:out,warn,end:out.length?out[out.length-1].e:start};
 }
 S.bell=S.bell||null;
-const blData=()=>S.bell||blDefault();
+const blData=()=>blWs()==="r"?(S.rbell||{...blDefault(),title:"الجدول الزمني – التعليم عن بُعد"}):(S.bell||blDefault());
 
 /* ---------- poster (canvas) ---------- */
 const BL_C={navy:"#1D3F8F",navy2:"#2459B8",sky:"#17A9D9",pur:"#7A2C7E",pink:"#F6B3D3",pinkT:"#8A1F5C",blueRow:"#BCD5F0",row1:"#DCE5F6",row2:"#E8EEFA",head:"#3F84D4"};
@@ -9538,6 +9588,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest("[data-blx]"); i
 /* ---------- admin editor ---------- */
 S.blG=S.blG||0;
 function admBell(el){
+  if(S.blDraftWs!==blWs()){ S.blDraft=null; S.blDraftWs=blWs(); }
   if(!S.blDraft) S.blDraft=JSON.parse(JSON.stringify(blData()));
   const D=S.blDraft; if(S.blG>=D.groups.length) S.blG=0; const g=D.groups[S.blG], C=blCompute(g);
   const used=new Set(D.groups.flatMap((x,i)=>i===S.blG?[]:x.days||[]));
@@ -9591,10 +9642,10 @@ function admBell(el){
   el.querySelector("#blReset").onclick=()=>{ S.blDraft=null; redraw(); };
   el.querySelector("#blSave").onclick=async()=>{ const bad=D.groups.find(x=>!(x.days||[]).length); if(bad){ toast("حدّد الأيام لكل جدول","bad"); return; }
     const save=JSON.parse(JSON.stringify(D)); save.groups.forEach(x=>{ const C2=blCompute(x); x.rows=x.rows.map((r,i)=>({...r,dur:C2.rows[i].dur})); }); save.updatedAt=new Date().toISOString(); save.by=admMe();
-    try{ await S.db.doc("site/bell").set(save); S.bell=save; S.blDraft=JSON.parse(JSON.stringify(save));
+    const ws=blWs(); try{ await S.db.doc(ws==="r"?"site/rbell":"site/bell").set(save); if(ws==="r") S.rbell=save; else S.bell=save; S.blDraft=JSON.parse(JSON.stringify(save));
       let synced=false; if(el.querySelector("#blSync")?.checked!==false){ try{ await blSyncToTT(save); synced=true; }catch(e){} }
-      toast(synced?"✓ حُفظ الجدول الزمني ونُشر، وطُبّقت الأوقات على الجداول الدراسية":"✓ حُفظ الجدول الزمني ونُشر"); redraw(); }catch(e){ toast("تعذّر الحفظ","bad"); } };
-  const im=el.querySelector("#blImp"); if(im) im.onclick=async()=>{ try{ const d=await S.db.doc("wp/config").get(); const cfg=d.exists?d.data():null; if(!cfg||!(cfg.periods||[]).length){ toast("لا توجد أوقات محفوظة في الجداول الدراسية","bad"); return; }
+      toast(synced?(ws==="r"?"✓ حُفظ جدول التعليم عن بُعد وطُبّقت أيامه وحصصه وأوقاته على خطة التعليم عن بُعد":"✓ حُفظ جدول الحضور وطُبّقت أيام الدوام والحصص والأوقات على الخطة الأسبوعية الحضورية"):"✓ حُفظ الجدول الزمني ونُشر"); redraw(); }catch(e){ toast("تعذّر الحفظ","bad"); } };
+  const im=el.querySelector("#blImp"); if(im) im.onclick=async()=>{ try{ const d=await S.db.doc(blWs()==="r"?"rwp/config":"wp/config").get(); const cfg=d.exists?d.data():null; if(!cfg||!(cfg.periods||[]).length){ toast("لا توجد أوقات محفوظة في الجداول الدراسية","bad"); return; }
       const mm=t=>blMin(String(t||"").padStart(5,"0")); const P=cfg.periods.map(x=>[mm(x[0]),mm(x[1])]).filter(x=>x[0]!=null&&x[1]!=null); if(!P.length){ toast("أوقات الجداول غير مكتملة","bad"); return; }
       const asm=g.rows.find(r=>r.type==="assembly"), pr=g.rows.filter(r=>r.type==="prayer").pop(); const rows=[]; if(asm) rows.push({...asm});
       const gaps=P.slice(1).map((x,i)=>x[0]-P[i][1]); const ba=+cfg.breakAfter||0, bt=(cfg.breakTime||[]).map(mm);
@@ -9602,16 +9653,35 @@ function admBell(el){
       if(pr) rows.push({...pr}); const pg=gaps.filter((v,i)=>!(ba&&i===ba-1)); const gp=pg.length&&pg.every(v=>v===pg[0])?pg[0]:0;
       g.rows=rows; g.mode="fixed"; g.gap=gp>0&&gp<=5?gp:0; g.gapScope="periods"; g.start=blFmt(P[0][0]-(asm?+asm.dur||0:0),"24").padStart(5,"0"); toast("✓ جُلبت أوقات الجداول الدراسية؛ راجعها ثم احفظ"); redraw(); }catch(e){ toast("تعذّر جلب الأوقات","bad"); } };
 }
-/* the class timetables keep one set of times: take them from the group that has Sunday */
-async function blSyncToTT(D){
-  const g=D.groups.find(x=>(x.days||[]).includes(0))||D.groups[0]; if(!g) return; const C=blCompute(g);
+/* the bell schedule drives the weekly plan of the SAME workspace: which days are school days, how many periods each day has
+   and their times. Lessons outside these are hidden from the plan (never deleted). */
+async function blSyncToTT(D,ws){ ws=ws||blWs();
   const hm=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;
-  const periods=[]; let ba=0, bt=["",""];
-  C.rows.forEach(r=>{ if(r.type==="period") periods.push([hm(r.s),hm(r.e)]); else if(r.type==="break"&&!ba&&periods.length){ ba=periods.length; bt=[hm(r.s),hm(r.e)]; } });
-  if(!periods.length) return; if(ba>=periods.length){ ba=0; bt=["",""]; }
-  await S.db.doc("wp/config").update({periods,breakAfter:ba,breakTime:bt});
+  const per=g=>{ const C=blCompute(g); const P=[]; let ba=0, bt=["",""]; C.rows.forEach(r=>{ if(r.type==="period") P.push([hm(r.s),hm(r.e)]); else if(r.type==="break"&&!ba&&P.length){ ba=P.length; bt=[hm(r.s),hm(r.e)]; } }); if(ba>=P.length){ ba=0; bt=["",""]; } return {P,ba,bt}; };
+  const G=(D.groups||[]).filter(g=>(g.days||[]).length&&(g.rows||[]).some(r=>r.type==="period"));
+  if(!G.length) return;
+  const main=G.find(x=>x.days.includes(0))||G.slice().sort((a,b)=>per(b).P.length-per(a).P.length)[0]; const M=per(main);
+  const schoolDays=[...new Set(G.flatMap(g=>g.days.map(Number)))].sort(); const dayPeriods={}, dayTimes={};
+  G.forEach(g=>{ const x=per(g); g.days.forEach(d=>{ dayPeriods[d]=x.P.length; dayTimes[d]=x.P; }); });
+  const nP=Math.max(...Object.values(dayPeriods)); const periods=Array.from({length:nP},(_,i)=>M.P[i]||G.map(g=>per(g).P[i]).find(Boolean));
+  const path=ws==="r"?"rwp/config":"wp/config";
+  if(ws==="r"&&!remoteReadyTT()) await ttMakeRemote();
+  await S.db.doc(path).update({periods,breakAfter:M.ba,breakTime:M.bt,schoolDays,dayPeriods,dayTimes,bellAt:new Date().toISOString()});
 }
-function blBoot(db){ db.doc("site/bell").onSnapshot(d=>{ S.bell=d.exists?d.data():null; if(route()==="bell") renderBell(); },()=>{}); }
+/* create the independent remote workspace (its own settings; nothing is copied from the in-person timetable) */
+async function ttMakeRemote(){ const d=await S.db.doc("wp/config").get(); const c=d.exists?{...d.data()}:{};
+  ["periods","breakAfter","breakTime","schoolDays","dayPeriods","dayTimes","bellAt","specOk"].forEach(k=>delete c[k]);
+  const ex=await S.db.doc("rwp/config").get(); if(!ex.exists) await S.db.doc("rwp/config").set({...c,remote:true,createdAt:new Date().toISOString()});
+  const t=await S.db.doc("rwpsec/teachers").get(); if(!t.exists){ const ft=await S.db.doc("wpsec/teachers").get(); if(ft.exists) await S.db.doc("rwpsec/teachers").set(ft.data()); const fr=await S.db.doc("wp/roster").get(); if(fr.exists) await S.db.doc("rwp/roster").set(fr.data()); }
+  /* the school-week calendar only (numbers, dates, opening/closing) – no plans, reviews, approvals or exam periods */
+  const fw=await ttList("wpweeks"), rw=await ttList("rwpweeks"); const have=new Set(rw.map(x=>String(x.no)));
+  for(const w of fw){ if(w.archived||have.has(String(w.no))) continue; const {id,review,sec,reopen,examSlots,exams,locks,...cal}=w; await S.db.doc("rwpweeks/"+id).set({...cal,remoteCopyAt:new Date().toISOString()}); }
+  const md={...(S.wpmd||{active:"f"}),remoteReady:true,remoteAt:new Date().toISOString()}; await S.db.doc("wpmode/main").set(md); S.wpmd=md; }
+function blBoot(db){ db.doc("site/rbell").onSnapshot(d=>{ S.rbell=d.exists?d.data():null; if(/^(bell|tt-bell)$/.test(route())) rerender(); },()=>{});
+  /* bell schedules saved before the link existed: apply their days / periods to the plan once (admin only) */
+  const once=async(ws,D)=>{ const k="blApplied_"+ws; if(!D||S[k]||!(S.admin&&cmAdmin())) return; S[k]=true; try{ if(ws==="r"&&!remoteReadyTT()) return; const c=await S.db.doc(ws==="r"?"rwp/config":"wp/config").get(); if(c.exists&&!c.data().bellAt) await blSyncToTT(D,ws); }catch(e){} };
+  setTimeout(()=>{ once("f",S.bell); once("r",S.rbell); },6000);
+  db.doc("site/bell").onSnapshot(d=>{ S.bell=d.exists?d.data():null; if(route()==="bell") renderBell(); },()=>{}); }
 
 (()=>{ const st=document.createElement("style"); st.textContent=`.ld-spin{width:38px;height:38px;margin:auto;border-radius:50%;border:4px solid color-mix(in srgb,var(--ds-primary,#17347e) 18%,transparent);border-top-color:var(--ds-primary,#17347e);animation:ldspin .9s linear infinite}@keyframes ldspin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.ld-spin{animation-duration:3s}}`; document.head.appendChild(st); })();
 /* ================= خريطة التواصل لأولياء الأمور (Family contact map) ================= */
@@ -10993,9 +11063,12 @@ const tByName=n=>S.teachers.find(t=>normName(t.name)===normName(n));
 const weekList=()=>Object.values(S.weeks).sort((a,b)=>b.no-a.no);
 const weekDates=w=>{ const a=D0(w.start); return {from:a,to:addDays(a,4),days:[0,1,2,3,4].map(i=>addDays(a,i))}; };
 const ckey=(wk,sec,d,p)=>`${wk}|${sec}|${d}|${p}`;
-function periodTime(p){ const P=cfg().periods[p]; return P?`${P[0]} – ${P[1]}`:""; }
+function periodTime(p,d){ const T=cfg().dayTimes; const P=(T&&d!=null&&T[d]&&T[d][p])||cfg().periods[p]; return P?`${P[0]} – ${P[1]}`:""; }
+/* from the bell schedule («جدول الحضور» / جدول التعليم عن بُعد): days that are not school days and periods a day does not have */
+const notSchoolDay=d=>{ const D=cfg().schoolDays; return Array.isArray(D)&&D.length>0&&!D.map(Number).includes(+d); };
+const beyondDay=(d,p)=>{ const N=cfg().dayPeriods; return !!(N&&N[d]!=null&&+p>=+N[d]); };
 /* all teaching slots of a teacher name */
-function slotsOf(name){ const out=[]; sections().forEach(s=>(s.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(c&&normName(c.t)===normName(name)) out.push({sec:s.id,d,p,s:c.s}); }))); return out; }
+function slotsOf(name){ const out=[]; sections().forEach(s=>(s.days||[]).forEach((row,d)=>{ if(notSchoolDay(d)) return; (row||[]).forEach((c,p)=>{ if(c&&!beyondDay(d,p)&&normName(c.t)===normName(name)) out.push({sec:s.id,d,p,s:c.s}); }); })); return out; }
 /* latest cell value for teacher id across docs */
 function cellOf(tid,key,docs){ let best=null; (docs||S.tdocs).filter(x=>x.tid===tid).forEach(doc=>{ const c=(doc.cells||{})[key]; if(c&&(!best||String(c.at)>String(best.at))) best={...c,_doc:doc._id}; }); return best; }
 function metaOf(tid,wk,docs){ const m={secs:{},log:{}}; (docs||S.tdocs).filter(x=>x.tid===tid).forEach(doc=>{ const x=(doc.meta||{})[wk]; if(!x) return; ["firstAt","lastAt","submittedAt"].forEach(k=>{ if(x[k]&&(!m[k]||(k==="firstAt"?x[k]<m[k]:x[k]>m[k]))) m[k]=x[k]; }); m.edits=(m.edits||0)+(x.edits||0);
@@ -11062,7 +11135,7 @@ function theme(){ const P=window.__platTheme; return P?{...THEMES.andalus,primar
 function fgOn(hex){ const m=/^#?([0-9a-f]{6})$/i.exec(String(hex||"")); if(!m) return "#fff"; const n=parseInt(m[1],16); const c=[n>>16&255,n>>8&255,n&255].map(v=>{ v/=255; return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4); }); const L=.2126*c[0]+.7152*c[1]+.0722*c[2]; return L>.42?"#111827":"#ffffff"; }
 /* days off (per week): {d:{mode:"hide"|"holiday",label}} – data is never deleted, only skipped */
 const offMap=W=>{ const o={}; Object.entries((W&&W.days)||{}).forEach(([d,v])=>{ if(v&&(v.mode==="hide"||v.mode==="holiday")) o[d]={mode:v.mode,label:v.label||""}; }); return o; };
-const isOff=(W,d)=>!!offMap(W)[d];
+const isOff=(W,d)=>!!offMap(W)[d]||notSchoolDay(d);
 /* days closed to teachers (e.g. exam days): W.locks=[{d,secs:"all"|[ids]}] */
 function wkGate(W){ if(!W) return {open:false,k:"none",t:"—"}; const g=W.gate||"auto", n=now();
   if(g==="open") return {open:true,k:"open",t:"🔓 مفتوحة للمعلمين (يدوياً)"}; if(g==="closed") return {open:false,k:"closed",t:"🔒 مغلقة أمام المعلمين (يدوياً)"};
@@ -11087,14 +11160,14 @@ const isLocked=(W,d,sid)=>{ const l=lockAt(W,d); return !!l&&(l.secs==="all"||(A
 /* exam periods closed by the admin: W.examSlots={id:{id,d,g:{"1":[0],"2":[0,1]},title,note,on}} – checked again on the server */
 const exSlots=W=>Object.values((W&&W.examSlots)||{}).filter(x=>x&&x.on!==false);
 function examSlotAt(W,d,p,sid){ const g=String((S.tt[sid]||{}).grade); return exSlots(W).find(x=>+x.d===+d&&((x.g||{})[g]||[]).map(Number).includes(+p))||null; }
-const cellClosed=(W,d,p,sid)=>isLocked(W,d,sid)||!!examSlotAt(W,d,p,sid);
+const cellClosed=(W,d,p,sid)=>isLocked(W,d,sid)||!!examSlotAt(W,d,p,sid)||beyondDay(d,p);
 /* exams announced by the admin: W.exams=[{id,subject,type,d,p,scope:"all"|"g1".."g3"|"secs",secs,note}] */
 const EXAM_TYPES=["اختبار دوري أول","اختبار دوري ثاني","اختبار دوري ثالث","اختبار قصير 1","اختبار قصير 2","اختبار قصير 3","اختبار قصير 4","اختبار نهائي","اختبار عملي","اختبار شفهي","اختبار تجريبي (محاكاة)"];
 function examFor(e,sid){ const sc=S.tt[sid]; if(!sc) return false; if(e.scope==="all") return true; if(/^g[123]$/.test(e.scope)) return +sc.grade===+e.scope.slice(1); return (e.secs||[]).includes(sid); }
 const examScopeTxt=e=>e.scope==="all"?"كل الفصول":/^g[123]$/.test(e.scope)?"كل فصول "+GR[e.scope.slice(1)]+" المتوسط":(e.secs||[]).join("، ");
 function examSummary(rows){ const out=[]; rows.filter(r=>r.ex).sort((a,b)=>a.d-b.d||a.p-b.p).forEach(r=>out.push(`${DAYS[r.d]}: ${r.exl?(r.exl.includes(" – ")?r.exl:r.exl+" – "+r.s):"اختبار "+r.s}`)); (rows.ann||[]).forEach(a=>out.push(`${DAYS[a.d]}: ${a.t}`)); return [...new Set(out)]; }
 function sectionReadiness(sid,wk,docs){ const s=S.tt[sid]; let tot=0,done=0; const miss=[]; const OW=S.weeks[wk]; (s&&s.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(!c||!c.t) return; if(isOff(OW,d)||cellClosed(OW,d,p,sid)) return; tot++; const t=tByName(c.t); const v=t&&cellOf(t.id,ckey(wk,sid,d,p),docs); if(filled(v)) done++; else miss.push({d,p,c}); })); return {tot,done,pct:tot?Math.round(done/tot*100):0,miss}; }
-function compileSection(sid,wk,docs){ const s=S.tt[sid]; const rows=[]; const OW=S.weeks[wk]; const nP=cfg().periods.length; (s&&s.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(!c||!c.s) return; if(isOff(OW,d)||p>=nP) return; const t=tByName(c.t); const v=t?cellOf(t.id,ckey(wk,sid,d,p),docs):null; rows.push({d,p,s:c.s,t:normName(c.t),l:v&&v.l||"",w:v&&v.w||"",n:v&&v.n||"",u:v&&v.u||"",ex:!!(v&&v.ex)}); })); rows.off=offMap(OW);
+function compileSection(sid,wk,docs){ const s=S.tt[sid]; const rows=[]; const OW=S.weeks[wk]; const nP=cfg().periods.length; (s&&s.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(!c||!c.s) return; if(isOff(OW,d)||p>=nP||beyondDay(d,p)) return; const t=tByName(c.t); const v=t?cellOf(t.id,ckey(wk,sid,d,p),docs):null; rows.push({d,p,s:c.s,t:normName(c.t),l:v&&v.l||"",w:v&&v.w||"",n:v&&v.n||"",u:v&&v.u||"",ex:!!(v&&v.ex)}); })); rows.off=offMap(OW);
   const ann=[]; ((OW&&OW.exams)||[]).forEach(e=>{ if(!examFor(e,sid)||isOff(OW,e.d)) return; const hasP=e.p!==""&&e.p!=null; const hit=rows.filter(r=>r.d===+e.d&&(hasP?r.p===+e.p:r.s===e.subject));
     if(hit.length) hit.forEach(r=>{ r.ex=true; r.exl=e.type+(r.s!==e.subject?" – "+e.subject:""); if(e.note) r.exn=e.note; }); else ann.push({d:+e.d,t:`${e.type} – ${e.subject}`,n:e.note||""}); });
   rows.forEach(r=>{ const xs=examSlotAt(OW,r.d,r.p,sid); if(xs){ r.ex=true; r.exl=xs.title||"اختبار"; if(xs.note) r.exn=xs.note; } });
@@ -11369,8 +11442,8 @@ function renderTeacher(){ const app=$("#wpApp"); const me=S.me;
     <div class="chips"><button class="chip sm ${fsec==="all"?"on":""}" data-fs="all">كل الفصول</button>${secs.map(s=>`<button class="chip sm ${fsec===s?"on":""}" data-fs="${s}">${esc(secLabel(s))}</button>`).join("")}</div>
     <div class="cells">${DAYS.map((dn,d)=>{ const date=addDays(D0(W.start),d); if((offs[d]||{}).mode==="holiday"&&slotsOf(t.name).some(x=>x.d===d)) return `<h3 style="font-size:1rem;margin-top:6px">${dn} <span class="small muted">${fmtGs(date)}</span></h3><div class="note info small">🌴 إجازة رسمية${offs[d].label?" – "+esc(offs[d].label):""}</div>`; const ds=view.filter(x=>x.d===d); if(!ds.length) return "";
       return `<h3 style="font-size:1rem;margin-top:6px">${dn} <span class="small muted">${fmtGs(date)}</span></h3>${ds.map(x=>{ const k=ckey(wk,x.sec,x.d,x.p); const c=myCellOf(k)||{}; const dup=dupOf(t,wk,x,c); const xs=examSlotAt(W,x.d,x.p,x.sec); const lk=isLocked(W,x.d,x.sec)||!!xs; const sro=L.ro(x.sec); const R=ro||lk||sro;
-        if(xs) return `<article class="cell exlock" data-k="${esc(k)}" data-lk="1" id="c-${esc(k.replace(/\|/g,"_"))}"><div class="ch"><b>الحصة ${x.p+1} • ${esc(secLabel(x.sec))} • <span style="color:${subjColor(x.s)}">${esc(x.s)}</span></b><span class="small muted num">${esc(periodTime(x.p))}</span></div><div class="exlock-b" role="note">📝 ${esc(xs.title||"اختبار")}<small>حصة مخصصة للاختبار – أغلقتها الإدارة، فلا يلزم إدخال تحضير لها.${xs.note?" "+esc(xs.note):""}</small></div>${c.l||c.w?`<div class="small muted">ما كُتب سابقاً محفوظ ولا يُحذف: ${esc(c.l||"")}${c.w?" • الواجب: "+esc(c.w):""}</div>`:""}</article>`;
-        return `<article class="cell ${filled(c)||lk?"":"miss"} ${c.ex?"exam":""}" data-k="${esc(k)}" ${lk?'data-lk="1" style="opacity:.75"':sro?'data-sro="1"':""} id="c-${esc(k.replace(/\|/g,"_"))}"><div class="ch"><b>الحصة ${x.p+1} • ${esc(secLabel(x.sec))} • <span style="color:${subjColor(x.s)}">${esc(x.s)}</span></b><span class="small muted num">${lk?'<span class="pill info">🔒 مغلق من الإدارة</span> ':sro?'<span class="pill info">📤 مُسلّمة</span> ':""}${esc(periodTime(x.p))}</span></div>
+        if(xs) return `<article class="cell exlock" data-k="${esc(k)}" data-lk="1" id="c-${esc(k.replace(/\|/g,"_"))}"><div class="ch"><b>الحصة ${x.p+1} • ${esc(secLabel(x.sec))} • <span style="color:${subjColor(x.s)}">${esc(x.s)}</span></b><span class="small muted num">${esc(periodTime(x.p,x.d))}</span></div><div class="exlock-b" role="note">📝 ${esc(xs.title||"اختبار")}<small>حصة مخصصة للاختبار – أغلقتها الإدارة، فلا يلزم إدخال تحضير لها.${xs.note?" "+esc(xs.note):""}</small></div>${c.l||c.w?`<div class="small muted">ما كُتب سابقاً محفوظ ولا يُحذف: ${esc(c.l||"")}${c.w?" • الواجب: "+esc(c.w):""}</div>`:""}</article>`;
+        return `<article class="cell ${filled(c)||lk?"":"miss"} ${c.ex?"exam":""}" data-k="${esc(k)}" ${lk?'data-lk="1" style="opacity:.75"':sro?'data-sro="1"':""} id="c-${esc(k.replace(/\|/g,"_"))}"><div class="ch"><b>الحصة ${x.p+1} • ${esc(secLabel(x.sec))} • <span style="color:${subjColor(x.s)}">${esc(x.s)}</span></b><span class="small muted num">${lk?'<span class="pill info">🔒 مغلق من الإدارة</span> ':sro?'<span class="pill info">📤 مُسلّمة</span> ':""}${esc(periodTime(x.p,x.d))}</span></div>
           ${sro?`<div class="note info small row" style="justify-content:space-between;gap:8px;margin:6px 0">📤 خطة ${esc(secLabel(x.sec))} مُسلّمة للإدارة، لذلك الخانات للقراءة فقط.${L.canEdit?`<button type="button" class="btn sm primary" data-unlk="${esc(x.sec)}">✏️ تعديل خطة هذا الفصل</button>`:'<b>لتعديلها اطلب من الإدارة إعادة فتح خطتك.</b>'}</div>`:""}
           <div class="grid2"><label class="f"><span>محتوى الحصة / ما نُفّذ داخل الفصل <small style="color:#b91c1c;font-weight:600">(مطلوب)</small></span><textarea class="in" rows="1" data-f="l" ${R?"readonly":""}>${esc(c.l||"")}</textarea>${dup?`<span class="dupe">⚠️ مطابق لحصة ${esc(dup)} — هل التكرار مقصود؟</span>`:""}${R||!S.ai?"":`<button type="button" class="btn sm ghost" data-ai="l" style="justify-self:start">✨ تحسين الصياغة</button>`}</label>
             <label class="f"><span>الواجب المنزلي <small class="muted" style="font-weight:500">(اختياري)</small></span><textarea class="in" rows="1" data-f="w" ${R?"readonly":""}>${esc(c.w||"")}</textarea>${R||!S.ai?"":`<button type="button" class="btn sm ghost" data-ai="w" style="justify-self:start">✨ تحسين الصياغة</button>`}</label>
@@ -11533,8 +11606,9 @@ async function aiImprove(el,f,btn){ const inp=el.querySelector(`[data-f="${f}"]`
     btn.after(box); const [ok,no]=box.querySelectorAll("button"); ok.onclick=()=>{ inp.value=sug; inp.dispatchEvent(new Event("input")); box.remove(); }; no.onclick=()=>box.remove();
   }catch(e){ toast("المساعد غير متاح الآن","bad"); } finally{ btn.disabled=false; btn.textContent="✨ تحسين الصياغة"; } }
 function previewTeacher(t,wk,secs){ const W=S.weeks[wk]; const docs=S.tdocs.length?S.tdocs:S.myDocs;
-  const M=modal("معاينة الخطة كما يراها ولي الأمر",`<div class="chips" style="margin-bottom:10px">${secs.map((s,i)=>`<button class="chip sm ${i?"":"on"}" data-ps="${s}">${esc(secLabel(s))}</button>`).join("")}</div><div id="pv"></div>`,true);
-  const show=s=>{ M.el.querySelectorAll("[data-ps]").forEach(b=>b.classList.toggle("on",b.dataset.ps===s)); M.el.querySelector("#pv").innerHTML=planDaysHTML(compileSection(s,wk,allDocsForPreview()),{week:W}); };
+  const M=modal("معاينة خطتك كما ستظهر لولي الأمر",`<div class="chips" style="margin-bottom:10px">${secs.map((s,i)=>`<button class="chip sm ${i?"":"on"}" data-ps="${s}">${esc(secLabel(s))}</button>`).join("")}</div><div id="pv"></div>`,true);
+  const show=s=>{ M.el.querySelectorAll("[data-ps]").forEach(b=>b.classList.toggle("on",b.dataset.ps===s)); const all=compileSection(s,wk,allDocsForPreview()); const mine=all.filter(r=>normName(r.t)===normName(t.name)); mine.ann=all.ann; mine.off=all.off;
+    M.el.querySelector("#pv").innerHTML=`<div class="note info small" style="margin-bottom:8px">تظهر هنا حصصك أنت فقط في ${esc(secLabel(s))}.</div>`+(mine.length?planDaysHTML(mine,{week:W}):'<div class="empty">لا توجد حصص لك في هذا الفصل هذا الأسبوع.</div>'); };
   M.el.querySelectorAll("[data-ps]").forEach(b=>b.onclick=()=>show(b.dataset.ps)); show(secs[0]); }
 const allDocsForPreview=()=>{ const m=new Map(); [...S.tdocs,...S.myDocs].forEach(d=>m.set(d._id,d)); return [...m.values()]; };
 
@@ -12243,7 +12317,7 @@ function wpTTDraw(){ const el=S.ttHost; if(!el||!document.body.contains(el)){ S.
     el.innerHTML=`<div class="subtabs" role="tablist" style="margin-bottom:12px">${T.map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===tab}" class="${k===tab?"on":""}" data-ttb="${k}">${l}</button>`).join("")}</div><div id="ttBody" class="stack"></div>`;
     el.querySelectorAll("[data-ttb]").forEach(b=>b.onclick=()=>{ S.ttTab=b.dataset.ttb; wpTTDraw(); }); const body=el.querySelector("#ttBody");
     if(tab==="subj") admSubjects(body); else admTT(body); }catch(e){ console.error(e); el.innerHTML='<div class="note bad">تعذّر عرض الجدول</div>'; } return true; }
-window.wpTTHost=el=>{ S.ttHost=el; if(!S.booted){ S.booted=true; boot(); } wpTTDraw(); };
+window.wpTTHost=el=>{ S.ttHost=el; if(!S.booted){ S.booted=true; boot(); } if(S.raw&&S.modeReady){ const w=wantMode(""); if(w!==S.mode) switchMode(w); } wpTTDraw(); };
 window.wpTTLeave=()=>{ S.ttHost=null; };
 window.wpTTInfo=()=>({periods:(cfg().periods||[]).length,days:DAYS.slice(),mode:S.mode,teachers:(S.teachers||[]).map(t=>t.name)});
 
@@ -12635,6 +12709,7 @@ function adminSearch(q){ const hits=[]; S.tdocs.forEach(d=>Object.entries(d.cell
 const MODES={f:{k:"f",name:"الحضوري",long:"الخطة الأسبوعية الحضورية",icon:"🏫"},r:{k:"r",name:"التعليم عن بُعد",long:"الخطة الأسبوعية – التعليم عن بُعد",icon:"💻"}};
 const activeMode=()=>(S.modeDoc&&S.modeDoc.active==="r"&&S.modeDoc.remoteReady)?"r":"f";
 function wantMode(r){ const ready=!!(S.modeDoc&&S.modeDoc.remoteReady);
+  if(S.ttHost&&!isWp()) return ready&&window.andalusTTWs&&window.andalusTTWs()==="r"?"r":"f";   /* inside «إدارة الجداول»: the timetable the admin chose */
   if(r.startsWith("admin")){ let w=null; try{ w=sessionStorage.getItem("wpWs"); }catch(e){ w=S.wsMem; } return w==="r"||w==="f"?w:activeMode(); }
   if(isSubsR(r)) return activeMode();
   if(r==="teacher"){ let w=null; try{ w=localStorage.getItem("wpTMode"); }catch(e){} return ready&&(w==="r"||w==="f")?w:activeMode(); }
