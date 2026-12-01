@@ -350,6 +350,8 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
     }catch(e){ return false; }
   }
   window.andalusAcctLogin = (phone, code) => staffPass({ kind:"acct", phone, code });
+  /* the identity the SERVER will see (not what the page remembers): role + expiry of the stored pass */
+  window.andalusAuth = () => { if(!TOKEN) return { role:"" }; try{ const p = JSON.parse(decodeURIComponent(escape(atob(TOKEN.split(".")[0].replace(/-/g,"+").replace(/_/g,"/"))))); if(!(p && p.exp > Date.now())) return { role:"", expired:true }; return { role:ROLE, r:p.r, n:p.n || "" }; }catch(e){ return { role:"" }; } };
   /* parents / students: a family pass from the server, limited to their own children's classes */
   /* families: the student's national ID only (the server finds the student and the family) */
   window.andalusFamLogin = async (nid) => {
@@ -7756,6 +7758,11 @@ const PBK_IT=100000;
 const MEDIA_CATS=["المتأهلون","فعالية","تكريم وإنجاز","تدريب"];
 Object.assign(S,{media:[],mediaFilter:"الكل",mediaMore:false,teachers:[],acct:null,session:null,acQ:""});
 try{ S.session=JSON.parse(sessionStorage.getItem("acct")||"null")||JSON.parse(localStorage.getItem("acct")||"null"); }catch(e){}
+/* e.g. a teacher remembered on this phone while the pass stored now is a parent's (signed in by student ID), or an expired pass:
+   the page would show the teacher's plan but every save would be refused → ask to sign in again instead */
+function sessionMatchesPass(){ if(!S.session) return true; const a=window.andalusAuth?window.andalusAuth():{role:"admin"}; const staff=(S.session.profiles||[]).some(p=>p.role!=="student"&&p.role!=="parent");
+  return staff?["staff","admin"].includes(a.role):["fam","staff","admin"].includes(a.role); }
+if(!sessionMatchesPass()){ S.session=null; S.sessionStale=true; try{ sessionStorage.removeItem("acct"); localStorage.removeItem("acct"); sessionStorage.removeItem("uc"); sessionStorage.removeItem("gaK"); }catch(e){} }
 const hexOf=u=>[...u].map(x=>x.toString(16).padStart(2,"0")).join("");
 function b64(buf){ const u=new Uint8Array(buf); let s=""; for(let i=0;i<u.length;i+=8192) s+=String.fromCharCode.apply(null,u.subarray(i,i+8192)); return btoa(s); }
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -7774,7 +7781,7 @@ async function famNidTry(nid,rem){ nid=normNid(nid); if(!validNid(nid)) return {
   found=[...new Map(found.filter(p=>p.role==="student"||p.role==="parent").map(p=>[JSON.stringify((p.students||[]).map(x=>x.name)),p])).values()];
   if(!found.length) found=[{role:"student",phone:"",students:(r.kids||[]).map(k=>({name:k.name,grade:k.grade,cls:k.cls,comps:[]}))}];
   S.session={phone:found[0].phone||"",nid,updatedAt:(L&&L.updatedAt)||"",profiles:found}; const raw=JSON.stringify(S.session);
-  try{ sessionStorage.setItem("acct",raw); if(rem) localStorage.setItem("acct",raw); sessionStorage.removeItem("useL"); }catch(e){}
+  try{ sessionStorage.setItem("acct",raw); if(rem) localStorage.setItem("acct",raw); else localStorage.removeItem("acct"); sessionStorage.removeItem("useL"); sessionStorage.removeItem("uc"); sessionStorage.removeItem("gaK"); }catch(e){}
   const st=found.find(p=>p.role==="student"); if(st&&st.students&&st.students[0]&&!(S.trainee&&S.trainee.name)){ S.trainee={name:st.students[0].name,grade:st.students[0].grade}; try{ localStorage.setItem("trainee",JSON.stringify(S.trainee)); }catch(e){} }
   return {ok:true}; }
 const famNidMsg=why=>why==="format"?"رقم الهوية 10 أرقام ويبدأ بـ 1 أو 2.":why==="busy"?"محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.":"رقم الهوية غير مسجّل في المنصة. تأكد من الرقم أو تواصل مع إدارة المدرسة لتسجيله.";
@@ -7868,7 +7875,7 @@ function renderAcctLogin(){
   let back0=""; try{ back0=sessionStorage.getItem("afterLogin")||""; }catch(e){}
   let tab=/^#(wp-teacher|wp-admin|rl-teacher|cv|subs)/.test(back0)?"staff":(()=>{ try{ return localStorage.getItem("lgTab")||"fam"; }catch(e){ return "fam"; } })();
   $("#app").innerHTML=`<div class="regbox" style="max-width:480px"><div class="surface login-card">
-    <div class="login-head">${loginLogo("🔐")}<h2>الدخول إلى المنصة</h2></div>
+    <div class="login-head">${loginLogo("🔐")}<h2>الدخول إلى المنصة</h2></div>${S.sessionStale?'<div class="note warn small" style="margin:0 28px">انتهت جلسة دخولك على هذا الجهاز أو تغيّر الحساب المستخدم فيه. سجّل الدخول مرة أخرى.</div>':""}
     <div class="lg-tabs" role="tablist" style="display:flex;gap:6px;padding:0 28px"><button type="button" role="tab" class="btn" data-lt="fam" style="flex:1;white-space:nowrap;padding-inline:8px">ولي أمر / طالب</button><button type="button" role="tab" class="btn" data-lt="staff" style="flex:1;white-space:nowrap;padding-inline:8px">معلم / إدارة</button></div>
     <form class="stack" id="famForm" style="gap:14px;padding:20px 28px 28px" novalidate>
       <p class="small muted" style="margin:0">يدخل ولي الأمر والطالب <b>برقم هوية الطالب فقط</b>، كما هو مسجّل لدى المدرسة.</p>
@@ -7909,7 +7916,9 @@ function renderAcctLogin(){
         try{ const tp=found.find(p=>p.role==="teacher"); if(found.some(p=>p.role!=="student")) sessionStorage.setItem("gaK",JSON.stringify({p:phone,c:code})); if(tp&&(!Array.isArray(tp.svc)||tp.svc.includes("wp"))) sessionStorage.setItem("uc",JSON.stringify({p:phone,c:code})); sessionStorage.removeItem("useL"); }catch(err){}
         try{ sessionStorage.setItem("acct",raw); if($("#acRem").checked) localStorage.setItem("acct",raw); }catch(err){}
         const st=found.find(p=>p.role==="student"); if(st&&st.students[0]&&!(S.trainee&&S.trainee.name)){ S.trainee={name:st.students[0].name,grade:st.students[0].grade}; try{ localStorage.setItem("trainee",JSON.stringify(S.trainee)); }catch(err){} }
-        if(window.andalusAcctLogin){ try{ await window.andalusAcctLogin(phone,code); }catch(err){} }
+        if(window.andalusAcctLogin&&found.some(p=>p.role!=="student"&&p.role!=="parent")){ let okS=false; try{ okS=await window.andalusAcctLogin(phone,code); }catch(err){}
+          if(!okS){ S.session=null; try{ sessionStorage.removeItem("acct"); localStorage.removeItem("acct"); sessionStorage.removeItem("uc"); sessionStorage.removeItem("gaK"); }catch(err){} btn.disabled=false; btn.textContent="دخول";
+            msg.innerHTML='<div class="note bad">'+(navigator.onLine===false?"لا يوجد اتصال بالإنترنت. أعد المحاولة.":"تعذّر تأكيد حسابك من الخادم. ربما غيّرت الإدارة رمز الدخول أو أوقفت الحساب – اطلب رمزاً جديداً من «نسيت رمز الدخول؟».")+'</div>'; return; } }
         toast("أهلاً بك في المنصة"); let back=null; try{ back=sessionStorage.getItem("afterLogin"); sessionStorage.removeItem("afterLogin"); }catch(err){} location.hash=back||"#me"; return;
       }
     }catch(err){}
@@ -7941,6 +7950,7 @@ function acctChangeCode(){ const P=(S.session&&S.session.profiles)||[]; const a=
     if(!S.db||!S.uid){ M.innerHTML='<div class="note warn">لتغيير الرمز من هنا يلزم تسجيل الدخول إلى حساب Claude. يمكنك طلب التغيير من الإدارة.</div>'; return; }
     try{ await S.db.doc("acctreq/"+S.uid).set({kind:"change",acct:a.id,phone:S.session.phone,old:v("#ccO"),neu:v("#ccN"),at:new Date().toISOString()}); M.innerHTML='<div class="note ok">استُلم طلب تغيير الرمز. يُفعَّل الرمز الجديد تلقائياً عند تحديث الحسابات، وحتى ذلك الحين يبقى رمزك الحالي صالحاً.</div>'; }
     catch(e){ M.innerHTML='<div class="note bad">تعذّر إرسال الطلب. أعد المحاولة.</div>'; } }; }
+window.acctLogoutKeepPlan=()=>{ S.session=null; try{ window.andalusDropFam&&window.andalusDropFam(); }catch(e){} try{ sessionStorage.removeItem("acct"); localStorage.removeItem("acct"); sessionStorage.removeItem("uc"); sessionStorage.removeItem("gaK"); }catch(e){} };
 function acctLogout(){ S.session=null; try{ window.andalusDropStaff&&window.andalusDropStaff(); }catch(e){} try{ sessionStorage.removeItem("acct"); localStorage.removeItem("acct"); sessionStorage.removeItem("uc"); sessionStorage.removeItem("gaK"); S.gaPkg=null; sessionStorage.removeItem("useL"); localStorage.removeItem("wpMe"); }catch(e){} toast("تم تسجيل الخروج"); location.hash="#login"; }
 function updateAcctNav(){
   const a=$("#navAcct"); if(!a) return; const p=(S.session&&S.session.profiles)||[];
@@ -11408,8 +11418,12 @@ function updProgress(){ if(updT) return; updT=requestAnimationFrame(()=>{ updT=0
 function renderTeacher(){ const app=$("#wpApp"); const me=S.me;
   if(!S.db||!S.uid){ app.innerHTML=`<div class="login panel stack"><h2 class="h2">دخول المعلمين</h2><div class="note warn">لحفظ الخطة يلزم فتح المنصة بحساب يملك صلاحية الاستخدام. تواصل مع الإدارة.</div></div>`; return; }
   if(!me) return teacherLogin();
+  { const au=window.andalusAuth?window.andalusAuth():{role:"staff"}; if(!S.canEdit&&(S.authBad||!["staff","admin"].includes(au.role))){
+    const np=Object.keys(pend).length;
+    app.innerHTML=`<div class="login panel stack"><h2 class="h2">أعد تسجيل الدخول لحفظ خطتك</h2><div class="note warn small">${au.expired?"انتهت صلاحية دخولك على هذا الجهاز.":au.role==="staff"?"رفض الخادم حفظ خطتك بجلسة الدخول الحالية (ربما غيّرت الإدارة رمز دخولك أو حالة حسابك).":"الحساب المسجّل حالياً على هذا الجهاز ليس حساب معلم (مثلاً دخل ولي أمر برقم الهوية من الجهاز نفسه)، لذلك يرفض الخادم حفظ الخطة."}${np?` <b>تعديلاتك غير المرفوعة (${np}) محفوظة على هذا الجهاز وستُرفع بعد الدخول.</b>`:""}</div><div><button class="btn primary" id="reLog">🔐 تسجيل الدخول بحساب المعلم</button></div></div>`;
+    $("#reLog").onclick=()=>{ try{ sessionStorage.setItem("afterLogin",location.hash||"#wp-teacher"); localStorage.setItem("lgTab","staff"); }catch(e){} S.authBad=false; try{ window.acctLogoutKeepPlan?window.acctLogoutKeepPlan():null; }catch(e){} location.hash="#login"; }; return; } }
   if(!S.myLoaded){ app.innerHTML=S.myLoadErr?'<div class="note warn">تعذّر تحميل خطتك الآن بسبب الاتصال. تعديلاتك غير المرفوعة محفوظة على هذا الجهاز، ونعيد المحاولة تلقائياً…</div>':'<div class="empty">جارٍ تحميل خطتك المحفوظة…</div>'; return; }
-  pendLoad();
+  pendLoad(); if(Object.keys(pend).length&&!flushP&&!saveT){ saveT=setTimeout(()=>{ saveT=null; flushSave(); },700); }
   const t=me; const wks=weekList().filter(w=>!w.archived&&(w.gate==="open"||!w.openAt||Date.parse(w.openAt)<=now())); const sel=lsGet("wpTWeek",null);
   const W=wks.find(w=>w.no===sel)||wks[0];
   if(!W){ app.innerHTML=`<div class="stack"><div class="row" style="justify-content:space-between"><h2 class="h2">مرحباً أ. ${esc(t.name)}</h2><button class="btn sm" id="out">تسجيل الخروج</button></div><div class="empty">لا يوجد أسبوع مفتوح للتخطيط حالياً. ستظهر الخطة هنا عندما تفتح الإدارة الأسبوع.</div></div>`; $("#out").onclick=logoutTeacher; return; }
@@ -11494,7 +11508,7 @@ const pendMine=()=>!!S.me&&pendOwner===PKEY();
 function pendSave(){ if(!pendMine()) return; try{ if(Object.keys(pend).length) localStorage.setItem(pendOwner,JSON.stringify(pend)); else localStorage.removeItem(pendOwner); }catch(e){} }
 function pendLoad(){ if(!S.me) return; const key=PKEY(); if(pendOwner===key) return; Object.keys(pend).forEach(k=>delete pend[k]); pendOwner=key;
   try{ const o=JSON.parse(localStorage.getItem(key)||"{}"); Object.entries(o).forEach(([k,v])=>{ if(v&&typeof v==="object") pend[k]=v; }); }catch(e){}
-  if(Object.keys(pend).length){ clearTimeout(saveT); saveT=setTimeout(flushSave,500); } }
+  if(Object.keys(pend).length){ clearTimeout(saveT); saveT=setTimeout(()=>{ saveT=null; flushSave(); },500); } }
 let wChain=Promise.resolve();
 function myPatch(list){ const tid=S.me.id, name=S.me.name, uid=S.uid; const run=()=>S.db.doc("wpt/"+uid).patch([[["tid"],tid],[["name"],name],[["uid"],uid],...list]);
   const p=wChain.then(run,run); wChain=p.catch(()=>{}); return p; }
@@ -11502,7 +11516,7 @@ function myPatch(list){ const tid=S.me.id, name=S.me.name, uid=S.uid; const run=
 function localMeta(fn){ let mine=S.myDocs.find(d=>d._id===S.uid); if(!mine){ mine={_id:S.uid,tid:S.me.id,name:S.me.name,uid:S.uid,cells:{},meta:{}}; S.myDocs.push(mine); } mine.cells=mine.cells||{}; mine.meta=mine.meta||{}; fn(mine); }
 function whyFail(e){ if(!e) return "سبب غير معروف"; const m=String(e.message||e);
   if(e.status===401||/session/i.test(m)) return "انتهت جلسة الدخول – سجّل الدخول مجدداً";
-  if(e.status===403||e.code==="permission-denied"||/forbidden/i.test(m)) return "لا توجد صلاحية للحفظ بهذا الحساب";
+  if(e.status===403||e.code==="permission-denied"||/forbidden/i.test(m)) return "دخولك على هذا الجهاز ليس بحساب المعلم أو انتهى – سجّل الدخول مرة أخرى";
   if(e.status===409||/busy/i.test(m)) return "الخادم مشغول لحظياً";
   if(e.code==="verify") return "لم يتأكد حفظها في قاعدة البيانات";
   if(e.status===423) return "حصة مغلقة للاختبار";
@@ -11513,7 +11527,7 @@ function setSt(kind,e){ const el=$("#saveSt"); if(!el) return; const tm=new Date
   el.textContent={local:"✎ تعديلات غير محفوظة بعد – تُحفظ تلقائياً",saving:"⏳ جارٍ الحفظ…",saved:"✓ محفوظة في قاعدة البيانات "+tm,fail:"⚠️ "+whyFail(e)+" – تعديلاتك محفوظة على هذا الجهاز وسنرفعها تلقائياً"}[kind]||"";
   el.style.color=kind==="fail"?"#b91c1c":kind==="saved"?"#15803d":""; }
 function queueSave(k,el){ pendLoad(); const v={}; el.querySelectorAll("[data-f]").forEach(i=>v[i.dataset.f]=i.type==="checkbox"?i.checked:i.value.trim()); v._ts=new Date().toISOString(); pend[k]=v; pendSave();
-  el.classList.toggle("miss",!filled(v)); el.classList.toggle("exam",!!v.ex); setSt("local"); clearTimeout(saveT); saveT=setTimeout(flushSave,800); updProgress(); }
+  el.classList.toggle("miss",!filled(v)); el.classList.toggle("exam",!!v.ex); setSt("local"); clearTimeout(saveT); saveT=setTimeout(()=>{ saveT=null; flushSave(); },800); updProgress(); }
 let flushP=null, flushAgain=false, retryN=0, retryT=null;
 function flushSave(){ if(flushP){ flushAgain=true; return flushP; }
   flushP=(async()=>{ try{ let ok=true; do{ flushAgain=false; ok=await flushOnce(); }while(ok&&flushAgain&&Object.keys(pend).length); return ok&&!Object.keys(pend).length; } finally{ flushP=null; } })(); return flushP; }
@@ -11531,7 +11545,8 @@ async function flushOnce(){ if(!S.me) return false; if(!S.myLoaded){ clearTimeou
   try{ await myPatch(list);
     localMeta(mn=>{ Object.entries(sent).forEach(([k,{cell}])=>{ mn.cells[k]=cell; WPRECENT[k]=cell; }); wks.forEach(w=>{ const m=mn.meta[w]=mn.meta[w]||{}; m.firstAt=m.firstAt||at; m.lastAt=at; m.edits=(m.edits||0)+1; }); });
     Object.entries(sent).forEach(([k,{v}])=>{ if(pend[k]===v) delete pend[k]; }); pendSave(); retryN=0; S.lastErr=null; setSt(Object.keys(pend).length?"local":"saved"); updProgress(); return true; }
-  catch(e){ if(e.status===423){ /* the admin closed this period for an exam meanwhile */ Object.keys(sent).forEach(k=>{ const [kw,ks,kd,kp]=k.split("|"); if(cellClosed(S.weeks[kw],+kd,+kp,ks)) delete pend[k]; }); const lk=(String(e.message||"").match(/\d+\|[^|]+\|\d\|\d+/)||[])[0]; if(lk) delete pend[lk]; pendSave(); toast("أغلقت الإدارة حصة للاختبار؛ لم يُحفظ ما كتبته فيها، وحُفظ الباقي.","bad"); rerender(); return flushOnce(); }
+  catch(e){ if(e.status===403||e.status===401){ S.authBad=true; S.lastErr=e; pendSave(); setSt("fail",e); try{ document.activeElement&&document.activeElement.blur(); }catch(x){} if(route()==="teacher") render(); return false; }
+    if(e.status===423){ /* the admin closed this period for an exam meanwhile */ Object.keys(sent).forEach(k=>{ const [kw,ks,kd,kp]=k.split("|"); if(cellClosed(S.weeks[kw],+kd,+kp,ks)) delete pend[k]; }); const lk=(String(e.message||"").match(/\d+\|[^|]+\|\d\|\d+/)||[])[0]; if(lk) delete pend[lk]; pendSave(); toast("أغلقت الإدارة حصة للاختبار؛ لم يُحفظ ما كتبته فيها، وحُفظ الباقي.","bad"); rerender(); return flushOnce(); }
     S.lastErr=e; pendSave(); setSt("fail",e); retryN++; clearTimeout(retryT); if(e.status!==401&&e.status!==403) retryT=setTimeout(flushSave,Math.min(30000,2500*retryN)); return false; } }
 window.addEventListener("online",()=>{ if(Object.keys(pend).length) flushSave(); });
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden"&&Object.keys(pend).length){ clearTimeout(saveT); flushSave(); } });
