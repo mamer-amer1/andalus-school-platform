@@ -5843,7 +5843,7 @@ const DS_EMO={"📅":"cal","📆":"cal","🗓":"cal","📚":"book","📖":"book"
 const DS_DOT={"🟢":"#1d6845","🔴":"#a12b25","🟡":"#b47a1c","🟠":"#b8483f","🔵":"#133986","🟣":"#7b3a7a","⚪":"#9aa0ae","⚫":"#18233f"};
 const DS_RX=/^(\s*)((?:\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}])(?:️|⃣|[\u{1F3FB}-\u{1F3FF}]|‍(?:\p{Extended_Pictographic})️?)*)️?\s*/u;
 const DS_RXG=/(?:\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}])(?:️|⃣|[\u{1F3FB}-\u{1F3FF}]|‍(?:\p{Extended_Pictographic})️?)*️?\s?/gu;
-const DS_SKIP='svg,script,style,textarea,[contenteditable],.fx-l,.fx-stage,[class*="pst-"],.st-card,.st-prev,.ex-doc,.nt-keep,[data-keep-emoji]';
+const DS_SKIP='svg,script,style,textarea,[contenteditable],.fx-l,.fx-stage,[class*="pst-"],.st-card,.st-prev,.ex-doc,.nt-keep,[data-keep-emoji],.wpp';   /* .wpp = the printable weekly plan (PDF / image) keeps its own symbols */
 function dsIconFor(e){ const k=e.replace(/️/g,""); if(DS_DOT[k]) return `<i class="ds-dot" style="background:${DS_DOT[k]}" aria-hidden="true"></i>`; const n=DS_EMO[k]||DS_EMO[[...k][0]]; return n?`<svg class="ds-ic" viewBox="0 0 24 24" aria-hidden="true">${DS_IC[n]}</svg>`:""; }
 function dsText(tn){ const t=tn.nodeValue; if(!t||t.length>4000) return; const m=t.match(DS_RX); if(!m) return; const p=tn.parentElement; if(!p||p.closest(DS_SKIP)) return;
   if(p.tagName==="OPTION"||p.tagName==="TITLE"){ tn.nodeValue=t.replace(DS_RXG,""); return; }
@@ -11240,7 +11240,7 @@ const WPP_CSS=`.wpp{--fs:10px;--navy:#0b4a7d;--navy-fg:#fff;--teal:#0f3b46;--tea
 .wpp-main tr.sep td{background:var(--slate);height:7px;padding:0}
 .wpp.clamp .wpp-main td.ls span,.wpp.clamp .wpp-main td.hw span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .wpp-ft{background:var(--slate);color:#fff;border-radius:6px;text-align:center;padding:6px 10px;font-weight:700;font-size:10.5px}.wpp-ft b{color:#fbbf24}`;
-function ensureWppCss(){ if(document.getElementById("wppCss")) return; const st=document.createElement("style"); st.id="wppCss"; st.textContent=platCss(WPP_CSS); document.head.append(st); }
+function ensureWppCss(){ if(document.getElementById("wppCss")) return; const st=document.createElement("style"); st.id="wppCss"; st.textContent=platCss(WPP_CSS)+".wpp svg.ds-ic,.wpp svg:not([width]){width:1em!important;height:1em!important;max-width:1em;max-height:1em;display:inline-block;vertical-align:-.12em}"; document.head.append(st); }
 const fmtEn=d=>{ try{ return new Intl.DateTimeFormat("ar-EG-u-nu-latn",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(d); }catch(e){ return iso(d); } };
 function planPdfHTML(sid,W,rows,logoUrl){ const wd=weekDates(W); const C=cfg(); const s=S.tt[sid]||{}; const off=rows.off||offMap(W); const T=theme();
   const maxP=Math.max(1,...rows.map(r=>r.p+1)); const ba=C.breakAfter; const brk=ba>0&&maxP>ba; const hol=d=>off[d]&&off[d].mode==="holiday";
