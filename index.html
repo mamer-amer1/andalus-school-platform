@@ -11253,7 +11253,7 @@ const WPP_CSS=`.wpp{--fs:10px;--navy:#0b4a7d;--navy-fg:#fff;--teal:#0f3b46;--tea
 .wpp-main td.no{font-weight:800;color:#475569}.wpp-main td.tm{color:#b91c1c;font-weight:700;direction:ltr;font-size:.88em;white-space:nowrap;padding:2px 1px}
 .wpp-main td.te{font-size:.95em}.wpp-main td.su{font-weight:800;color:#0b2a4a}.wpp-tt tbody td{background:color-mix(in srgb,var(--sub) 55%,#fff)}
 .wpp-main td.ls{font-weight:700}.wpp-main td.hw{font-weight:700;color:#5b3b00}
-.wpp-main .lk{display:inline-block;font-style:normal;background:#e0ecff;color:#1d4ed8;border:1px solid #93b4f0;border-radius:999px;padding:0 6px;font-size:.82em;margin-inline-start:4px;white-space:nowrap}
+.wpp-main .lk{display:inline-block;font-style:normal;background:#d9e8ff;color:#1d4ed8;border:1px solid #93b4f0;border-radius:999px;padding:0 6px;font-size:.82em;margin-inline-start:4px;white-space:nowrap}
 .wpp-main tbody tr.ex td.ls,.wpp-main tbody tr.ex td.hw,.wpp-main tbody tr.ex td.no,.wpp-main tbody tr.ex td.tm,.wpp-main tbody tr.ex td.te{background:#ffe8d2}.wpp-main tbody tr.ex td.su{background:#fdba74;color:#7c2d12}
 .wpp-main .xb{display:inline-block;background:#ea580c;color:#fff;border-radius:999px;padding:0 6px;font-size:.85em;margin-inline-start:4px}
 .wpp-main .n{display:block;font-weight:400;color:#64748b;font-size:.9em}
@@ -11321,10 +11321,24 @@ async function planCanvas(sid,W,rows){ const pg=await buildPlanPage(sid,W,rows);
     const img=new Image(); img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg); await img.decode();
     const SC=2.6, cv=document.createElement("canvas"); cv.width=Math.round(WPP_W*SC); cv.height=Math.round(WPP_H*SC); const cx=cv.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(img,0,0,cv.width,cv.height);
     if(pg.paint.length){ cx.save(); cx.scale(cv.width/WPP_W,cv.height/WPP_H); cx.textAlign="center"; cx.textBaseline="middle"; try{ cx.direction="rtl"; }catch(e){} pg.paint.forEach(t=>{ cx.font=t.font; cx.fillStyle=t.c; cx.fillText(t.t,t.x,t.y+0.5); }); cx.restore(); }
-    cv._links=pg.links||[]; return cv;
+    cv._links=planFindLinks(cx,cv,pg.links||[]); return cv;
   } finally { pg.host.remove(); } }
 async function planPdfBlob(sid,W,rows){ const cv=await planCanvas(sid,W,rows); const jpeg=cv.toDataURL("image/jpeg",0.92); const PW=595.28, PH=841.89;
   return ntMakePdf([{jpeg:Uint8Array.from(atob(jpeg.split(",")[1]),ch=>ch.charCodeAt(0)),w:cv.width,h:cv.height,dw:PW,dh:PH,ox:0,links:planPdfLinks(cv)}],PW,PH); }
+/* find every «🔗 رابط الدرس» badge in the FINAL picture (its fill colour is unique) and give it its URL, in page order.
+   Measuring the live page is not enough: the picture is rendered with embedded fonts, so rows can shift. */
+function planFindLinks(cx,cv,meas){ if(!meas.length) return [];
+  try{ const Wd=cv.width, Ht=cv.height, D=cx.getImageData(0,0,Wd,Ht).data, G=4, gw=Math.ceil(Wd/G), gh=Math.ceil(Ht/G), on=new Uint8Array(gw*gh);
+    for(let y=0;y<Ht;y+=2) for(let x=0;x<Wd;x+=2){ const i=(y*Wd+x)*4; if(Math.abs(D[i]-217)<=3&&Math.abs(D[i+1]-232)<=3&&D[i+2]>=252) on[((y/G)|0)*gw+((x/G)|0)]=1; }
+    const seen=new Uint8Array(gw*gh), boxes=[];
+    for(let c=0;c<on.length;c++){ if(!on[c]||seen[c]) continue; let x0=1e9,y0=1e9,x1=-1,y1=-1,n=0; const st=[c]; seen[c]=1;
+      while(st.length){ const k=st.pop(), gx=k%gw, gy=(k/gw)|0; n++; if(gx<x0)x0=gx; if(gx>x1)x1=gx; if(gy<y0)y0=gy; if(gy>y1)y1=gy;
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[2,0],[-2,0]]){ const nx=gx+dx, ny=gy+dy; if(nx<0||ny<0||nx>=gw||ny>=gh) continue; const q=ny*gw+nx; if(on[q]&&!seen[q]){ seen[q]=1; st.push(q); } } }
+      if(n>=6) boxes.push({x:x0*G,y:y0*G,w:(x1-x0+1)*G,h:(y1-y0+1)*G}); }
+    boxes.sort((a,b)=>a.y-b.y||b.x-a.x);
+    if(boxes.length!==meas.length) return meas;          /* could not match one-to-one: keep the measured places */
+    const s=WPP_W/Wd; return boxes.map((b,i)=>({x:b.x*s-2,y:b.y*s-2,w:b.w*s+4,h:b.h*s+4,url:meas[i].url}));
+  }catch(e){ return meas; } }
 /* page px → PDF points (the page is drawn full-size on A4) */
 const planPdfLinks=cv=>(cv._links||[]).map(l=>{ const sx=595.28/WPP_W, sy=841.89/WPP_H; return {x1:l.x*sx,x2:(l.x+l.w)*sx,y1:841.89-(l.y+l.h)*sy,y2:841.89-l.y*sy,url:l.url}; });
 async function downloadPlanPdf(sid,W,rows,draft){ try{ const b=await planPdfBlob(sid,W,rows); const name=`الخطة الأسبوعية - ${secLabel(sid)} - الأسبوع ${W.no}${draft?" (معاينة)":""}.pdf`;
