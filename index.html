@@ -11135,8 +11135,20 @@ const HFONTS={amiri:{name:"أميري",desc:"نسخ كلاسيكي عريق",fam
   kufi:{name:"ريم كوفي",desc:"كوفي تراثي",fam:"Reem Kufi",w:700,sc:1.02,q:"Reem+Kufi:wght@400..700"},
   messiri:{name:"المسيري",desc:"عصري أنيق",fam:"El Messiri",w:700,sc:1.05,q:"El+Messiri:wght@400..700"},
   naskh:{name:"نوتو نسخ",desc:"رسمي واضح",fam:"Noto Naskh Arabic",w:700,sc:1.06,q:"Noto+Naskh+Arabic:wght@400..700"},
-  cairo:{name:"القاهرة",desc:"الخط السابق",fam:"Cairo",w:800,sc:1,q:"Cairo:wght@400..800"}};
-const headFont=()=>HFONTS[cfg().headFont]||HFONTS.amiri;
+  cairo:{name:"القاهرة",desc:"الخط السابق",fam:"Cairo",w:800,sc:1,q:"Cairo:wght@400..800"},
+  baloo:{name:"بالو بهيجان",desc:"عريض دائري واضح جداً (موصى به)",fam:"Baloo Bhaijaan 2",w:800,sc:1.05,q:"Baloo+Bhaijaan+2:wght@400..800"},
+  lalezar:{name:"لاله‌زار",desc:"عريض زخرفي للعناوين",fam:"Lalezar",w:400,sc:1.08,q:"Lalezar"},
+  changa:{name:"تشانغا",desc:"كوفي حديث واضح",fam:"Changa",w:800,sc:1.0,q:"Changa:wght@400..800"},
+  kufam:{name:"كوفام",desc:"كوفي زخرفي",fam:"Kufam",w:800,sc:1.0,q:"Kufam:wght@400..900"},
+  lemonada:{name:"ليمونادة",desc:"مرح دائري",fam:"Lemonada",w:700,sc:.92,q:"Lemonada:wght@400..700"},
+  marhey:{name:"مرحي",desc:"زخرفي مبهج",fam:"Marhey",w:700,sc:1.0,q:"Marhey:wght@400..700"},
+  rakkas:{name:"رقّاص",desc:"زخرفي تراثي",fam:"Rakkas",w:400,sc:1.12,q:"Rakkas"},
+  tajawal:{name:"تجوّل",desc:"بسيط واضح",fam:"Tajawal",w:800,sc:1.05,q:"Tajawal:wght@400;700;800"},
+  readex:{name:"ريدكس",desc:"رسمي حديث",fam:"Readex Pro",w:700,sc:1.0,q:"Readex+Pro:wght@400..700"},
+  blaka:{name:"بلاكا",desc:"زخرفي قوي (أقل وضوحاً)",fam:"Blaka",w:400,sc:1.15,q:"Blaka"}};
+/* until the school picks a font in the new list, use the clearest one */
+const hfKeyOf=C=>C.hdV===2&&HFONTS[C.headFont]?C.headFont:"baloo";
+const headFont=()=>HFONTS[hfKeyOf(cfg())];
 const FONT_P={};
 function loadHFont(key){ const f=HFONTS[key]||HFONTS.amiri; if(FONT_P[key]) return FONT_P[key];
   if(!document.getElementById("wpf-"+key)){ const l=document.createElement("link"); l.id="wpf-"+key; l.rel="stylesheet"; l.href=`https://fonts.googleapis.com/css2?family=${f.q}&display=swap`; document.head.append(l); }
@@ -11221,23 +11233,33 @@ const WPP_CSS=`.wpp{--fs:10px;--navy:#0b4a7d;--navy-fg:#fff;--teal:#0f3b46;--tea
 .wpp-brand b{display:block;font-size:calc(15px * var(--hs));color:var(--navy);font-weight:800}.wpp-brand small{display:block;font-size:calc(11px * var(--hs));color:#55606b}
 .wpp-title{text-align:center}.wpp-title h1{font-size:calc(28px * var(--hs));line-height:1.3;color:var(--navy);font-weight:800}.wpp-title small{display:block;font-size:calc(11.5px * var(--hs));color:#b45309;font-weight:700}
 .wpp-sec{justify-self:end;text-align:center;line-height:1.05}.wpp-sec b{display:block;font-size:calc(19px * var(--hs));color:var(--acc);font-weight:800}.wpp-sec>span{display:block;font-size:calc(30px * var(--hs));font-weight:800;color:var(--acc2)}
+.wpp-hd.bn{position:relative;overflow:hidden;grid-template-columns:1.05fr 1.2fr 1fr;min-height:104px;padding:8px 66px 8px 84px;border-radius:8px;border:0;box-shadow:inset 0 0 0 1px #e2e4e8;background:linear-gradient(100deg,#f8f8f9 0%,#ededef 40%,#f4f4f5 70%,#e9e9ec 100%)}
+.wpp-hd.bn>*{position:relative;z-index:1}.wpp-hd.bn>svg{position:absolute;z-index:0;pointer-events:none}
+.bn-waves{inset:0;width:100%;height:100%}.bn-stripes{right:0;bottom:0;width:64px;height:52px}.bn-petals{left:6px;top:50%;transform:translateY(-50%)}
+.bn-brand{display:flex;align-items:center;gap:8px;justify-self:start;min-width:0}.bn-brand.img{flex-direction:column;gap:1px;align-items:flex-end}.bn-brand.img img{height:calc(var(--logo) + 4px);max-width:250px}.bn-stage{font-size:9.5px;font-weight:700;color:#1e3a8a;white-space:nowrap;padding-inline-end:2px}.bn-brand img{height:calc(var(--logo) + 14px);max-width:230px;width:auto;object-fit:contain}
+.bn-brand b{display:block;font-size:calc(14px * var(--hs));color:var(--navy);font-weight:800}.bn-brand small{display:block;font-size:calc(10px * var(--hs));color:#55606b}
+.bn-title h1{font-size:calc(31px * var(--hs));color:var(--navy)}.bn-title small{font-size:calc(12px * var(--hs));color:var(--teal2,#12a5c9)}
+.bn-sec{justify-self:end;text-align:center;line-height:1}.bn-sec b{display:block;font-size:calc(22px * var(--hs));color:var(--acc);font-weight:800}.bn-sec>span{display:block;font-size:calc(46px * var(--hs));font-weight:800;color:var(--acc2);margin-top:2px}
 .wpp-wk td{height:24px;font-weight:800;font-size:11px;line-height:1.2}.wpp-wk td small{display:block;font-size:9px;font-weight:600;color:#55606b}.wpp-wk .k{background:var(--slate);color:#fff}.wpp-wk .v{background:#e6e8ea;color:#7f1d1d}
 .wpp-tt th,.wpp-tt td{height:17px;font-size:.92em;padding:1px 2px;line-height:1.2}
 .wpp-tt thead th{background:var(--teal);color:var(--teal-fg);font-weight:700}.wpp-tt thead tr.tm th{color:#fde68a;direction:ltr}.wpp-tt th.rh{background:var(--teal);color:var(--teal-fg);width:70px;font-weight:700}.wpp-tt td.hol{background:#e0f2fe;color:#075985;font-weight:800}
 .wpp-tt tbody td{background:#e3ecef;font-weight:700}.wpp-tt tbody td.brk{background:#d3e3e8;color:#334155}.wpp-tt tbody td.e{background:#cfd6d8}.wpp-tt tbody td.ex{background:#fed7aa;color:#9a3412}
-.wpp-main{flex:1}.wpp-main thead th{background:var(--navy);color:var(--navy-fg);font-weight:800;font-size:1.08em;height:28px}
-.wpp-main td{background:#efefef;border-color:#fff;padding:2px 4px;height:calc(var(--fs) * 2.15)}
-.wpp-main td.dl{background:var(--navy);color:var(--navy-fg);font-weight:800;padding:0}.wpp-main td.dl.hol{background:#0369a1;color:#fff}.wpp-main td.holc{background:#e0f2fe;color:#075985;font-weight:800;font-size:1.15em;height:calc(var(--fs) * 3)}.wpp-main td.dl div{writing-mode:vertical-rl;transform:rotate(180deg);margin:auto;font-size:1.15em;white-space:nowrap}
+.wpp-main{flex:1}.wpp-main{--mn:color-mix(in srgb,var(--navy) 72%,#fff);--alt:color-mix(in srgb,var(--navy) 9%,#fff)}
+.wpp-main thead th{background:var(--mn);color:#fff;font-weight:800;font-size:1.08em;height:28px}
+.wpp-main td{background:#fff;border-color:color-mix(in srgb,var(--navy) 14%,#fff);padding:2px 4px;height:calc(var(--fs) * 2.15)}
+.wpp-main tbody tr.z td:not(.dl){background:var(--alt)}
+.wpp-main td.dl{background:var(--mn);color:#fff;font-weight:800;padding:0}.wpp-main td.dl.hol{background:#0369a1;color:#fff}.wpp-main td.holc{background:#e0f2fe;color:#075985;font-weight:800;font-size:1.15em;height:calc(var(--fs) * 3)}.wpp-main td.dl div{writing-mode:vertical-rl;transform:rotate(180deg);margin:auto;font-size:1.15em;white-space:nowrap}
 .wpp-main td.dl.ex{background:#c2410c}.wpp-main td.dl small{display:block;font-size:.8em;font-weight:600}
-.wpp-main td.no{background:#e2e2e2;font-weight:800;color:#475569}.wpp-main td.tm{background:#e9e9e9;color:#b91c1c;font-weight:700;direction:ltr;font-size:.88em;white-space:nowrap}
-.wpp-main td.te{background:#e5e5e5;font-size:.95em}.wpp-main td.su{background:var(--sub);font-weight:800;color:#0b2a4a}.wpp-tt tbody td{background:color-mix(in srgb,var(--sub) 55%,#fff)}
-.wpp-main td.ls{font-weight:700}.wpp-main td.hw{font-weight:700;color:#5b3b00}.wpp-main td.hw:not(:empty){background:#fdf3d0}
-.wpp-main tr.ex td.ls,.wpp-main tr.ex td.hw{background:#ffe8d2}.wpp-main tr.ex td.su{background:#fdba74;color:#7c2d12}
+.wpp-main td.no{font-weight:800;color:#475569}.wpp-main td.tm{color:#b91c1c;font-weight:700;direction:ltr;font-size:.88em;white-space:nowrap;padding:2px 1px}
+.wpp-main td.te{font-size:.95em}.wpp-main td.su{font-weight:800;color:#0b2a4a}.wpp-tt tbody td{background:color-mix(in srgb,var(--sub) 55%,#fff)}
+.wpp-main td.ls{font-weight:700}.wpp-main td.hw{font-weight:700;color:#5b3b00}
+.wpp-main .lk{display:inline-block;font-style:normal;background:#e0ecff;color:#1d4ed8;border:1px solid #93b4f0;border-radius:999px;padding:0 6px;font-size:.82em;margin-inline-start:4px;white-space:nowrap}
+.wpp-main tbody tr.ex td.ls,.wpp-main tbody tr.ex td.hw,.wpp-main tbody tr.ex td.no,.wpp-main tbody tr.ex td.tm,.wpp-main tbody tr.ex td.te{background:#ffe8d2}.wpp-main tbody tr.ex td.su{background:#fdba74;color:#7c2d12}
 .wpp-main .xb{display:inline-block;background:#ea580c;color:#fff;border-radius:999px;padding:0 6px;font-size:.85em;margin-inline-start:4px}
 .wpp-main .n{display:block;font-weight:400;color:#64748b;font-size:.9em}
 .wpp-exs{background:#fff1e6;border:1px solid #fdba74;color:#9a3412;border-radius:6px;padding:4px 10px;font-weight:800;font-size:10.5px;text-align:center;line-height:1.5}
 .wpp-main td.annx{background:#ffedd5;color:#9a3412;font-weight:800;text-align:center}
-.wpp-main tr.sep td{background:var(--slate);height:7px;padding:0}
+.wpp-main tr.sep td{background:var(--mn);height:5px;padding:0}
 .wpp.clamp .wpp-main td.ls span,.wpp.clamp .wpp-main td.hw span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .wpp-ft{background:var(--slate);color:#fff;border-radius:6px;text-align:center;padding:6px 10px;font-weight:700;font-size:10.5px}.wpp-ft b{color:#fbbf24}`;
 function ensureWppCss(){ if(document.getElementById("wppCss")) return; const st=document.createElement("style"); st.id="wppCss"; st.textContent=platCss(WPP_CSS)+".wpp svg.ds-ic,.wpp svg:not([width]){width:1em!important;height:1em!important;max-width:1em;max-height:1em;display:inline-block;vertical-align:-.12em}"; document.head.append(st); }
@@ -11250,25 +11272,39 @@ function planPdfHTML(sid,W,rows,logoUrl){ const wd=weekDates(W); const C=cfg(); 
   const per=Array.from({length:maxP},(_,p)=>p);
   const tt=`<table class="wpp-tt"><thead><tr><th class="rh">اليوم والحصة</th>${per.map(p=>(brk&&p===ba?`<th rowspan="2" style="width:58px;direction:ltr;color:#fde68a">${esc(C.breakTime.join(" - "))}</th>`:"")+`<th>${p+1}</th>`).join("")}</tr><tr class="tm"><th class="rh" style="color:#fff">التوقيت</th>${per.map(p=>{ const P=C.periods[p]||[]; return `<th>${esc((P[0]||"")+" - "+(P[1]||""))}</th>`; }).join("")}</tr></thead>
     <tbody>${dset.map((d,i)=>`<tr><th class="rh">${DAYS[d]}</th>${hol(d)?(brk?`<td class="hol" colspan="${ba}">${holTxt(d)}</td>${i===0?`<td class="brk" rowspan="${dset.length}">الفسحة</td>`:""}<td class="hol" colspan="${maxP-ba}">🌴</td>`:`<td class="hol" colspan="${maxP}">${holTxt(d)}</td>`):per.map(p=>{ const r=rows.find(x=>x.d===d&&x.p===p); return (brk&&p===ba&&i===0?`<td class="brk" rowspan="${dset.length}">الفسحة</td>`:"")+(r?`<td class="${r.ex?"ex":""}">${esc(r.s)}${r.ex?" 📝":""}</td>`:`<td class="e"></td>`); }).join("")}</tr>`).join("")}</tbody></table>`;
-  const main=`<table class="wpp-main"><colgroup><col style="width:30px"><col style="width:18px"><col style="width:74px"><col style="width:92px"><col style="width:98px"><col><col style="width:33%"></colgroup>
+  /* column widths measured from the longest text of this plan (time "12:45 - 13:25", teacher, subject) */
+  const tw=(t,px,b)=>{ try{ const c=tw.c||(tw.c=document.createElement("canvas").getContext("2d")); c.font=`${b?800:600} ${px}px Cairo,Tahoma,sans-serif`; return c.measureText(String(t||"")).width; }catch(e){ return String(t||"").length*px*.55; } };
+  const used=[...new Set(rows.map(r=>r.p))]; const tmW=Math.ceil(Math.max(40,...used.map(p=>tw((C.periods[p]||[]).join(" - "),10,true))))+8;
+  const teW=Math.ceil(Math.min(96,Math.max(48,...rows.map(r=>tw(r.t,10.5)))))+8; const suW=Math.ceil(Math.min(100,Math.max(46,...rows.map(r=>tw(r.s,10.5,true)))))+8;
+  const main=`<table class="wpp-main"><colgroup><col style="width:26px"><col style="width:16px"><col style="width:${tmW}px"><col style="width:${teW}px"><col style="width:${suW}px"><col><col style="width:27%"></colgroup>
     <thead><tr><th>اليوم</th><th>م</th><th>توقيت الحصة</th><th>المعلم</th><th>المادة</th><th>عمل الفصل «خلال الحصة»</th><th>الواجبات والتكليفات</th></tr></thead><tbody>
     ${dset.map((d,i)=>{ const rs=rows.filter(r=>r.d===d).sort((a,b)=>a.p-b.p); const an=(rows.ann||[]).filter(a=>a.d===d); const ex=rs.some(r=>r.ex)||an.length>0;
       if(hol(d)) return (i?`<tr class="sep"><td colspan="7"></td></tr>`:"")+`<tr><td class="dl hol"><div>${DAYS[d]}</div></td><td class="holc" colspan="6">${holTxt(d)} • ${fmtGs(wd.days[d])}</td></tr>`;
-      return (i?`<tr class="sep"><td colspan="7"></td></tr>`:"")+(an.length?`<tr class="ex"><td class="dl ex"><div>${DAYS[d]}</div></td><td colspan="6" class="annx">📝 ${esc(an.map(a=>a.t+(a.n?" ("+a.n+")":"")).join(" • "))}</td></tr>`:"")+rs.map((r,j)=>`<tr class="${r.ex?"ex":""}">${j===0?`<td class="dl ${ex?"ex":""}" rowspan="${rs.length}"><div>${DAYS[d]}${ex?" • اختبار":""}</div></td>`:""}<td class="no">${r.p+1}</td><td class="tm">${esc((C.periods[r.p]||[]).join(" - "))}</td><td class="te">${esc(r.t)}</td><td class="su">${esc(r.s)}</td>
-        <td class="ls"><span>${esc(r.l)}${r.ex?`<i class="xb">📝 ${esc(r.exl||"اختبار")}</i>`:""}</span>${r.exn?`<span class="n" style="color:#c2410c">${esc(r.exn)}</span>`:""}${r.n?`<span class="n">${esc(r.n)}</span>`:""}</td><td class="hw">${r.w?`<span>${esc(r.w)}</span>`:""}</td></tr>`).join(""); }).join("")}</tbody></table>`;
+      return (i?`<tr class="sep"><td colspan="7"></td></tr>`:"")+(an.length?`<tr class="ex"><td class="dl ex"><div>${DAYS[d]}</div></td><td colspan="6" class="annx">📝 ${esc(an.map(a=>a.t+(a.n?" ("+a.n+")":"")).join(" • "))}</td></tr>`:"")+rs.map((r,j)=>`<tr class="${r.ex?"ex":""} ${j%2?"z":""}">${j===0?`<td class="dl ${ex?"ex":""}" rowspan="${rs.length}"><div>${DAYS[d]}${ex?" • اختبار":""}</div></td>`:""}<td class="no">${r.p+1}</td><td class="tm">${esc((C.periods[r.p]||[]).join(" - "))}</td><td class="te">${esc(r.t)}</td><td class="su">${esc(r.s)}</td>
+        <td class="ls"><span>${esc(r.l)}${r.ex?`<i class="xb">📝 ${esc(r.exl||"اختبار")}</i>`:""}${/^https?:\/\//.test(r.u||"")?`<i class="lk" data-url="${esc(r.u)}">🔗 رابط الدرس</i>`:""}</span>${r.exn?`<span class="n" style="color:#c2410c">${esc(r.exn)}</span>`:""}${r.n?`<span class="n">${esc(r.n)}</span>`:""}</td><td class="hw">${r.w?`<span>${esc(r.w)}</span>`:""}</td></tr>`).join(""); }).join("")}</tbody></table>`;
   const sG=C.showGreg!==false, sH=C.showHijri!==false; const dTxt=(dt,ov)=>ov?esc(ov):(sG?esc(fmtEn(dt)):"")+(sH?(sG?`<small>${esc(fmtH(dt))}</small>`:esc(fmtH(dt))):"");
-  const HF=headFont(); const pos=C.logoPos||"top"; const top=pos==="top"&&logoUrl;
+  const HF=headFont(); const pos=C.hdV===2?(C.logoPos||"banner"):"banner"; const top=pos==="top"&&logoUrl; const bn=pos==="banner";
   const vars=`--navy:${T.primary};--navy-fg:${fgOn(T.primary)};--teal:${T.secondary};--teal-fg:${fgOn(T.secondary)};--acc:${T.accent};--acc2:${T.accent2};--sub:${T.subj};--hbg:${T.hbg};--logo:${+C.logoSize||(top?64:48)}px;--hf:'${HF.fam}',Cairo,serif;--hw:${HF.w};--hs:${HF.sc}`;
-  return `<div class="wpp" style="${vars}"><header class="wpp-hd ${top?"top":pos==="left"?"swap":pos==="center"?"mid":""}">${top?`<div class="wpp-top"><span class="orn"></span><img src="${esc(logoUrl)}" alt=""><span class="orn r"></span></div>`:""}<div class="wpp-brand">${logoUrl&&!top?`<img src="${esc(logoUrl)}" alt="">`:""}<div><b><span data-cf>${esc(C.school)}</span></b><small><span data-cf>${esc(C.stage)}</span></small></div></div>
-    <div class="wpp-title"><h1><span data-cf>${esc(C.planTitle||"الخطة الأسبوعية")}</span></h1><small><span data-cf>${esc(C.term)}</span></small></div><div class="wpp-sec"><b><span data-cf>${esc(m[1])}</span></b><span><span data-cf>${esc(m[2])}</span></span></div></header>
+  /* «banner» header: light grey band with fine wavy lines, school logo on the right, title in the middle, class on the left */
+  const bnHd=()=>`<header class="wpp-hd bn"><svg class="bn-waves" width="794" height="120" viewBox="0 0 794 120" preserveAspectRatio="none" aria-hidden="true">${[0,1,2,3,4,5,6,7].map(i=>`<path d="M${-40+i*14} ${130} C ${160+i*10} ${40-i*4}, ${360+i*12} ${150-i*6}, ${560+i*8} ${20+i*3} S ${760+i*6} ${-10+i*8}, ${860} ${10+i*9}" fill="none" stroke="#c9ccd3" stroke-opacity="${(0.55-i*0.05).toFixed(2)}" stroke-width=".8"/>`).join("")}</svg>
+    <svg class="bn-stripes" width="90" height="70" viewBox="0 0 90 70" aria-hidden="true"><path d="M90 6 L18 70" stroke="var(--navy)" stroke-width="2.2"/><path d="M90 20 L34 70" stroke="var(--acc)" stroke-width="2.2"/><path d="M90 34 L50 70" stroke="var(--teal2,#12a5c9)" stroke-width="1.6"/></svg>
+    <svg class="bn-petals" width="74" height="96" viewBox="0 0 74 96" aria-hidden="true"><rect x="6" y="8" width="26" height="40" rx="9" transform="rotate(-38 19 28)" fill="#e0607e" opacity=".75"/><rect x="18" y="14" width="26" height="40" rx="9" transform="rotate(38 31 34)" fill="#9b4a97" opacity=".72"/><rect x="34" y="38" width="26" height="46" rx="9" transform="rotate(22 47 61)" fill="#1e62c0" opacity=".78"/><rect x="18" y="52" width="26" height="40" rx="9" transform="rotate(-50 31 72)" fill="#22b4da" opacity=".82"/></svg>
+    <div class="bn-brand ${logoUrl?"img":""}">${logoUrl?`<img src="${esc(logoUrl)}" alt=""><small class="bn-stage">${esc(C.stage||"")}</small>`:`<div><b><span data-cf>${esc(C.school)}</span></b><small><span data-cf>${esc(C.stage)}</span></small></div>`}</div>
+    <div class="wpp-title bn-title"><h1><span data-cf>${esc(C.planTitle||"الخطة الأسبوعية")}</span></h1><small><span data-cf>${esc(C.term)}</span></small></div>
+    <div class="bn-sec"><b><span data-cf>${esc(m[1])}</span></b><span><span data-cf>${esc(m[2])}</span></span></div></header>`;
+  return `<div class="wpp" style="${vars}">${bn?bnHd():`<header class="wpp-hd ${top?"top":pos==="left"?"swap":pos==="center"?"mid":""}">`}${bn?"<!--":""}${top?`<div class="wpp-top"><span class="orn"></span><img src="${esc(logoUrl)}" alt=""><span class="orn r"></span></div>`:""}<div class="wpp-brand">${logoUrl&&!top?`<img src="${esc(logoUrl)}" alt="">`:""}<div><b><span data-cf>${esc(C.school)}</span></b><small><span data-cf>${esc(C.stage)}</span></small></div></div>
+    <div class="wpp-title"><h1><span data-cf>${esc(C.planTitle||"الخطة الأسبوعية")}</span></h1><small><span data-cf>${esc(C.term)}</span></small></div><div class="wpp-sec"><b><span data-cf>${esc(m[1])}</span></b><span><span data-cf>${esc(m[2])}</span></span></div></header>${bn?"-->":""}
     <table class="wpp-wk"><tr><td class="k" style="width:17%">${esc(W.title?"الأسبوع":"رقم الأسبوع")}</td><td class="v" style="width:${W.title?"15%":"9%"}">${esc(W.title||W.no)}</td><td class="k" style="width:7%">من</td><td class="v">${dTxt(wd.from,W.fromText)}</td><td class="k" style="width:7%">إلى</td><td class="v">${dTxt(wd.to,W.toText)}</td></tr></table>
-    ${examSummary(rows).length?`<div class="wpp-exs">📝 اختبارات الأسبوع: ${esc(examSummary(rows).join("   •   "))}</div>`:""}
     ${tt}${main}
     <div class="wpp-ft"><b>ملاحظة:</b> ${esc(C.note)} ⭐</div></div>`; }
 /* render offscreen, shrink text until the plan fits one portrait A4 page */
-async function buildPlanPage(sid,W,rows){ ensureWppCss(); const hfKey=HFONTS[cfg().headFont]?cfg().headFont:"amiri"; const hfLoad=loadHFont(hfKey); const host=document.createElement("div"); host.style.cssText=`position:fixed;left:-14000px;top:0;width:${WPP_W}px`;
-  host.innerHTML=planPdfHTML(sid,W,rows,cfg().logoUrl); document.body.appendChild(host); const el=host.firstElementChild;
-  for(const im of el.querySelectorAll("img")){ try{ im.src=await ntDataURL(im.src); await im.decode(); }catch(e){ im.remove(); } }
+/* the logo on the banner is transparent: white / near-white background pixels become see-through (soft edge) */
+async function clearWhite(img){ try{ const c=document.createElement("canvas"); c.width=img.naturalWidth; c.height=img.naturalHeight; const x=c.getContext("2d"); x.drawImage(img,0,0);
+  const D=x.getImageData(0,0,c.width,c.height), d=D.data; for(let i=0;i<d.length;i+=4){ const m=Math.min(d[i],d[i+1],d[i+2]); if(m>=246) d[i+3]=0; else if(m>=226) d[i+3]=Math.round(d[i+3]*(246-m)/20); }
+  x.putImageData(D,0,0); return c.toDataURL("image/png"); }catch(e){ return img.src; } }
+async function buildPlanPage(sid,W,rows){ ensureWppCss(); const hfKey=hfKeyOf(cfg()); const hfLoad=loadHFont(hfKey); const host=document.createElement("div"); host.style.cssText=`position:fixed;left:-14000px;top:0;width:${WPP_W}px`;
+  host.innerHTML=planPdfHTML(sid,W,rows,cfg().logoUrl||(window.platLogo?window.platLogo():""));   /* no logo chosen for the plan → the school's official logo */ document.body.appendChild(host); const el=host.firstElementChild;
+  for(const im of el.querySelectorAll("img")){ try{ im.src=await ntDataURL(im.src); await im.decode(); if(im.closest(".bn-brand")){ im.src=await clearWhite(im); await im.decode(); } }catch(e){ im.remove(); } }
   try{ await hfLoad; await document.fonts.ready; }catch(e){}
   let fs=11; el.style.setProperty("--fs",fs+"px");
   while(el.getBoundingClientRect().height>WPP_H&&fs>7){ fs-=.5; el.style.setProperty("--fs",fs+"px"); }
@@ -11277,17 +11313,20 @@ async function buildPlanPage(sid,W,rows){ ensureWppCss(); const hfKey=HFONTS[cfg
   const hd=el.querySelector(".wpp-hd"); if(hd) hd.style.height=hd.getBoundingClientRect().height+"px";
   const HF=HFONTS[hfKey]; const er=el.getBoundingClientRect(); const ok=document.fonts.check(`${HF.w} 20px "${HF.fam}"`,"الخطة");
   const paint=ok?[...el.querySelectorAll("[data-cf]")].map(x=>{ const r=x.getBoundingClientRect(); const cs=getComputedStyle(x); return {x:r.left-er.left+r.width/2,y:r.top-er.top+r.height/2,t:x.textContent,font:`${cs.fontWeight} ${cs.fontSize} "${HF.fam}"`,c:cs.color}; }):[];
-  return {el,host,html:el.outerHTML,paint,hfKey}; }
+  const links=[...el.querySelectorAll("[data-url]")].map(a=>{ const r=a.getBoundingClientRect(); return {x:r.left-er.left,y:r.top-er.top,w:r.width,h:r.height,url:a.dataset.url}; }).filter(l=>l.y+l.h<=WPP_H);
+  return {el,host,html:el.outerHTML,paint,hfKey,links}; }
 async function planCanvas(sid,W,rows){ const pg=await buildPlanPage(sid,W,rows);
   try{ const fontCss=await ntFontCss(); if(pg.paint.length) pg.el.querySelectorAll("[data-cf]").forEach(x=>x.style.visibility="hidden"); const xml=new XMLSerializer().serializeToString(pg.el);
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${WPP_W}" height="${WPP_H}"><foreignObject x="0" y="0" width="${WPP_W}" height="${WPP_H}"><div xmlns="http://www.w3.org/1999/xhtml" dir="rtl" style="width:${WPP_W}px;height:${WPP_H}px;background:#fff"><style>${fontCss}\n${platCss(WPP_CSS)}</style>${xml}</div></foreignObject></svg>`;
     const img=new Image(); img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg); await img.decode();
     const SC=2.6, cv=document.createElement("canvas"); cv.width=Math.round(WPP_W*SC); cv.height=Math.round(WPP_H*SC); const cx=cv.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(img,0,0,cv.width,cv.height);
     if(pg.paint.length){ cx.save(); cx.scale(cv.width/WPP_W,cv.height/WPP_H); cx.textAlign="center"; cx.textBaseline="middle"; try{ cx.direction="rtl"; }catch(e){} pg.paint.forEach(t=>{ cx.font=t.font; cx.fillStyle=t.c; cx.fillText(t.t,t.x,t.y+0.5); }); cx.restore(); }
-    return cv;
+    cv._links=pg.links||[]; return cv;
   } finally { pg.host.remove(); } }
 async function planPdfBlob(sid,W,rows){ const cv=await planCanvas(sid,W,rows); const jpeg=cv.toDataURL("image/jpeg",0.92); const PW=595.28, PH=841.89;
-  return ntMakePdf([{jpeg:Uint8Array.from(atob(jpeg.split(",")[1]),ch=>ch.charCodeAt(0)),w:cv.width,h:cv.height,dw:PW,dh:PH,ox:0,links:[]}],PW,PH); }
+  return ntMakePdf([{jpeg:Uint8Array.from(atob(jpeg.split(",")[1]),ch=>ch.charCodeAt(0)),w:cv.width,h:cv.height,dw:PW,dh:PH,ox:0,links:planPdfLinks(cv)}],PW,PH); }
+/* page px → PDF points (the page is drawn full-size on A4) */
+const planPdfLinks=cv=>(cv._links||[]).map(l=>{ const sx=595.28/WPP_W, sy=841.89/WPP_H; return {x1:l.x*sx,x2:(l.x+l.w)*sx,y1:841.89-(l.y+l.h)*sy,y2:841.89-l.y*sy,url:l.url}; });
 async function downloadPlanPdf(sid,W,rows,draft){ try{ const b=await planPdfBlob(sid,W,rows); const name=`الخطة الأسبوعية - ${secLabel(sid)} - الأسبوع ${W.no}${draft?" (معاينة)":""}.pdf`;
     if(S.dl){ await S.dl.save({filename:name,data:b}); } else { const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=name; a.click(); } }catch(e){ toast("تعذّر إنشاء ملف PDF","bad"); } }
 async function printPlan(sid,W,rows){ const w=window.open("","_blank"); if(!w) return; const pg=await buildPlanPage(sid,W,rows); const html=pg.html; pg.host.remove();
@@ -11344,7 +11383,7 @@ function renderHome(){ const C=cfg(); const pick=lsGet("wpPick",{}); const secs=
   const wk=pick.w&&pubs.some(p=>p.wk===pick.w)?pick.w:(pubs[0]||{}).wk; const P=pubs.find(p=>p.wk===wk); const W=P&&S.weeks[wk];
   const view=pick.v||"week"; const today=new Date().getDay(); let day=pick.d??(today<=4?today:0);
   const news=(C.news||[]).filter(n=>!n.until||Date.parse(n.until)>=now()-864e5);
-  const wd=W?weekDates(W):null; const PR=P?Object.assign((P.rows||[]).slice(),{off:P.off||{},ann:P.ann||[]}):[]; const Tm=theme(); const HFp=headFont(); loadHFont(HFONTS[C.headFont]?C.headFont:"amiri");
+  const wd=W?weekDates(W):null; const PR=P?Object.assign((P.rows||[]).slice(),{off:P.off||{},ann:P.ann||[]}):[]; const Tm=theme(); const HFp=headFont(); loadHFont(hfKeyOf(C)||"amiri");
   $("#wpApp").innerHTML=`<div class="stack">
     <section class="hero" style="--brand:${Tm.primary}"><div><span class="small" style="opacity:.85">${esc(C.school)} • ${esc(C.stage)}</span><h1 style="font-family:'${HFp.fam}',var(--font);font-weight:${HFp.w};font-size:calc(1.9rem * ${HFp.sc})">الخطة الأسبوعية لابنك${S.mode==="r"?' <span class="mtag r" style="font-family:var(--font);font-size:.95rem;vertical-align:middle">💻 تعليم عن بُعد</span>':""}</h1><p>${esc(C.term)} — ${staff?"اختر الصف والفصل لعرض خطة الأسبوع، والواجبات، وأيام الاختبارات.":"خطة فصل ابنك هذا الأسبوع، والواجبات، وأيام الاختبارات."}</p></div>
       ${W?`<div class="wk"><small>الأسبوع الدراسي</small><b class="num">${W.no}</b><small class="num">${fmtGs(wd.from)} – ${fmtGs(wd.to)}</small></div>`:""}</section>
@@ -12308,7 +12347,7 @@ window.wpBulk={
   async pages(wk,pub,onStep){ const W=S.weeks[wk]; if(!W) return []; const L=window.wpBulk.sections(wk,pub); const out=[];
     for(let i=0;i<L.length;i++){ const sid=L[i].id; onStep&&onStep(i+1,L.length,L[i].label); const rows=pub?((S.pubs[wk+"_"+sid]||{}).rows||compileSection(sid,wk)):compileSection(sid,wk);
       const cv=await planCanvas(sid,W,rows); const jpeg=cv.toDataURL("image/jpeg",0.9);
-      out.push({label:L[i].label,page:{jpeg:Uint8Array.from(atob(jpeg.split(",")[1]),ch=>ch.charCodeAt(0)),w:cv.width,h:cv.height,dw:595.28,dh:841.89,ox:0,links:[]}}); }
+      out.push({label:L[i].label,page:{jpeg:Uint8Array.from(atob(jpeg.split(",")[1]),ch=>ch.charCodeAt(0)),w:cv.width,h:cv.height,dw:595.28,dh:841.89,ox:0,links:planPdfLinks(cv)}}); }
     return out; },
   progress(wk){ return teacherRows(wk).map(r=>[r.t.name,r.st.pr.total,r.st.pr.done,r.st.pr.pct,r.st.txt+(r.st.late?" (متأخر)":"")]); }
 };
@@ -12644,7 +12683,7 @@ function deleteWeek(wk){ const pre=wk+"|"; const docs=S.tdocs.filter(d=>Object.k
 
 /* ---------- visual identity ---------- */
 function admBrand(el,wk,U){ if(U&&U.role==="sup"){ el.innerHTML='<div class="empty">هذه الصفحة للمدير فقط.</div>'; return; }
-  const C=cfg(); Object.keys(HFONTS).forEach(loadHFont); const d={headFont:HFONTS[C.headFont]?C.headFont:"amiri",school:C.school,stage:C.stage,term:C.term,planTitle:C.planTitle||"الخطة الأسبوعية",note:C.note,logoUrl:C.logoUrl||"",logoPos:C.logoPos||"top",logoSize:+C.logoSize||64,showHijri:C.showHijri!==false,showGreg:C.showGreg!==false};
+  const C=cfg(); Object.keys(HFONTS).forEach(loadHFont); const d={hdV:2,headFont:hfKeyOf(C),school:C.school,stage:C.stage,term:C.term,planTitle:C.planTitle||"الخطة الأسبوعية",note:C.note,logoUrl:C.logoUrl||"",logoPos:C.hdV===2?(C.logoPos||"banner"):"banner",logoSize:+C.logoSize||64,showHijri:C.showHijri!==false,showGreg:C.showGreg!==false};
   const secs=sections().filter(s=>(s.days||[]).some(r=>r.length)); let psid=(secs[0]||{}).id;
   el.innerHTML=`<div class="grid2" style="align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)"><div class="stack">
     <section class="panel stack" style="gap:10px"><b>نصوص الترويسة</b><div class="grid2"><label class="f small">اسم المدرسة<input class="in" data-k="school" value="${esc(d.school)}"></label><label class="f small">المرحلة الدراسية<input class="in" data-k="stage" value="${esc(d.stage)}"></label>
@@ -12656,7 +12695,7 @@ function admBrand(el,wk,U){ if(U&&U.role==="sup"){ el.innerHTML='<div class="emp
       <div class="grid2" style="gap:8px">${Object.entries(HFONTS).map(([k,f])=>`<button type="button" class="hfopt ${d.headFont===k?"on":""}" data-hf="${k}" style="text-align:center;border:2px solid ${d.headFont===k?"var(--brand,#14532d)":"var(--line,#e2e8f0)"};border-radius:12px;padding:10px 6px;background:#fff;cursor:pointer"><span style="display:block;font-family:'${f.fam}',serif;font-weight:${f.w};font-size:calc(1.35rem * ${f.sc});color:#0b4a7d;line-height:1.5">مدارس الأندلس الأهلية</span><small class="muted">${f.name} – ${f.desc}</small></button>`).join("")}</div></section>
     <section class="panel stack" style="gap:10px"><b>الشعار</b><div class="row"><div id="lgP" style="width:110px;height:64px;border:1px dashed var(--line);border-radius:10px;display:grid;place-items:center;background:#fff;overflow:hidden">${d.logoUrl?`<img src="${esc(d.logoUrl)}" alt="الشعار" style="max-width:100%;max-height:100%">`:'<span class="small muted">بدون شعار</span>'}</div>
       <div class="stack" style="gap:6px;flex:1">${S.assets?'<label class="btn sm" style="cursor:pointer;justify-self:start">⬆️ رفع شعار<input type="file" id="lgF" accept="image/*" hidden></label>':""}<input class="in small" id="lgU" dir="ltr" placeholder="أو رابط صورة الشعار" value="${esc(d.logoUrl)}">${d.logoUrl?'<button class="btn sm ghost" id="lgX" style="justify-self:start">إزالة الشعار</button>':""}</div></div>
-      <div class="grid2"><label class="f small">مكان الشعار<select class="in" id="lgPos"><option value="top" ${d.logoPos==="top"?"selected":""}>أعلى الترويسة في المنتصف (موصى به)</option><option value="right" ${d.logoPos==="right"?"selected":""}>يمين الترويسة</option><option value="center" ${d.logoPos==="center"?"selected":""}>وسط الترويسة</option><option value="left" ${d.logoPos==="left"?"selected":""}>يسار الترويسة</option></select></label>
+      <div class="grid2"><label class="f small">مكان الشعار<select class="in" id="lgPos"><option value="banner" ${d.logoPos==="banner"?"selected":""}>شريط عريض: الشعار يميناً والفصل يساراً (الأحدث – موصى به)</option><option value="top" ${d.logoPos==="top"?"selected":""}>أعلى الترويسة في المنتصف</option><option value="right" ${d.logoPos==="right"?"selected":""}>يمين الترويسة</option><option value="center" ${d.logoPos==="center"?"selected":""}>وسط الترويسة</option><option value="left" ${d.logoPos==="left"?"selected":""}>يسار الترويسة</option></select></label>
       <label class="f small">حجم الشعار: <span class="num" id="lgSv">${d.logoSize}</span>px<input type="range" id="lgS" min="32" max="110" value="${d.logoSize}"></label></div></section>
     <section class="panel stack" style="gap:8px"><b>الألوان</b><p class="small muted" style="margin:0">ألوان ملف الخطة تُدار مع ألوان المنصة كلها من مكان واحد: <b>بوابة الإدارة ← 🎨 الهوية والألوان</b>.</p><div><a class="btn sm" href="#admin-theme">فتح الهوية والألوان</a></div></section>
     <div class="row" style="position:sticky;bottom:0;background:var(--bg,#fff);padding:8px 0"><button class="btn primary" id="brS">حفظ تصميم ملف الخطة</button><button class="btn ghost" id="brR">استعادة الافتراضي</button><span class="small muted" id="brM"></span></div></div>
@@ -12672,7 +12711,7 @@ function admBrand(el,wk,U){ if(U&&U.role==="sup"){ el.innerHTML='<div class="emp
   el.querySelectorAll("[data-hf]").forEach(b=>b.onclick=()=>{ d.headFont=b.dataset.hf; el.querySelectorAll("[data-hf]").forEach(x=>{ x.classList.toggle("on",x===b); x.style.borderColor=x===b?"var(--brand,#14532d)":"var(--line,#e2e8f0)"; }); refresh(); });
   el.querySelector("#lgS").oninput=e=>{ d.logoSize=+e.target.value; el.querySelector("#lgSv").textContent=d.logoSize; refresh(); };
   el.querySelector("#brSec").onchange=e=>{ psid=e.target.value; refresh(); };
-  el.querySelector("#brS").onclick=async()=>{ try{ await S.db.doc("wp/config").update({headFont:d.headFont,school:d.school,stage:d.stage,term:d.term,planTitle:d.planTitle,note:d.note,logoUrl:d.logoUrl,logoPos:d.logoPos,logoSize:d.logoSize,showHijri:d.showHijri,showGreg:d.showGreg}); S.cfg={...S.cfg,...d}; addLog("تحديث تصميم ملف الخطة الأسبوعية"); toast("حُفظ تصميم ملف الخطة"); }catch(e){ toast("تعذّر الحفظ","bad"); } };
+  el.querySelector("#brS").onclick=async()=>{ try{ await S.db.doc("wp/config").update({hdV:2,headFont:d.headFont,school:d.school,stage:d.stage,term:d.term,planTitle:d.planTitle,note:d.note,logoUrl:d.logoUrl,logoPos:d.logoPos,logoSize:d.logoSize,showHijri:d.showHijri,showGreg:d.showGreg}); S.cfg={...S.cfg,...d}; addLog("تحديث تصميم ملف الخطة الأسبوعية"); toast("حُفظ تصميم ملف الخطة"); }catch(e){ toast("تعذّر الحفظ","bad"); } };
   el.querySelector("#brR").onclick=async()=>{ if(!await ask("استعادة الإعدادات الافتراضية للتصميم؟ (لا تتغير النصوص والشعار والألوان)","استعادة")) return; d.logoPos="top"; d.logoSize=64; d.headFont="amiri"; d.showHijri=true; d.showGreg=true; admBrandRedraw(el,wk,U,d); };
   refresh(); }
 function admBrandRedraw(el,wk,U,d){ S.cfg={...S.cfg,...d}; admBrand(el,wk,U); }
