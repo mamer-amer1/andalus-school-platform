@@ -9962,8 +9962,9 @@ const cvWeek=iso=>{ const d=new Date(iso+"T12:00:00Z"); const s=cvAdd(iso,-d.get
 function cvTime(d,p){ try{ const g=(blData().groups||[]).find(g=>(g.days||[]).includes(d))||(blData().groups||[])[0]; const P=blCompute(g).rows.filter(r=>r.type==="period")[p]; return P?{s:blFmt(P.s),e:blFmt(P.e),label:P.label||("الحصة "+BL_ORD[p])}:null; }catch(e){ return null; } }
 const cvPName=p=>(typeof BL_ORD!=="undefined"&&BL_ORD[p])||String(p+1);
 /* the school timetable (the platform's own source): who teaches what, where, when */
+const cvSrc=()=>(S.cvPtt&&S.cvPtt.length)?S.cvPtt:(S.ptt||[]);
 function cvTT(){ const teach=new Map(), subj=new Map(); let maxP=0;
-  (S.ptt||[]).forEach(sec=>(sec.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(!c||!c.t||!c.s) return; const k=cvNm(c.t); if(!teach.has(k)) teach.set(k,{name:String(c.t).replace(/\s+/g," ").trim(),slots:{}}); teach.get(k).slots[d+"-"+p]={sec:sec.id,secLabel:sec.label||sec.id,s:c.s}; subj.set(k,[...new Set([...(subj.get(k)||[]),c.s])]); maxP=Math.max(maxP,p+1); })));
+  cvSrc().forEach(sec=>(sec.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(!c||!c.t||!c.s) return; const k=cvNm(c.t); if(!teach.has(k)) teach.set(k,{name:String(c.t).replace(/\s+/g," ").trim(),slots:{}}); teach.get(k).slots[d+"-"+p]={sec:sec.id,secLabel:sec.label||sec.id,s:c.s}; subj.set(k,[...new Set([...(subj.get(k)||[]),c.s])]); maxP=Math.max(maxP,p+1); })));
   return {teach,subj,maxP:Math.max(maxP,7)}; }
 function cvPeople(){ const T=cvTT(); const out=new Map(); const add=(name,extra)=>{ const k=cvNm(name); if(!k) return; const o=out.get(k)||{name:String(name).trim(),subjects:[],phone:"",role:""}; Object.assign(o,Object.fromEntries(Object.entries(extra||{}).filter(([,v])=>v&&(!Array.isArray(v)||v.length)))); out.set(k,o); };
   T.teach.forEach((v,k)=>add(v.name,{subjects:T.subj.get(k)||[]}));
@@ -10172,7 +10173,7 @@ function cvPlanEd(el,pid){ const isNew=pid.startsWith("new"); let P=isNew?(S.cvD
   q("#cvDelP")?.addEventListener("click",async()=>{ if(!confirm("حذف الخطة؟ الزيارات المنشورة غير المنفذة ستُحذف أيضاً، والمنفذة تبقى.")) return; for(const v of pub.filter(v=>cvStage(v)===1)) await S.db.doc("cvisit/"+cvVid(v)).delete(); await S.db.doc("cvplan/"+P.id).delete(); S.cvEditing=false; location.hash="#cv-plans"; });
   q("#cvGen").onclick=()=>{ read(); const need=P.type==="expert"?(P.experts||[]).length&&(P.targets||[]).length:(P.targets||[]).length&&(P.type==="peer"||(P.visitors||[]).length);
     if(!need){ q("#cvM").textContent="اختر المعلمين"+(P.type==="expert"?" أصحاب الخبرة والمستفيدين":P.type==="admin"?" المستهدفين والزوار":" المستهدفين"); return; } if(!P.periods.length||!P.days.length){ q("#cvM").textContent="اختر الأيام والحصص"; return; }
-    if(!(S.ptt||[]).length){ q("#cvM").textContent="الجدول المدرسي غير محمّل بعد."; return; }
+    if(!cvSrc().length){ q("#cvM").textContent=S.cvPttReady?"جدول الخطة الأسبوعية فارغ: أضف الجدول من «إدارة الجداول» أولاً.":"جارٍ تحميل جدول الخطة الأسبوعية… أعد المحاولة بعد لحظات."; if(!S.cvPttReady) cvPttLoad(); return; }
     const keep=pub.filter(v=>v.status!=="cancelled"&&cvStage(v)!==1);   /* done / reported visits stay as they are */
     const R=cvSchedule(P,keep); S.cvGen={pid:P.id,rows:R.visits,miss:R.miss,keep:keep.length,replace:pub.filter(v=>cvStage(v)===1).map(cvVid)}; cvPlanEd(el,pid); setTimeout(()=>el.querySelector("#cvPrev")?.scrollIntoView({behavior:"smooth"}),50); };
   cvPreviewWire(el,P,pid,savePlan); }
@@ -10962,7 +10963,9 @@ const cvRub=v=>{ const C=cvCfg(); const id=(v.report&&v.report.rubric)||(C.types
 function cvScore(rub,dom){ let tw=0,ts=0; const per={}; (rub.domains||[]).forEach(d=>{ let w=0,s=0; const mx=Math.max(...(rub.levels||CV_LV).map(l=>l.v)); (d.items||[]).forEach(i=>{ const x=+((dom||{})[i.id]||0); if(!x) return; w+=(+i.w||1)*mx; s+=(+i.w||1)*x; }); if(w){ per[d.id]=Math.round(s/w*100); tw+=+d.w||1; ts+=(+d.w||1)*s/w; } }); return {total:tw?Math.round(ts/tw*100):null,per}; }
 const cvScoreOf=v=>{ const r=v.report||{}; if(r.score!==undefined&&r.score!=="") return +r.score; const x=cvScore(cvRub(v),r.domains).total; return x==null?null:x; };
 /* hook the plan boot: settings + practice bank */
-const _cvBoot0=cvBoot; cvBoot=function(){ const first=!S.cvSub; _cvBoot0(); if(!first||!S.cvSub) return;
+function cvPttLoad(){ if(S.cvPttSub||!S.db) return; S.cvPttSub=true;
+  S.db.collection("wptt").onSnapshot(sn=>{ S.cvPtt=sn.docs.map(x=>({...x.data(),id:x.id})); S.cvPttReady=true; if(/^cv/.test(route())&&!document.querySelector(".modal")&&!S.cvEditing) renderCV(route()); },()=>{ S.cvPttReady=true; }); }
+const _cvBoot0=cvBoot; cvBoot=function(){ const first=!S.cvSub; _cvBoot0(); cvPttLoad(); if(!first||!S.cvSub) return;
   S.db.doc("cvcfg/main").onSnapshot(d=>{ S.cvCfg=d.exists?d.data():null; },()=>{});
   S.db.collection("cvbank").onSnapshot(sn=>{ S.cvBank=sn.docs.map(d=>({...d.data(),id:d.id})); if(/^cv/.test(route())&&!document.querySelector(".modal")&&!S.cvEditing) renderCV(route()); },()=>{ S.cvBank=[]; });
   if(S.admin) S.db.collection("cvfb").onSnapshot(sn=>{ S.cvFb=sn.docs.map(d=>d.data()); },()=>{ S.cvFb=[]; }); };
