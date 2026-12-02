@@ -474,7 +474,14 @@ async function handleWrite(req, env, ctx) {
   }
   /* a teacher excluded from class visits cannot get a NEW visit (old visits stay untouched) */
   if (segs(id)[0] === "cvisit" && data && data.status !== "cancelled" && data.teacher) {
-    const xc = ((await getDoc(env, "cvcfg/main").catch(() => null)) || {}).exclude || {};
+    const cvc = (await getDoc(env, "cvcfg/main").catch(() => null)) || {};
+    /* a visitor is never scheduled in one of his busy times (new visit, or date / period / visitors changed) */
+    const busy = Array.isArray(cvc.busy) ? cvc.busy : [];
+    if (busy.length && data.date) { const old0 = await getDoc(env, id).catch(() => null); const dd = new Date(String(data.date) + "T12:00:00Z").getUTCDay();
+      const sig = x => x ? [x.date, +x.p, (x.visitors || []).map(v => nName(v.name)).sort().join(",")].join("|") : "";
+      if (!old0 || sig(old0) !== sig(data)) { const hit = (data.visitors || []).find(v => busy.some(bz => nName(bz.name) === nName(v.name) && (bz.days || []).map(Number).includes(dd) && (bz.ps || []).map(Number).includes(+data.p)));
+        if (hit) return json({ error: "visitor-busy", visitor: hit.name, date: data.date, p: data.p }, 409); } }
+    const xc = cvc.exclude || {};
     if (Object.keys(xc).length) { const k = nName(data.teacher); const hit = Object.keys(xc).some(x => nName(x) === k || nName((xc[x] || {}).name) === k);
       if (hit) { const old = await getDoc(env, id).catch(() => null); if (!old || nName(old.teacher) !== k) return json({ error: "teacher-excluded", teacher: data.teacher }, 409); } }
   }
@@ -999,7 +1006,9 @@ const EX_DEF_CRIT = {
   clean_out: [["corr", "نظافة الممرات", 20], ["yard", "نظافة الساحات", 20], ["wc", "المحافظة على دورات المياه والمرافق المشتركة", 20], ["litter", "عدم رمي المخلفات", 20], ["prop", "المحافظة على الممتلكات المدرسية", 20]],
   behav: [["novio", "خلو الفصل من المخالفات السلوكية", 30], ["punct", "الالتزام بالحضور والانصراف", 20], ["break", "السلوك في الفسحة والممرات", 20], ["respect", "احترام المنسوبين والزملاء", 15], ["uniform", "الالتزام بالأنظمة واللوائح", 15]]
 };
-const exCritOf = (cfg, key) => (((cfg.crit || {})[key]) || EX_DEF_CRIT[key] || []).map(c => Array.isArray(c) ? { id: c[0], name: c[1], max: +c[2], auto: c[3] || "" } : { id: c.id, name: c.name, max: +c.max, auto: c.auto || "" }).filter(c => c.id && c.max > 0);
+/* tracks («المسارات التقييمية»): each has its own criteria / weights / target classes; "main" = the competition's own settings */
+const exTrack = (cfg, id) => (!id || id === "main") ? null : (cfg.tracks || []).find(t => t && t.id === id) || null;
+const exCritOf = (cfg, key, tr) => ((((exTrack(cfg, tr) || {}).crit || {})[key]) || ((cfg.crit || {})[key]) || EX_DEF_CRIT[key] || []).map(c => Array.isArray(c) ? { id: c[0], name: c[1], max: +c[2], auto: c[3] || "" } : { id: c.id, name: c.name, max: +c.max, auto: c.auto || "" }).filter(c => c.id && c.max > 0);
 const exKey = (t, scope) => t === "clean" ? (scope === "out" ? "clean_out" : "clean_in") : t;
 const exSafe = s => String(s || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 40);
 const exMe = u => exSafe((u.tok && (u.tok.aid || u.tok.id)) || (u.level >= LV.admin ? "adm" : ""));
@@ -1035,8 +1044,8 @@ function exLessons(T, cfg, u, R, date) {
 }
 async function exLog(env, u, act, ref, note) { const at = new Date().toISOString(); await upsert(env, [{ id: "exlog/" + at.replace(/\D/g, "") + "_" + Math.random().toString(36).slice(2, 7), col: "exlog", data: { at, by: (u.tok && u.tok.n) || (u.level >= LV.admin ? "الإدارة" : ""), me: exMe(u), act, ref: ref || "", note: String(note || "").slice(0, 400) }, updated_at: at }]).catch(() => {}); }
 const exRaw = async (env, q) => { const r = await sb(env, "/rest/v1/app_docs?" + q); if (!r.ok) throw new Error("db " + r.status); return await r.text(); };
-function exScore(cfg, t, scope, scores, att) {
-  const C = exCritOf(cfg, exKey(t, scope)); let got = 0, max = 0; const clean = {};
+function exScore(cfg, t, scope, scores, att, tr, snap) {
+  const C = snap && snap.length ? snap.map(c => ({ id: c[0], name: c[2] || c[0], max: +c[1], auto: c[3] || "" })) : exCritOf(cfg, exKey(t, scope), tr); let got = 0, max = 0; const clean = {};
   for (const c of C) { let v = +((scores || {})[c.id]);
     if (c.auto === "att") { const n = +(att && att.n) || 0, abs = +(att && att.abs) || 0, exc = +(att && att.exc) || 0; const base = Math.max(0, n - exc); const un = Math.min(base, Math.max(0, abs - exc)); v = base > 0 ? c.max * (base - un) / base : c.max; }
     if (!isFinite(v)) return null; v = Math.max(0, Math.min(c.max, v)); clean[c.id] = Math.round(v * 10) / 10; got += v; max += c.max; }
@@ -1097,6 +1106,7 @@ async function handleEX(req, env, ctx, p) {
     const out = { role: { mgr: R.mgr, sup: R.sup, plat: R.plat, types: R.types, extraSecs: R.extraSecs, me: R.me, name: (u.tok && u.tok.n) || (R.plat ? "الإدارة" : "") }, cfg: pub, date, today: exToday(), now: exNow().toISOString().slice(11, 16),
       lessons: exLessons(T, cfg, u, R, date), tt: { secs: T.secs.filter(s => exInSecs(cfg, T, s.id)).map(s => ({ id: s.id, label: s.label, grade: s.grade, n: [0, 1, 2, 3, 4].map(d => ((s.days || [])[d] || []).filter((c, p) => c && c.s && (T.dayPeriods[d] == null || p < +T.dayPeriods[d])).length) })), schoolDays: T.schoolDays },
       crit: Object.fromEntries(Object.keys(EX_DEF_CRIT).map(k => [k, exCritOf(cfg, k)])), nomCrit: exNomCrit(cfg), cats: exCats(cfg),
+      tracks: (cfg.tracks || []).filter(t => t && t.id).map(t => ({ id: t.id, name: t.name, active: t.active !== false, grades: t.grades || [], types: t.types || [], target: t.target || "", weights: t.weights || null, crit: Object.fromEntries(Object.keys(EX_DEF_CRIT).map(k => [k, exCritOf(cfg, k, t.id)])) })),
       mySecs: R.sup ? T.secs.filter(s => exInSecs(cfg, T, s.id)).map(s => s.id) : [...new Set([...T.secs.filter(s => exInSecs(cfg, T, s.id) && (s.days || []).some(row => (row || []).some(c => c && exSameName(c.t, (u.tok && u.tok.n) || "")))).map(s => s.id), ...R.extraSecs])] };
     const from = exAddD(exToday(), -70);
     out.mine = JSON.parse(await exRaw(env, `col=eq.exev&data->>by=eq.${encodeURIComponent(R.me)}&data->>date=gte.${from}&select=id,data`));
@@ -1130,14 +1140,20 @@ async function handleEX(req, env, ctx, p) {
       p0 = String(pp); subj = L.subj; teacher = L.teacher;
     }
     const scope = t === "clean" ? (e.scope === "out" ? "out" : "in") : "";
-    const sc = exScore(cfg, t, scope, e.scores, e.att); if (!sc) return bad("bad scores");
-    const id = "exev/" + [t[0].toUpperCase() + t.slice(1, 3), date, sec, p0 || scope || "x", R.me].join("_");
+    const trId = String(e.track || "main"); const TR = exTrack(cfg, trId);
+    if (trId !== "main") { if (!TR) return bad("unknown track", 409); if (TR.active === false) return bad("track inactive", 409);
+      const sg = T.secs.find(x => x.id === sec); if ((TR.grades || []).length && !TR.grades.map(Number).includes(+(sg && sg.grade))) return bad("class not in track", 409);
+      if ((TR.types || []).length && !TR.types.includes(t)) return bad("type not in track", 409); }
+    const sc = exScore(cfg, t, scope, e.scores, e.att, trId); if (!sc) return bad("bad scores");
+    const critSnap = exCritOf(cfg, exKey(t, scope), trId).map(c => [c.id, c.max, c.name, c.auto || ""]);
+    const id = "exev/" + [t[0].toUpperCase() + t.slice(1, 3), date, sec, p0 || scope || "x", R.me].join("_") + (trId !== "main" ? "_" + exSafe(trId) : "");
     const cur = await getDoc(env, id).catch(() => null);
     if (cur && ["sub", "ok", "x"].includes(cur.status) && !cur.reopen) return bad("locked", 409);
     if (t === "lesson" && cfg.multiEval === false) { const others = JSON.parse(await exRaw(env, `col=eq.exev&id=like.${encodeURIComponent(id.split("_").slice(0, 4).join("_"))}_*&select=id`)); if (others.some(o => o.id !== id)) return bad("already evaluated by another teacher", 409); }
     const submit = !!b.submit; const auto = ((cfg.approve || {})[t] || (t === "clean" || t === "behav" ? "manual" : "auto")) === "auto";
     const att = t === "prayer" ? { n: Math.max(0, +(e.att || {}).n || 0), abs: Math.max(0, +(e.att || {}).abs || 0), exc: Math.max(0, +(e.att || {}).exc || 0) } : undefined;
-    const data = { ...(cur || {}), t, sec, date, d, p: p0 === "" ? null : +p0, subj, teacher, scope, by: R.me, byName: (u.tok && u.tok.n) || (R.plat ? "الإدارة" : ""), scores: sc.scores, total: sc.total, note: String(e.note || "").slice(0, 600),
+    if (cur && cur.status === "ok" && cur.crit && JSON.stringify(cur.crit) !== JSON.stringify(critSnap) && !cur.reopen) return bad("locked", 409);
+    const data = { ...(cur || {}), t, sec, date, d, p: p0 === "" ? null : +p0, subj, teacher, scope, track: trId, crit: critSnap, by: R.me, byName: (u.tok && u.tok.n) || (R.plat ? "الإدارة" : ""), scores: sc.scores, total: sc.total, note: String(e.note || "").slice(0, 600),
       photos: (Array.isArray(e.photos) ? e.photos : []).filter(x => /^\/_blob\/[A-Za-z0-9_-]+$/.test(String(x))).slice(0, 6), ...(att ? { att } : {}),
       ...(scope === "out" ? { resp: cur && cur.resp === "ok" ? "ok" : "pending", place: String(e.place || "").slice(0, 80) } : {}),
       status: submit ? (auto ? "ok" : "sub") : "draft", at, createdAt: (cur && cur.createdAt) || at, reopen: false,
@@ -1147,6 +1163,11 @@ async function handleEX(req, env, ctx, p) {
     if (submit) ctx && ctx.waitUntil(exLog(env, u, "تقييم", id, `${t} ${sec} ${date} = ${sc.total}`));
     if (data.status === "ok" || (cur && cur.status === "ok")) { await exTouch(env); ctx && ctx.waitUntil(exLive(env, true).catch(() => {})); }
     return json({ ok: true, id, status: data.status, total: sc.total });
+  }
+  if (p === "/api/ex/trackuse") {             /* how many evaluations each track has (deleting is allowed only at 0) */
+    if (!R.mgr) return bad("forbidden", 403); const out = {};
+    for (const t of (cfg.tracks || [])) { if (!t || !t.id) continue; out[t.id] = JSON.parse(await exRaw(env, `col=eq.exev&data->>track=eq.${encodeURIComponent(t.id)}&select=id`)).length; }
+    return json({ use: out });
   }
   if (p === "/api/ex/list") {                 /* supervisors & manager: every evaluation of a period (raw rows, no per-row work) */
     if (!R.sup) return bad("forbidden", 403);
@@ -1166,7 +1187,7 @@ async function handleEX(req, env, ctx, p) {
     else if (act === "reopen") { data.reopen = true; data.status = "draft"; h.what = "إعادة فتح للمقيّم: " + reason; }
     else if (act === "exclude") { data.status = "x"; data.xReason = reason; data.xBy = nm; data.xAt = at; h.what = "استبعاد: " + reason; }
     else if (act === "restore") { data.status = "ok"; delete data.xReason; h.what = "إلغاء الاستبعاد: " + reason; }
-    else if (act === "edit") { const sc = exScore(cfg, cur.t, cur.scope, b.scores, b.att || cur.att); if (!sc) return bad("bad scores"); data.scores = sc.scores; data.total = sc.total; data.status = "ok"; data.okAt = at; data.okBy = nm; h.what = "إعادة تقييم من الإدارة: " + reason; h.newTotal = sc.total; }
+    else if (act === "edit") { const sc = exScore(cfg, cur.t, cur.scope, b.scores, b.att || cur.att, cur.track, cur.crit); if (!sc) return bad("bad scores"); data.scores = sc.scores; data.total = sc.total; data.status = "ok"; data.okAt = at; data.okBy = nm; h.what = "إعادة تقييم من الإدارة: " + reason; h.newTotal = sc.total; }
     else if (act === "delete") { data.status = "del"; data.delReason = reason; data.delBy = nm; data.delAt = at; data.reopen = false; h.what = "حذف التقييم: " + reason; }
     else if (act === "draft") { data.reopen = true; data.status = "draft"; h.what = "إعادة إلى المسودة: " + reason; }
     else if (act === "resp") { if (cur.scope !== "out") return bad("not shared"); data.resp = b.ok ? "ok" : "no"; data.respBy = nm; data.respNote = reason; h.what = b.ok ? "تأكيد مسؤولية الفصل عن المخالفة" : "عدم تحميل الفصل المسؤولية"; }
@@ -1217,6 +1238,9 @@ async function handleEX(req, env, ctx, p) {
   if (p === "/api/ex/cfg") {
     if (!R.mgr) return bad("forbidden", 403);
     const c = b.cfg || {}; if (JSON.stringify(c).length > 200000) return bad("too large");
+    const gone = (cfg.tracks || []).filter(t => t && t.id && !(c.tracks || []).some(x => x && x.id === t.id));
+    for (const t of gone) { const used = JSON.parse(await exRaw(env, `col=eq.exev&data->>track=eq.${encodeURIComponent(t.id)}&select=id&limit=1`)); if (used.length) return json({ error: "track in use", track: t.name }, 409); }
+    if ((c.tracks || []).some(t => !t || !/^[A-Za-z0-9-]{1,30}$/.test(String(t.id || "")) || !String(t.name || "").trim())) return bad("bad track");
     const next = { ...c, managers: R.plat ? (c.managers || []).map(exSafe).filter(Boolean) : (cfg.managers || []), updatedAt: at };
     const started = next.active && !cfg.active;
     await upsert(env, [{ id: "excfg/main", col: "excfg", data: next, updated_at: at }]); ctx && ctx.waitUntil(exLog(env, u, "تعديل الإعدادات", "excfg/main", started ? "تفعيل المسابقة" : ""));
