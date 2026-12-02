@@ -9,7 +9,7 @@ const LV = { view: 0, interact: 1, admin: 2 };
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
 /* official (external) registration reports: each family writes its own; reviews are admin-only (readable by status id) */
 /* family contact map: the public directory, and each family's own message thread (staff read and reply) */
-RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ntflog", "admin", "admin"], ["cvplan", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
+RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ntflog", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
 RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"]);
 RULES.push(["rtpl", "admin", "admin"], ["extreg", "admin", "admin"], ["extreg/{self}", "view", "view"], ["extrev", "view", "admin"]);
 RULES.push(...CHESS_RULES.map(([p, r, w]) => [p ? "chess/t/" + p : "chess", r, w]));
@@ -157,7 +157,7 @@ async function chessLevel(env, u) {
 async function forChess(env, path, u) { if (segs(path)[0] !== "chess") return u; const lv = await chessLevel(env, u); return { ...u, level: lv, uid: u.pid || u.uid }; }
 /* weekly plans published to families: staff see every class; a parent / student sees only the classes
    of the children linked to the signed-in account (decided here, on the server, from the school's records) */
-const FAM_ONLY = ["wppub", "rwppub"];
+const FAM_ONLY = ["wppub", "rwppub", "expubc"];
 function famRead(path, u) {
   const s = segs(path);
   if (u.level >= LV.interact) return true;
@@ -801,6 +801,7 @@ async function calendarDigest(env) {
 async function runQueue(env) {
   await calendarDigest(env).catch(() => {});
   await cvDaily(env).catch(() => {});
+  await exDaily(env).catch(() => {});
   const rows = await sbRows(env, "col", ["ntflog"], "id,data");
   for (const r of rows) { const d = r.data || {}; if (d.state !== "scheduled" || !d.at || Date.parse(d.at) > Date.now()) continue;
     await upsert(env, [{ id: r.id, col: "ntflog", data: { ...d, state: "sending" }, updated_at: new Date().toISOString() }]);
@@ -961,6 +962,250 @@ async function cvLoad(env, b, u) {
   return [{ id, v, me: u.level >= LV.admin ? { t: true, vis: true, adm: true } : cvMeIs(v, u) }, null];
 }
 const cvLog = (v, u, act, note) => [...(v.log || []), { at: new Date().toISOString(), by: (u.tok && u.tok.n) || "", act, note: String(note || "").slice(0, 300) }].slice(-200);
+/* =====================================================================================================
+   «رحلة التميز – الأندلس» (مسابقة المدرسة المتميزة) – every permission is decided HERE, not in the page.
+   collections: excfg/main (settings) • exev/<id> (evaluations) • exnom/<id> (student nominations)
+                exobj/<id> (objections) • exprize/<id> (prizes) • exlog/<id> (audit) 
+                expub/main (published board – public) • expubc/main_<sec> (published class page – that class's families)
+   ===================================================================================================== */
+const EX_TYPES = ["lesson", "line", "prayer", "clean", "behav"];
+const EX_DEF_CRIT = {
+  lesson: [["prep", "الاستعداد للحصة والكتب والأدوات", 15], ["disc", "الانضباط والهدوء أثناء الحصة", 20], ["part", "التفاعل والمشاركة التعليمية", 20], ["hw", "أداء الواجبات والأنشطة", 15], ["resp", "احترام المعلم والزملاء", 15], ["clean", "المحافظة على نظافة الفصل وترتيبه", 10], ["rules", "الالتزام بالتعليمات المدرسية", 5]],
+  line: [["time", "الالتزام بالحضور في الوقت المحدد", 15], ["rows", "انتظام الطلاب في الصفوف", 15], ["calm", "الهدوء والانضباط", 15], ["unif", "الالتزام بالزي المدرسي", 15], ["radio", "التفاعل مع الإذاعة المدرسية", 10], ["inst", "احترام التعليمات", 10], ["look", "المظهر العام للفصل وانضباط طلابه", 10], ["nobad", "عدم وجود سلوكيات مخالفة", 10]],
+  prayer: [["att", "انتظام الطلاب في الحضور (يُحسب تلقائياً، ولا يُحتسب الغائب بعذر)", 20, "att"], ["calm", "الالتزام بالهدوء", 15], ["go", "الانضباط أثناء التوجه للصلاة", 15], ["adab", "الالتزام بآداب الصلاة", 15], ["place", "المحافظة على نظافة المكان", 10], ["inst", "احترام التعليمات والتوجيهات", 10], ["back", "الالتزام بالعودة إلى الفصول وفق التنظيم", 15]],
+  clean_in: [["floor", "نظافة الأرضيات", 15], ["seats", "ترتيب المقاعد", 15], ["board", "نظافة السبورة", 15], ["desks", "ترتيب الطاولات", 15], ["bins", "نظافة سلال المهملات", 10], ["tools", "تنظيم أدوات الفصل", 15], ["prop", "المحافظة على ممتلكات الفصل", 15]],
+  clean_out: [["corr", "نظافة الممرات", 20], ["yard", "نظافة الساحات", 20], ["wc", "المحافظة على دورات المياه والمرافق المشتركة", 20], ["litter", "عدم رمي المخلفات", 20], ["prop", "المحافظة على الممتلكات المدرسية", 20]],
+  behav: [["novio", "خلو الفصل من المخالفات السلوكية", 30], ["punct", "الالتزام بالحضور والانصراف", 20], ["break", "السلوك في الفسحة والممرات", 20], ["respect", "احترام المنسوبين والزملاء", 15], ["uniform", "الالتزام بالأنظمة واللوائح", 15]]
+};
+const exCritOf = (cfg, key) => (((cfg.crit || {})[key]) || EX_DEF_CRIT[key] || []).map(c => Array.isArray(c) ? { id: c[0], name: c[1], max: +c[2], auto: c[3] || "" } : { id: c.id, name: c.name, max: +c.max, auto: c.auto || "" }).filter(c => c.id && c.max > 0);
+const exKey = (t, scope) => t === "clean" ? (scope === "out" ? "clean_out" : "clean_in") : t;
+const exSafe = s => String(s || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 40);
+const exMe = u => exSafe((u.tok && (u.tok.aid || u.tok.id)) || (u.level >= LV.admin ? "adm" : ""));
+const exNow = () => new Date(Date.now() + 3 * 36e5);                         // Riyadh time
+const exToday = () => exNow().toISOString().slice(0, 10);
+const exDayIdx = date => new Date(date + "T12:00:00Z").getUTCDay();          // 0 = Sunday … 4 = Thursday
+const exAddD = (date, n) => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const exToks = s => nName(s).split(" ").filter(Boolean);
+function exSameName(a, b) { const A = exToks(a), B = exToks(b); if (!A.length || !B.length) return false; const [S1, L1] = A.length <= B.length ? [A, B] : [B, A]; if (S1.length < 2 && A.join(" ") !== B.join(" ")) return false; return S1.every((t, i) => t === L1[i]); }
+const exHM = t => { const m = String(t || "").match(/(\d{1,2}):(\d{2})/); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+async function exCfg(env) { return (await getDoc(env, "excfg/main").catch(() => null)) || {}; }
+async function exTT(env) {
+  const [rows, conf] = await Promise.all([sbRows(env, "col", ["wptt"], "id,data"), getDoc(env, "wp/config").catch(() => null)]);
+  const secs = rows.map(r => { const d = r.data || {}; return { id: d.id || r.id.split("/").pop(), label: d.label || "", grade: +d.grade || 0, days: d.days || [] }; }).filter(s => s.id);
+  const C = conf || {}; return { secs, schoolDays: Array.isArray(C.schoolDays) && C.schoolDays.length ? C.schoolDays.map(Number) : [0, 1, 2, 3, 4], dayPeriods: C.dayPeriods || {}, dayTimes: C.dayTimes || {}, periods: C.periods || [] };
+}
+const exPerStart = (T, d, p) => { const P = ((T.dayTimes || {})[d] || [])[p] || (T.periods || [])[p]; return P ? exHM(P[0]) : null; };
+function exRole(cfg, u) {
+  const me = exMe(u); const plat = u.level >= LV.admin;
+  const mgr = plat || (cfg.managers || []).includes(me); const sup = mgr || (cfg.supervisors || []).includes(me);
+  const as = (cfg.evaluators || {})[me] || {};
+  const types = sup ? ["lesson", "line", "prayer", "clean", "behav"] : ["lesson", ...(as.types || []).filter(t => EX_TYPES.includes(t) && t !== "lesson")];
+  return { me, plat, mgr, sup, types, extraSecs: Array.isArray(as.secs) ? as.secs : [], staff: u.level >= LV.interact };
+}
+const exInSecs = (cfg, T, sec) => { const s = T.secs.find(x => x.id === sec); if (!s) return false; if ((cfg.grades || []).length && !cfg.grades.map(Number).includes(s.grade)) return false; return !(cfg.exclude || []).includes(sec); };
+/* lessons of this teacher on a date, from the approved in-person timetable (+ classes assigned to him) */
+function exLessons(T, cfg, u, R, date) {
+  const d = exDayIdx(date); if (d > 4 || !T.schoolDays.includes(d)) return [];
+  const N = T.dayPeriods[d] != null ? +T.dayPeriods[d] : 99; const name = (u.tok && u.tok.n) || ""; const out = [];
+  for (const s of T.secs) { if (!exInSecs(cfg, T, s.id)) continue; ((s.days || [])[d] || []).forEach((c, p) => { if (!c || !c.s || p >= N) return;
+    const mine = exSameName(c.t, name); if (mine || R.extraSecs.includes(s.id) || R.sup) out.push({ sec: s.id, label: s.label, p, subj: c.s, teacher: c.t || "", mine, start: exPerStart(T, d, p) }); }); }
+  return out;
+}
+async function exLog(env, u, act, ref, note) { const at = new Date().toISOString(); await upsert(env, [{ id: "exlog/" + at.replace(/\D/g, "") + "_" + Math.random().toString(36).slice(2, 7), col: "exlog", data: { at, by: (u.tok && u.tok.n) || (u.level >= LV.admin ? "الإدارة" : ""), me: exMe(u), act, ref: ref || "", note: String(note || "").slice(0, 400) }, updated_at: at }]).catch(() => {}); }
+const exRaw = async (env, q) => { const r = await sb(env, "/rest/v1/app_docs?" + q); if (!r.ok) throw new Error("db " + r.status); return await r.text(); };
+function exScore(cfg, t, scope, scores, att) {
+  const C = exCritOf(cfg, exKey(t, scope)); let got = 0, max = 0; const clean = {};
+  for (const c of C) { let v = +((scores || {})[c.id]);
+    if (c.auto === "att") { const n = +(att && att.n) || 0, abs = +(att && att.abs) || 0, exc = +(att && att.exc) || 0; const base = Math.max(0, n - exc); const un = Math.min(base, Math.max(0, abs - exc)); v = base > 0 ? c.max * (base - un) / base : c.max; }
+    if (!isFinite(v)) return null; v = Math.max(0, Math.min(c.max, v)); clean[c.id] = Math.round(v * 10) / 10; got += v; max += c.max; }
+  return max ? { scores: clean, total: Math.round(got / max * 1000) / 10 } : null;
+}
+async function handleEX(req, env, ctx, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  const b = await req.json().catch(() => ({})); const cfg = await exCfg(env); const R = exRole(cfg, u); const at = new Date().toISOString();
+  if (p === "/api/ex/me") {
+    if (!R.staff) return bad("forbidden", 403);
+    const T = await exTT(env); const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : exToday();
+    const pub = { ...cfg }; if (!R.mgr) { delete pub.managers; delete pub.evaluators; delete pub.supervisors; }
+    const out = { role: { mgr: R.mgr, sup: R.sup, plat: R.plat, types: R.types, extraSecs: R.extraSecs, me: R.me, name: (u.tok && u.tok.n) || (R.plat ? "الإدارة" : "") }, cfg: pub, date, today: exToday(), now: exNow().toISOString().slice(11, 16),
+      lessons: exLessons(T, cfg, u, R, date), tt: { secs: T.secs.filter(s => exInSecs(cfg, T, s.id)).map(s => ({ id: s.id, label: s.label, grade: s.grade, n: [0, 1, 2, 3, 4].map(d => ((s.days || [])[d] || []).filter((c, p) => c && c.s && (T.dayPeriods[d] == null || p < +T.dayPeriods[d])).length) })), schoolDays: T.schoolDays },
+      crit: Object.fromEntries(Object.keys(EX_DEF_CRIT).map(k => [k, exCritOf(cfg, k)])), nomCrit: exNomCrit(cfg), cats: exCats(cfg),
+      mySecs: R.sup ? T.secs.filter(s => exInSecs(cfg, T, s.id)).map(s => s.id) : [...new Set([...T.secs.filter(s => exInSecs(cfg, T, s.id) && (s.days || []).some(row => (row || []).some(c => c && exSameName(c.t, (u.tok && u.tok.n) || "")))).map(s => s.id), ...R.extraSecs])] };
+    const from = exAddD(exToday(), -70);
+    out.mine = JSON.parse(await exRaw(env, `col=eq.exev&data->>by=eq.${encodeURIComponent(R.me)}&data->>date=gte.${from}&select=id,data`));
+    out.myNoms = JSON.parse(await exRaw(env, `col=eq.exnom&data->>by=eq.${encodeURIComponent(R.me)}&select=id,data`));
+    if (R.mgr) { const st = (await sbRows(env, "col", ["accts"], "id,data")).filter(r => (r.data || {}).status === "active" && STAFF_ROLES.includes((r.data || {}).role)).map(r => ({ aid: exSafe(r.id.split("/").pop()), name: r.data.name || "", role: r.data.role })); out.staff = st; }
+    return json(out);
+  }
+  if (p === "/api/ex/students") {          /* names of one class, for nominations (teachers: their classes only) */
+    if (!R.staff) return bad("forbidden", 403);
+    const sec = String(b.sec || ""); const T = await exTT(env);
+    if (!R.sup) { const name = (u.tok && u.tok.n) || ""; const s = T.secs.find(x => x.id === sec); const teaches = s && (s.days || []).some(row => (row || []).some(c => c && exSameName(c.t, name))); if (!teaches && !R.extraSecs.includes(sec)) return bad("forbidden", 403); }
+    const studs = (await sbRows(env, "col", ["students"], "id,data")).map(r => ({ ...(r.data || {}), id: r.id.split("/").pop() })).filter(s => secOf(s) === sec && s.status !== "deleted");
+    return json({ students: studs.map(s => ({ id: s.id, name: s.name || "" })).sort((a, c) => a.name.localeCompare(c.name, "ar")) });
+  }
+  if (p === "/api/ex/save") {
+    if (!R.staff) return bad("forbidden", 403);
+    if (!cfg.active && !R.mgr) return bad("competition not active", 409);
+    const e = b.ev || {}; const t = e.t; if (!EX_TYPES.includes(t)) return bad("bad type");
+    if (!R.types.includes(t)) return bad("forbidden", 403);
+    const date = String(e.date || ""); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad("bad date");
+    const today = exToday(); if (date > today) return bad("future", 409);
+    if (cfg.start && date < cfg.start) return bad("before start", 409); if (cfg.end && date > cfg.end) return bad("after end", 409);
+    if (!R.mgr && date < exAddD(today, -(+cfg.lateDays || 3))) return bad("too old", 409);
+    const T = await exTT(env); const sec = String(e.sec || ""); if (!exInSecs(cfg, T, sec)) return bad("class not in competition", 409);
+    const d = exDayIdx(date); if (d > 4 || !T.schoolDays.includes(d)) return bad("not a school day", 409);
+    let p0 = "", subj = "", teacher = "";
+    if (t === "lesson") {
+      const pp = +e.p; const L = exLessons(T, cfg, u, R, date).find(x => x.sec === sec && x.p === pp);
+      if (!L) return bad("not your lesson", 403);
+      if (date === today) { const st = L.start; const nowM = exHM(exNow().toISOString().slice(11, 16)); if (st != null && nowM < st) return bad("lesson not started", 409); }
+      p0 = String(pp); subj = L.subj; teacher = L.teacher;
+    }
+    const scope = t === "clean" ? (e.scope === "out" ? "out" : "in") : "";
+    const sc = exScore(cfg, t, scope, e.scores, e.att); if (!sc) return bad("bad scores");
+    const id = "exev/" + [t[0].toUpperCase() + t.slice(1, 3), date, sec, p0 || scope || "x", R.me].join("_");
+    const cur = await getDoc(env, id).catch(() => null);
+    if (cur && ["sub", "ok", "x"].includes(cur.status) && !cur.reopen) return bad("locked", 409);
+    if (t === "lesson" && cfg.multiEval === false) { const others = JSON.parse(await exRaw(env, `col=eq.exev&id=like.${encodeURIComponent(id.split("_").slice(0, 4).join("_"))}_*&select=id`)); if (others.some(o => o.id !== id)) return bad("already evaluated by another teacher", 409); }
+    const submit = !!b.submit; const auto = ((cfg.approve || {})[t] || (t === "clean" || t === "behav" ? "manual" : "auto")) === "auto";
+    const att = t === "prayer" ? { n: Math.max(0, +(e.att || {}).n || 0), abs: Math.max(0, +(e.att || {}).abs || 0), exc: Math.max(0, +(e.att || {}).exc || 0) } : undefined;
+    const data = { ...(cur || {}), t, sec, date, d, p: p0 === "" ? null : +p0, subj, teacher, scope, by: R.me, byName: (u.tok && u.tok.n) || (R.plat ? "الإدارة" : ""), scores: sc.scores, total: sc.total, note: String(e.note || "").slice(0, 600),
+      photos: (Array.isArray(e.photos) ? e.photos : []).filter(x => /^\/_blob\/[A-Za-z0-9_-]+$/.test(String(x))).slice(0, 6), ...(att ? { att } : {}),
+      ...(scope === "out" ? { resp: cur && cur.resp === "ok" ? "ok" : "pending", place: String(e.place || "").slice(0, 80) } : {}),
+      status: submit ? (auto ? "ok" : "sub") : "draft", at, createdAt: (cur && cur.createdAt) || at, reopen: false,
+      ...(submit ? { subAt: at } : {}), ...(submit && auto ? { okAt: at, okBy: "اعتماد تلقائي" } : {}),
+      hist: [...((cur && cur.hist) || []), ...(cur && cur.reopen ? [{ at, by: (u.tok && u.tok.n) || "", what: "تعديل بعد إعادة الفتح", old: cur.total }] : [])].slice(-30) };
+    await upsert(env, [{ id, col: "exev", data, updated_at: at }]);
+    if (submit) ctx && ctx.waitUntil(exLog(env, u, "تقييم", id, `${t} ${sec} ${date} = ${sc.total}`));
+    return json({ ok: true, id, status: data.status, total: sc.total });
+  }
+  if (p === "/api/ex/list") {                 /* supervisors & manager: every evaluation of a period (raw rows, no per-row work) */
+    if (!R.sup) return bad("forbidden", 403);
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(b.from || "") ? b.from : (cfg.start || exAddD(exToday(), -120)); const to = /^\d{4}-\d{2}-\d{2}$/.test(b.to || "") ? b.to : exToday();
+    const [ev, nom, obj, prz] = await Promise.all([exRaw(env, `col=eq.exev&data->>date=gte.${from}&data->>date=lte.${to}&select=id,data`), exRaw(env, "col=eq.exnom&select=id,data"), exRaw(env, "col=eq.exobj&select=id,data"), exRaw(env, "col=eq.exprize&select=id,data")]);
+    const log = R.mgr ? await exRaw(env, "col=eq.exlog&order=id.desc&limit=400&select=id,data") : "[]";
+    return new Response(`{"from":"${from}","to":"${to}","ev":${ev},"nom":${nom},"obj":${obj},"prize":${prz},"log":${log}}`, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  }
+  if (p === "/api/ex/review") {               /* approve / reopen / edit / exclude / confirm responsibility for a shared facility */
+    if (!R.sup) return bad("forbidden", 403);
+    const id = String(b.id || ""); if (!/^exev\/[A-Za-z0-9_-]+$/.test(id)) return bad("bad id"); const cur = await getDoc(env, id); if (!cur) return bad("not found", 404);
+    const act = b.act; const reason = String(b.reason || "").slice(0, 400); const nm = (u.tok && u.tok.n) || (R.plat ? "الإدارة" : "");
+    if (act !== "resp" && !R.mgr) return bad("forbidden", 403);
+    if (["exclude", "edit", "reopen"].includes(act) && reason.length < 3) return bad("reason required");
+    let data = { ...cur }; const h = { at, by: nm, what: "", old: cur.total };
+    if (act === "approve") { if (cur.status === "draft") return bad("draft", 409); data.status = "ok"; data.okAt = at; data.okBy = nm; h.what = "اعتماد"; }
+    else if (act === "reopen") { data.reopen = true; data.status = "draft"; h.what = "إعادة فتح للمقيّم: " + reason; }
+    else if (act === "exclude") { data.status = "x"; data.xReason = reason; data.xBy = nm; data.xAt = at; h.what = "استبعاد: " + reason; }
+    else if (act === "restore") { data.status = "ok"; delete data.xReason; h.what = "إلغاء الاستبعاد: " + reason; }
+    else if (act === "edit") { const sc = exScore(cfg, cur.t, cur.scope, b.scores, b.att || cur.att); if (!sc) return bad("bad scores"); data.scores = sc.scores; data.total = sc.total; data.status = "ok"; data.okAt = at; data.okBy = nm; h.what = "إعادة تقييم من الإدارة: " + reason; h.newTotal = sc.total; }
+    else if (act === "resp") { if (cur.scope !== "out") return bad("not shared"); data.resp = b.ok ? "ok" : "no"; data.respBy = nm; data.respNote = reason; h.what = b.ok ? "تأكيد مسؤولية الفصل عن المخالفة" : "عدم تحميل الفصل المسؤولية"; }
+    else return bad("bad act");
+    data.hist = [...(cur.hist || []), h].slice(-40);
+    await upsert(env, [{ id, col: "exev", data, updated_at: at }]); ctx && ctx.waitUntil(exLog(env, u, h.what.split(":")[0], id, reason));
+    return json({ ok: true, status: data.status });
+  }
+  if (p === "/api/ex/nom") {                  /* a teacher / supervisor nominates a student – reason and evidence required */
+    if (!R.staff) return bad("forbidden", 403); if (!cfg.active && !R.mgr) return bad("competition not active", 409);
+    const n = b.nom || {}; const cat = exCats(cfg).find(c => c.id === n.cat); if (!cat) return bad("bad category");
+    const reason = String(n.reason || "").trim(); if (reason.length < 15) return bad("reason too short");
+    const studs = (await sbRows(env, "col", ["students"], "id,data")).map(r => ({ ...(r.data || {}), id: r.id.split("/").pop() })); const s = studs.find(x => x.id === n.sid); if (!s) return bad("student not found", 404);
+    const sec = secOf(s); const T = await exTT(env);
+    if (!R.sup) { const name = (u.tok && u.tok.n) || ""; const S1 = T.secs.find(x => x.id === sec); const teaches = S1 && (S1.days || []).some(row => (row || []).some(c => c && exSameName(c.t, name))); if (!teaches && !R.extraSecs.includes(sec)) return bad("not your class", 403); }
+    const month = exToday().slice(0, 7); const id = "exnom/" + [month, exSafe(n.cat), exSafe(s.id), R.me].join("_");
+    const cur = await getDoc(env, id).catch(() => null); if (cur && cur.status !== "draft") return bad("already nominated this month", 409);
+    const C = exNomCrit(cfg); const sc = {}; let got = 0, max = 0; for (const c of C) { const v = Math.max(0, Math.min(c.max, +((n.scores || {})[c.id]) || 0)); sc[c.id] = v; got += v; max += c.max; }
+    const data = { cat: cat.id, sid: s.id, sname: s.name || "", sec, by: R.me, byName: (u.tok && u.tok.n) || "", reason: reason.slice(0, 800), evidence: String(n.evidence || "").slice(0, 800), files: (n.files || []).filter(x => /^\/_blob\//.test(x)).slice(0, 4), scores: sc, total: max ? Math.round(got / max * 1000) / 10 : 0, status: "pending", month, at };
+    await upsert(env, [{ id, col: "exnom", data, updated_at: at }]); ctx && ctx.waitUntil(exLog(env, u, "ترشيح طالب", id, cat.name + " – " + (s.name || "")));
+    return json({ ok: true, id });
+  }
+  if (p === "/api/ex/nomreview") {            /* committee (manager): score with evidence, approve / reject, choose winners */
+    if (!R.mgr) return bad("forbidden", 403);
+    const id = String(b.id || ""); if (!/^exnom\/[A-Za-z0-9_-]+$/.test(id)) return bad("bad id"); const cur = await getDoc(env, id); if (!cur) return bad("not found", 404);
+    const nm = (u.tok && u.tok.n) || "الإدارة"; const data = { ...cur };
+    if (b.act === "approve" || b.act === "reject") { data.status = b.act === "approve" ? "ok" : "no"; const C = exNomCrit(cfg); if (b.scores) { const sc = {}; let g = 0, m = 0; for (const c of C) { const v = Math.max(0, Math.min(c.max, +b.scores[c.id] || 0)); sc[c.id] = v; g += v; m += c.max; } data.cScores = sc; data.cTotal = m ? Math.round(g / m * 1000) / 10 : 0; } data.cNote = String(b.note || "").slice(0, 400); data.cBy = nm; data.cAt = at; }
+    else if (b.act === "winner" || b.act === "unwin") { if (data.status !== "ok") return bad("approve first", 409); data.winner = b.act === "winner"; data.winAt = at; data.period = String(b.period || data.period || data.month); }
+    else return bad("bad act");
+    await upsert(env, [{ id, col: "exnom", data, updated_at: at }]); ctx && ctx.waitUntil(exLog(env, u, { approve: "اعتماد ترشيح", reject: "رفض ترشيح", winner: "اختيار فائز", unwin: "إلغاء فوز" }[b.act], id, (cur.sname || "") + " " + (b.note || "")));
+    if (b.act === "winner" && cfg.notify && cfg.notify.prize !== false && cfg.parent && cfg.parent.on) ctx && ctx.waitUntil(notifyUsers(env, { key: "exwin:" + id, title: "🏅 تهنئة من رحلة التميز", body: `فاز ابنكم ${String(cur.sname || "").split(" ")[0]} في فئة «${(exCats(cfg).find(c => c.id === cur.cat) || {}).name || ""}».`, url: "#ex", kind: "ex", exp: exAddD(exToday(), 14) }, { sids: [cur.sid] }).catch(() => {}));
+    return json({ ok: true });
+  }
+  if (p === "/api/ex/obj") {                  /* objection on an evaluation (supervisor / manager) */
+    if (!R.sup) return bad("forbidden", 403);
+    const ev = String(b.ev || ""); if (!/^exev\/[A-Za-z0-9_-]+$/.test(ev)) return bad("bad id"); const reason = String(b.reason || "").trim(); if (reason.length < 5) return bad("reason required");
+    const id = "exobj/" + at.replace(/\D/g, "") + "_" + R.me; await upsert(env, [{ id, col: "exobj", data: { ev, reason: reason.slice(0, 600), by: R.me, byName: (u.tok && u.tok.n) || "", status: "open", at }, updated_at: at }]);
+    ctx && ctx.waitUntil(exLog(env, u, "اعتراض", ev, reason)); return json({ ok: true, id });
+  }
+  if (p === "/api/ex/objres") {
+    if (!R.mgr) return bad("forbidden", 403);
+    const id = String(b.id || ""); if (!/^exobj\/[A-Za-z0-9_-]+$/.test(id)) return bad("bad id"); const cur = await getDoc(env, id); if (!cur) return bad("not found", 404);
+    const data = { ...cur, status: "closed", decision: ["keep", "edit", "exclude"].includes(b.decision) ? b.decision : "keep", note: String(b.note || "").slice(0, 600), closedBy: (u.tok && u.tok.n) || "الإدارة", closedAt: at };
+    await upsert(env, [{ id, col: "exobj", data, updated_at: at }]); ctx && ctx.waitUntil(exLog(env, u, "قرار اعتراض", cur.ev, data.decision + " – " + data.note)); return json({ ok: true });
+  }
+  if (p === "/api/ex/cfg") {
+    if (!R.mgr) return bad("forbidden", 403);
+    const c = b.cfg || {}; if (JSON.stringify(c).length > 200000) return bad("too large");
+    const next = { ...c, managers: R.plat ? (c.managers || []).map(exSafe).filter(Boolean) : (cfg.managers || []), updatedAt: at };
+    const started = next.active && !cfg.active;
+    await upsert(env, [{ id: "excfg/main", col: "excfg", data: next, updated_at: at }]); ctx && ctx.waitUntil(exLog(env, u, "تعديل الإعدادات", "excfg/main", started ? "تفعيل المسابقة" : ""));
+    /* display switches take effect at once on the board and the parents' page (no need to republish) */
+    const pubNow = (await getDoc(env, "expub/main").catch(() => null)) || {};
+    await upsert(env, [{ id: "expub/main", col: "expub", data: { ...pubNow, show: { active: !!next.active, title: next.title || "رحلة التميز – الأندلس", parent: next.parent || {}, board: next.board || {} } }, updated_at: at }]);
+    if (started && (next.notify || {}).start !== false) ctx && ctx.waitUntil(notifyUsers(env, { key: "exstart:" + (next.start || at.slice(0, 10)), title: "🚀 انطلقت «" + (next.title || "رحلة التميز – الأندلس") + "»", body: "تبدأ المنافسة بين الفصول في التميز التعليمي والسلوك والانضباط والنظافة. بالتوفيق للجميع!", url: "#ex", kind: "ex", exp: next.end || exAddD(exToday(), 30) }, { roles: next.parent && next.parent.on ? ["tea", "par", "stu"] : ["tea"] }).catch(() => {}));
+    return json({ ok: true });
+  }
+  if (p === "/api/ex/prize") {
+    if (!R.mgr) return bad("forbidden", 403);
+    if (b.del) { const id = String(b.del); if (!/^exprize\/[A-Za-z0-9_-]+$/.test(id)) return bad("bad id"); await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" }); ctx && ctx.waitUntil(exLog(env, u, "حذف جائزة", id, "")); return json({ ok: true }); }
+    const z = b.prize || {}; const id = /^exprize\/[A-Za-z0-9_-]+$/.test(z.id || "") ? z.id : "exprize/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const prev = await getDoc(env, id).catch(() => null);
+    const data = { name: String(z.name || "").slice(0, 120), img: /^\/_blob\/[A-Za-z0-9_-]+$/.test(z.img || "") ? z.img : "", desc: String(z.desc || "").slice(0, 600), value: Math.max(0, +z.value || 0), kind: z.kind === "goods" ? "goods" : "cash", qty: Math.max(1, Math.round(+z.qty || 1)), cat: String(z.cat || "").slice(0, 80),
+      wtype: ["class", "student", "teacher", "team"].includes(z.wtype) ? z.wtype : "class", rank: String(z.rank || "").slice(0, 40), due: /^\d{4}-\d{2}-\d{2}$/.test(z.due || "") ? z.due : "", status: ["open", "held", "given"].includes(z.status) ? z.status : "open",
+      winner: String(z.winner || "").slice(0, 120), winnerRef: String(z.winnerRef || "").slice(0, 80), givenTo: String(z.givenTo || "").slice(0, 120), givenAt: /^\d{4}-\d{2}-\d{2}$/.test(z.givenAt || "") ? z.givenAt : "", publish: !!z.publish, at, createdAt: (prev && prev.createdAt) || at };
+    if (!data.name) return bad("name required");
+    await upsert(env, [{ id, col: "exprize", data, updated_at: at }]); ctx && ctx.waitUntil(exLog(env, u, prev ? "تعديل جائزة" : "إضافة جائزة", id, data.name + (data.status === "given" ? " – سُلّمت إلى " + data.givenTo : "")));
+    if (data.status === "given" && (!prev || prev.status !== "given") && data.wtype === "student" && data.winnerRef && (cfg.notify || {}).prize !== false && cfg.parent && cfg.parent.on) ctx && ctx.waitUntil(notifyUsers(env, { key: "exprize:" + id, title: "🎁 جائزة من رحلة التميز", body: `حصل ابنكم على جائزة «${data.name}». مبارك!`, url: "#ex", kind: "ex", exp: exAddD(exToday(), 14) }, { sids: [data.winnerRef] }).catch(() => {}));
+    return json({ ok: true, id });
+  }
+  if (p === "/api/ex/publish") {             /* the manager publishes results: a public board + one page per class for its families */
+    if (!R.mgr) return bad("forbidden", 403);
+    const board = b.board || {}; const classes = b.classes || {}; if (JSON.stringify(b).length > 1500000) return bad("too large");
+    const prev = await getDoc(env, "expub/main").catch(() => null); const rows = [{ id: "expub/main", col: "expub", data: { ...board, show: { active: !!cfg.active, title: cfg.title || "رحلة التميز – الأندلس", parent: cfg.parent || {}, board: cfg.board || {} }, at, by: (u.tok && u.tok.n) || "الإدارة" }, updated_at: at }];
+    for (const [sec, d] of Object.entries(classes)) { if (!/^[0-9]+-[0-9]+$/.test(sec)) continue; rows.push({ id: "expubc/main_" + sec, col: "expubc", data: { ...d, sec, at }, updated_at: at }); }
+    await upsert(env, rows); ctx && ctx.waitUntil(exLog(env, u, "نشر النتائج", "expub/main", Object.keys(classes).length + " فصل"));
+    const N = cfg.notify || {}; const par = cfg.parent && cfg.parent.on && !cfg.parent.paused;
+    if (ctx && b.notify) ctx.waitUntil((async () => {
+      const stamp = at.slice(0, 10); const old = {}; ((prev && prev.ranks) || []).forEach(x => old[x.sec] = x.rank);
+      if (N.approved !== false) await notifyUsers(env, { key: "expubstaff:" + stamp, title: "📊 اعتُمدت نتائج رحلة التميز", body: "نُشر ترتيب الفصول الجديد. اطّلع على لوحة النتائج.", url: "#ex-rank", kind: "ex", exp: exAddD(stamp, 7) }, { roles: ["tea"] }).catch(() => {});
+      if (!par) return;
+      for (const x of (board.ranks || [])) {
+        const up = old[x.sec] && x.rank < old[x.sec];
+        if (x.rank === 1 && N.first !== false) await notifyUsers(env, { key: "exfirst:" + stamp + ":" + x.sec, title: "🥇 فصل ابنكم في المركز الأول!", body: `فصل ${x.label} يتصدّر «رحلة التميز – الأندلس». شكراً لجهود الطلاب.`, url: "#ex", kind: "ex", exp: exAddD(stamp, 7) }, { secs: [x.sec] }).catch(() => {});
+        else if (up && N.up !== false) await notifyUsers(env, { key: "exup:" + stamp + ":" + x.sec, title: "📈 تقدّم فصل ابنكم في رحلة التميز", body: `انتقل فصل ${x.label} من المركز ${old[x.sec]} إلى المركز ${x.rank}.`, url: "#ex", kind: "ex", exp: exAddD(stamp, 7) }, { secs: [x.sec] }).catch(() => {});
+        else if (N.rank !== false && b.notify === "all") await notifyUsers(env, { key: "exrank:" + stamp + ":" + x.sec, title: "🏆 ترتيب جديد في رحلة التميز", body: `فصل ${x.label}: المركز ${x.rank}.`, url: "#ex", kind: "ex", exp: exAddD(stamp, 7) }, { secs: [x.sec] }).catch(() => {});
+      }
+    })());
+    return json({ ok: true });
+  }
+  return bad("not found", 404);
+}
+function exCats(cfg) { const d = [["behav", "الطالب الأكثر التزاماً سلوكياً"], ["learn", "الطالب الأكثر تميزاً تعليمياً"], ["disc", "الطالب الأكثر انضباطاً"], ["help", "الطالب الأكثر تعاوناً ومساعدة لزملائه"], ["clean", "الطالب الأكثر محافظة على النظافة"], ["grow", "الطالب الأكثر تطوراً وتحسناً"], ["model", "الطالب القدوة في الالتزام المدرسي"]];
+  return (cfg.cats && cfg.cats.length ? cfg.cats : d.map(([id, name]) => ({ id, name }))).filter(c => c && c.id && c.name); }
+function exNomCrit(cfg) { const d = [["evid", "قوة الأدلة والشواهد الموثقة", 30], ["cont", "الاستمرارية خلال الفترة", 25], ["impact", "الأثر على الزملاء والفصل", 25], ["wit", "شهادة أكثر من معلم أو مشرف", 20]];
+  return (cfg.nomCrit && cfg.nomCrit.length ? cfg.nomCrit : d.map(([id, name, max]) => ({ id, name, max }))).filter(c => c && c.id && +c.max > 0).map(c => ({ id: c.id, name: c.name, max: +c.max })); }
+/* daily reminder after school: teachers who have not evaluated today's lessons (budgeted, once per teacher per day) */
+async function exDaily(env) {
+  const cfg = await exCfg(env); if (!cfg.active || (cfg.notify || {}).remind === false) return;
+  const now = exNow(); const hm = now.getUTCHours() * 60 + now.getUTCMinutes(); if (hm < 13 * 60 + 30) return;
+  const date = exToday(); if ((cfg.start && date < cfg.start) || (cfg.end && date > cfg.end)) return;
+  if (!(await claimOnce(env, "srv/exday/" + date))) return;
+  const T = await exTT(env); const d = exDayIdx(date); if (d > 4 || !T.schoolDays.includes(d)) return;
+  const done = new Set(JSON.parse(await exRaw(env, `col=eq.exev&data->>date=eq.${date}&data->>t=eq.lesson&select=id`)).map(r => r.id.split("_").slice(1, 4).join("_")));
+  const left = {}; for (const s of T.secs) { if (!exInSecs(cfg, T, s.id)) continue; ((s.days || [])[d] || []).forEach((c, p) => { if (c && c.t && !done.has([date, s.id, p].join("_"))) (left[c.t] = left[c.t] || []).push(p); }); }
+  let budget = 40; for (const [name, ps] of Object.entries(left)) { if (budget-- <= 0) break;
+    await notifyUsers(env, { key: "exrem:" + date + ":" + nName(name), title: "📝 تقييمات رحلة التميز", body: `لديك ${ps.length} حصة اليوم لم تُقيَّم بعد في «رحلة التميز». يمكنك تقييمها حتى ${(+cfg.lateDays || 3)} أيام.`, url: "#ex-lesson", kind: "ex", exp: exAddD(date, 2) }, { names: [name] }).catch(() => {}); }
+}
+
 async function handleCV(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   if (u.level < LV.interact) return bad("forbidden", 403);
@@ -1205,6 +1450,7 @@ export default {
         if (p.startsWith("/api/push/")) return await handlePush(req, env, ctx, p);
         if (p === "/api/ai") return await handleAI(req, env);
         if (p.startsWith("/api/cv/")) return await handleCV(req, env, ctx, p);
+        if (p.startsWith("/api/ex/")) return await handleEX(req, env, ctx, p);
         if (p === "/api/login") return await handleLogin(req, env);
         if (p === "/api/import") return await handleImport(req, env);
         if (p === "/api/acct") return await handleAcct(req, env);

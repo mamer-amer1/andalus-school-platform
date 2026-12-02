@@ -1242,6 +1242,40 @@ body.on-admin.side-open .shell{grid-template-columns:262px minmax(0,1fr)}
 .bl-mode{display:grid;gap:4px}
 .bl-t select.in.sm{min-width:118px}
 @media (max-width:1400px){.bl{grid-template-columns:1fr}.bl-prev{position:static;max-width:640px;margin-inline:auto;width:100%}}
+/* ===== رحلة التميز – الأندلس ===== */
+.ex-hero{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:18px 20px;border-radius:18px;color:#fff;background:linear-gradient(135deg,#17347e,#2453b8 60%,#c99a2e);box-shadow:0 8px 24px rgba(23,52,126,.25)}
+.ex-hero h2{margin:2px 0;font-size:1.45rem;color:#fff}.ex-hero p{margin:0;opacity:.92;font-size:.92rem}.ex-hero small{opacity:.85}.ex-hero .btn{background:#fff;color:#17347e}
+.ex-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.ex-kpi{display:flex;align-items:baseline;gap:8px}.ex-kpi b{font-size:1.5rem;color:var(--brand,#17347e)}
+.ex-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.ex-k{background:var(--card,#fff);border:1px solid var(--line,#e2e8f0);border-radius:14px;padding:12px;text-align:center;display:flex;flex-direction:column;gap:2px}.ex-k b{font-size:1.35rem;color:var(--brand,#17347e)}.ex-k small{color:var(--muted,#64748b)}.ex-k.big b{font-size:2rem}
+.ex-list{display:flex;flex-direction:column;gap:6px}.ex-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line,#e2e8f0);border-radius:12px;background:var(--card,#fff)}.ex-item>div:first-child{flex:1;display:flex;flex-direction:column}.ex-item small{color:var(--muted,#64748b)}.ex-sc{min-width:42px;text-align:center;color:var(--brand,#17347e)}
+.ex-crit{display:flex;flex-direction:column;gap:8px}.ex-c{display:grid;grid-template-columns:1fr minmax(90px,180px) 64px 40px;gap:8px;align-items:center}.ex-c.auto{grid-template-columns:1fr auto 40px}.ex-c input[type=number]{width:64px}
+@media(max-width:560px){.ex-c{grid-template-columns:1fr 64px 36px}.ex-c input[type=range]{grid-column:1/-1;order:5}}
+.ex-total{font-size:1.1rem;text-align:center;padding:8px;border-radius:10px;background:var(--soft,#eef2ff)}.ex-att,.ex-nf{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.ex-att label,.ex-nf label{display:flex;flex-direction:column;gap:4px;font-size:.88rem}
+.ex-quick{gap:6px;flex-wrap:wrap}.ex-ph{width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#e2e8f0)}
+.ex-filt{display:flex;flex-wrap:wrap;gap:6px}.ex-filt select,.ex-filt input{max-width:190px}.ex-secs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:4px}
+.ex-nom{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px dashed var(--line,#e2e8f0)}.ex-nom p{margin:2px 0}.ex-cat summary{cursor:pointer;padding:6px 0}
+.ex-top3{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.ex-top3 li{display:flex;align-items:center;gap:8px}.ex-top3 small{color:var(--muted,#64748b);margin-inline-start:auto}.ex-cup{font-size:1.4rem}
+.ex-rt tr.top1 td{background:#fff7d6}.ex-rt tr.top2 td{background:#f1f5f9}.ex-rt tr.top3 td{background:#fdf0e6}.ex-rt th small{display:block;font-weight:400;opacity:.8}
+.ex-doms{display:flex;flex-direction:column;gap:8px}.ex-dm{display:grid;grid-template-columns:minmax(120px,190px) 1fr 44px;gap:8px;align-items:center}.ex-dm .bar{width:100%;min-width:0;max-width:none}@media(max-width:560px){.ex-dm{grid-template-columns:1fr 44px}.ex-dm .bar{grid-column:1/-1;order:3}}.ex-dm .bar,.exb .bar,.exj .bar{height:10px;border-radius:6px;background:#e2e8f0;overflow:hidden}.ex-dm .bar span,.exb .bar span,.exj .bar span{display:block;height:100%;background:linear-gradient(90deg,#2453b8,#c99a2e);border-radius:6px}
+.ex-trend{display:flex;align-items:flex-end;gap:8px;height:120px;padding-top:6px}.ex-trend div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}.ex-trend span{width:70%;max-width:42px;background:#2453b8;border-radius:6px 6px 0 0;min-height:2px}.ex-trend small{font-size:.72rem}
+.exj-box{border:1px solid var(--line,#e2e8f0);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px}.exj-box.ok{background:#f0fdf4;border-color:#bbf7d0}
+.ex-ce{display:flex;flex-direction:column;gap:6px;padding:6px 0}
+/* display board */
+body.exb-on .sidenav,body.exb-on #ubar,body.exb-on .ubar,body.exb-on .sn-back,body.exb-on .sn-homerow,body.exb-on #printBrand,body.exb-on .toTop,body.exb-on header,body.exb-on nav.main,body.exb-on .side-nav,body.exb-on #sideNav,body.exb-on .sn,body.exb-on footer,body.exb-on .m30,body.exb-on .bottom-nav{display:none!important}
+body.exb-on #app{max-width:none;padding:0;margin:0;width:100%}body.exb-on .shell{display:block;padding:0;margin:0}
+body.exb-on .exb{position:fixed;inset:0;z-index:60;overflow:auto}.exb{min-height:100vh;background:radial-gradient(circle at 20% 0,#2453b8,#0c1d4f 70%);color:#fff;padding:2vh 3vw;box-sizing:border-box;display:flex;flex-direction:column;font-family:Cairo,Tahoma,sans-serif}
+.exb-h{display:flex;align-items:center;gap:16px}.exb-h img{height:9vh;max-height:80px;background:#fff;border-radius:12px;padding:4px}.exb-h h1{margin:0;font-size:clamp(1.3rem,3.6vw,3rem);flex:1;color:#ffd970}.exb-fs{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:10px;font-size:1.4rem;padding:6px 12px;cursor:pointer}
+.exb-s{flex:1;display:flex;flex-direction:column;animation:exbIn .6s ease}.exb-s h2{text-align:center;font-size:clamp(1.1rem,3vw,2.4rem);margin:2vh 0;color:#fff}
+@keyframes exbIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.exb-pod{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:2vw}.exb-pod>div{display:flex;flex-direction:column;align-items:center;gap:6px;width:min(26vw,300px)}.exb-pod .cup{filter:drop-shadow(0 6px 12px rgba(0,0,0,.35))}.exb-pod .cup svg{width:clamp(60px,9vw,140px);height:auto}.exb-pod .p2 .cup svg,.exb-pod .p3 .cup svg{width:clamp(50px,7vw,110px)}.ex-cupi{vertical-align:middle}.exb-pod b{font-size:clamp(1rem,2.6vw,2.2rem)}.exb-pod span{opacity:.9;font-size:clamp(.8rem,1.6vw,1.3rem)}
+.exb-pod .st{width:100%;text-align:center;font-size:clamp(1.5rem,4vw,3.5rem);font-weight:800;border-radius:14px 14px 0 0;color:#0c1d4f}.exb-pod .p1 .st{height:28vh;background:linear-gradient(#ffe48a,#d4a017)}.exb-pod .p2 .st{height:20vh;background:linear-gradient(#f1f5f9,#a8b3c2)}.exb-pod .p3 .st{height:15vh;background:linear-gradient(#f6c9a0,#b86b2b)}
+.exb-top{display:flex;flex-direction:column;gap:1.2vh;max-width:1100px;width:100%;margin:auto}.exb-top .r{display:grid;grid-template-columns:3.5em minmax(8em,14em) 1fr 4em;gap:12px;align-items:center;font-size:clamp(.9rem,2vw,1.6rem)}.exb-top .n{text-align:center}.exb-top .bar{height:1.1em;background:rgba(255,255,255,.15)}.exb-top .v{text-align:center;color:#ffd970;font-weight:700}
+.exb-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:2vh 2vw;margin:auto;width:100%;max-width:1200px}.exb-cards>div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:2.2vh;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.exb-cards small{opacity:.85;font-size:clamp(.8rem,1.4vw,1.1rem)}.exb-cards b{font-size:clamp(1.1rem,2.4vw,2rem);color:#ffd970}.exb-cards .imp{background:rgba(34,197,94,.2)}
+.exb-chart{flex:1;display:flex;align-items:flex-end;gap:.8vw;min-height:45vh;padding:0 1vw}.exb-chart>div{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end}.exb-chart span{width:80%;background:linear-gradient(#ffd970,#c99a2e);border-radius:8px 8px 0 0;position:relative}.exb-chart i{position:absolute;top:-1.5em;left:0;right:0;text-align:center;font-style:normal;font-size:clamp(.6rem,1.1vw,.95rem)}.exb-chart small{font-size:clamp(.55rem,1vw,.9rem);margin-top:4px;white-space:nowrap}
+.exb-f{text-align:center;opacity:.8;font-size:clamp(.7rem,1.2vw,1rem)}.exb-dots{display:flex;justify-content:center;gap:8px;margin-top:1.5vh}.exb-dots button{width:12px;height:12px;border-radius:50%;border:0;background:rgba(255,255,255,.35);cursor:pointer}.exb-dots .on{background:#ffd970}
+.exb-at{text-align:center;font-size:.8rem;opacity:.7;margin-top:6px}.exb-empty{flex:1;display:flex;align-items:center;justify-content:center;font-size:clamp(1rem,2.5vw,2rem);opacity:.9;text-align:center}
+@media(max-width:640px){.exb-top .r{grid-template-columns:2.4em 1fr 3em}.exb-top .bar{display:none}.exb-pod{gap:2vw}}
 </style>
 
 <header class="masthead noimg" id="masthead">
@@ -1275,6 +1309,7 @@ body.on-admin.side-open .shell{grid-template-columns:262px minmax(0,1fr)}
       <a href="#bell" data-nav="bell">⏰ الجدول الزمني للحصص</a>
       <a href="#cmap" data-nav="cmap" id="navCmap" hidden>🗺️ خريطة التواصل</a>
       <a href="#parent" data-nav="parent"><span data-t="navParent">بوابة ولي الأمر</span></a>
+      <a href="#ex" data-nav="ex">🏆 رحلة التميز – الأندلس</a>
       <a href="#train" data-nav="train"><span data-t="navTrain">التدريب الذاتي</span></a>
       <a href="#contact" data-nav="contact"><span data-t="navContact">التواصل</span></a>
       <a href="#login" data-nav="login" id="navAcct"><span id="navAcctTx">دخول</span></a>
@@ -1500,11 +1535,12 @@ const remoteReadyTT=()=>!!(S.wpmd&&S.wpmd.remoteReady);
 const blWs=()=>/^tt/.test(route())?ttWs():(S.wpmd&&S.wpmd.active==="r"&&S.wpmd.remoteReady&&S.rbell?"r":"f");
 function render(){ const __hs=hScrollSnap(); try{ try{ S.pttSync&&S.pttSync(); }catch(e){} render0(); } finally{ hScrollRestore(__hs); } }
 function render0(){
+  if(route()!=="exb") document.body.classList.remove("exb-on");
   if(route()==="admin-qz"){ location.replace("#qzm-c-tamkeen"); return; }
   const r=route(), app=$("#app"); updateAcctNav(); try{ document.querySelectorAll("[data-staffonly]").forEach(a=>a.hidden=!isStaff()); document.querySelectorAll("[data-adminonly]").forEach(a=>a.hidden=!S.admin); }catch(e){} if(!/^(rev|tsk)-(my|subj|design)$/.test(r)) S.ppDirty=false; try{ useTick(); }catch(e){} try{ gsFabSync(); }catch(e){}
   if(!r.startsWith("qzr-")&&typeof qzUnsubRoom==="function"&&QZ.roomCode){ qzUnsubRoom(); QZ.roomCode=null; QZ.roomView=false; }
   if(!r.startsWith("qzh-")&&typeof qzUnsubHost==="function"&&QZ.hostCode){ qzUnsubHost(); QZ.hostCode=null; clearInterval(QZ.hostTick); }
-  document.querySelectorAll("nav.main a").forEach(a=>a.classList.toggle("on",r===a.dataset.nav||(a.dataset.nav==="admin"&&r.startsWith("admin"))||(a.dataset.nav==="cmap"&&r.startsWith("cmap"))||(a.dataset.nav==="rev"&&r.startsWith("rev"))||(a.dataset.nav==="exams"&&r.startsWith("exams"))||(a.dataset.nav==="rl"&&/^rl(-|$)/.test(r))||(a.dataset.nav==="tsk"&&r.startsWith("tsk"))||(a.dataset.nav==="home"&&(r.startsWith("c-")||r==="honor"))||(a.dataset.nav==="train"&&(r.startsWith("t-")||r==="quiz"||r==="nafs"||r.startsWith("qz")&&!r.startsWith("qzm-")))||(a.dataset.nav==="login"&&r==="me")||(a.dataset.nav==="cal"&&r==="cals")||(a.dataset.nav==="tp"&&r.startsWith("tp-"))||(a.dataset.nav==="ann"&&r.startsWith("ann-"))||(a.dataset.nav==="wp"&&r.startsWith("wp-"))||(a.dataset.nav==="subs"&&r.startsWith("subs-"))));
+  document.querySelectorAll("nav.main a").forEach(a=>a.classList.toggle("on",r===a.dataset.nav||(a.dataset.nav==="admin"&&r.startsWith("admin"))||(a.dataset.nav==="cmap"&&r.startsWith("cmap"))||(a.dataset.nav==="ex"&&r.startsWith("ex-"))||(a.dataset.nav==="rev"&&r.startsWith("rev"))||(a.dataset.nav==="exams"&&r.startsWith("exams"))||(a.dataset.nav==="rl"&&/^rl(-|$)/.test(r))||(a.dataset.nav==="tsk"&&r.startsWith("tsk"))||(a.dataset.nav==="home"&&(r.startsWith("c-")||r==="honor"))||(a.dataset.nav==="train"&&(r.startsWith("t-")||r==="quiz"||r==="nafs"||r.startsWith("qz")&&!r.startsWith("qzm-")))||(a.dataset.nav==="login"&&r==="me")||(a.dataset.nav==="cal"&&r==="cals")||(a.dataset.nav==="tp"&&r.startsWith("tp-"))||(a.dataset.nav==="ann"&&r.startsWith("ann-"))||(a.dataset.nav==="wp"&&r.startsWith("wp-"))||(a.dataset.nav==="subs"&&r.startsWith("subs-"))));
   if(S.asParent&&r.startsWith("admin")) S.asParent=false; if(S.tpAs&&r.startsWith("admin")) S.tpAs=null;
   if(r==="cal"&&pubAsParent()&&!pubSecOn("cal")&&pubSecOn("calS")){ location.replace("#cals"); return; }
   if(!pubGate(r,app)) return; if(!tpGate(r,app)){ m30Nav(); return; }
@@ -1525,6 +1561,8 @@ function render0(){
   else if(r==="contact") renderContact();
   else if(r==="ntf") renderNtf();
   else if(r==="cv"||r.startsWith("cv-")) renderCV(r);
+  else if(r==="exb") renderEXB();
+  else if(r==="ex"||r.startsWith("ex-")) renderEX(r);
   else if(r==="cal"||r==="cals") renderCalendar();
   else if(r==="tp"||r.startsWith("tp-")) renderTP(r==="tp"?"":r.slice(3));
   else if(r==="ann"||r.startsWith("ann-")) renderAnnPage(r==="ann"?"":r.slice(4))
@@ -8873,7 +8911,7 @@ const SN_GROUPS=[
   [null,["home","chess"]],
   ["التعلّم والخطط",["wp","rev","tsk","rl","exams","train"]],
   ["الأخبار والمواعيد",["ann","circ","cal","bell"]],
-  ["أولياء الأمور",["parent","pres","cmap"]],
+  ["أولياء الأمور",["parent","ex","pres","cmap"]],
   ["المعلمون والإدارة",["tt","tp","cv","subs","studio","ga"]],
   ["الحساب",["ntf","contact","login","admin"]]];
 const SN_ICON={parent:"👪",train:"🎯",contact:"☎️",login:"🔐",admin:"🛡️"};
@@ -10114,6 +10152,455 @@ const CV_PDF_CSS=`.cvp{font-family:Cairo,Tahoma,sans-serif;direction:rtl;padding
 async function cvPdf(L,btn){ if(btn) btn.disabled=true; try{ const b=await noticePdf(cvPrintHTML(L),CV_PDF_CSS); const name=cvExpTitle(L).title+".pdf"; if(S.dl) await S.dl.save({filename:name,data:b}); else { const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=name; a.click(); } toast("✓ صُدّر ملف PDF"); }
   catch(e){ const w=window.open("","_blank"); if(w){ w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><style>${CV_PDF_CSS}</style></head><body>${cvPrintHTML(L)}</body></html>`); w.document.close(); setTimeout(()=>w.print(),400); } } if(btn) btn.disabled=false; }
 /* ---------- one visit: details, actions, report, signature, log ---------- */
+/* =====================================================================================================
+   «رحلة التميز – الأندلس» – مسابقة المدرسة المتميزة
+   Pages: #ex (by role: parent / teacher / supervisor / manager) • #ex-<tab> • #exb (display board, no admin tools)
+   Data comes from /api/ex/* (permissions checked on the server) and the published docs expub/main & expubc/main_<sec>.
+   ===================================================================================================== */
+const exCup=(n,sz)=>{ const c=[["#ffe27a","#d4a017","#a87908"],["#f4f6f9","#b8c2cf","#7d8899"],["#f7c89c","#c27a3a","#8a4f1d"]][n-1]||["#e2e8f0","#94a3b8","#64748b"];
+  return `<svg class="ex-cupi" viewBox="0 0 64 64" width="${sz||28}" height="${sz||28}" role="img" aria-label="${["الكأس الذهبية","الكأس الفضية","الكأس البرونزية"][n-1]||""}"><defs><linearGradient id="exg${n}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs><path d="M14 8h36v6h8c0 12-6 18-13 19-2 5-6 8-10 9v8h9v6H20v-6h9v-8c-4-1-8-4-10-9C12 32 6 26 6 14h8zm0 12V14H11c0 7 2 11 4 12-1-2-1-4-1-6zm36 0c0 2 0 4-1 6 2-1 4-5 4-12h-3z" fill="url(#exg${n})" stroke="${c[2]}" stroke-width="1.5"/><text x="32" y="27" text-anchor="middle" font-size="15" font-weight="800" fill="${c[2]}" font-family="Arial">${n}</text></svg>`; };
+const EXT={lesson:["تقييم الحصص","📚"],line:["تقييم الطابور الصباحي","🧍"],prayer:["الالتزام بالصلاة","🕌"],clean:["النظافة والمرافق","🧹"],behav:["الانضباط والسلوك العام","🛡️"]};
+const EXDOM=[["lesson","التقييم التعليمي"],["line","الطابور الصباحي"],["prayer","الالتزام بالصلاة"],["clean","النظافة والمرافق"],["behav","الانضباط والسلوك"]];
+const EX_W0={lesson:35,line:15,prayer:15,clean:20,behav:15};
+const EX_ST={none:["لم يبدأ",""],draft:["مسودة","info"],sub:["بانتظار الاعتماد","warn"],ok:["معتمد","ok"],x:["مستبعد","bad"],wait:["لم تبدأ الحصة بعد",""]};
+const EX_LV=[[100,"ممتاز"],[85,"جيد جداً"],[70,"جيد"],[50,"مقبول"],[25,"ضعيف"]];
+const exT=()=>{ const d=new Date(Date.now()+3*36e5); return d.toISOString().slice(0,10); };
+const exAdd=(d,n)=>new Date(Date.parse(d+"T12:00:00Z")+n*864e5).toISOString().slice(0,10);
+const exDay=d=>new Date(d+"T12:00:00Z").getUTCDay();
+const exDN=["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+const exDFmt=d=>{ try{ return new Date(d+"T12:00:00Z").toLocaleDateString("ar-SA-u-ca-gregory-nu-latn",{weekday:"long",day:"numeric",month:"long"}); }catch(e){ return d; } };
+const exApi=(p,b)=>window.andalusApi(p,b||{});
+const exRows=a=>(a||[]).map(r=>({...(r.data||{}),id:r.id}));
+const exId=(t,date,sec,x,me)=>"exev/"+[t[0].toUpperCase()+t.slice(1,3),date,sec,x,me].join("_");
+const exLabel=sec=>{ const s=((S.exMe&&S.exMe.tt&&S.exMe.tt.secs)||[]).find(x=>x.id===sec); return (s&&s.label)||sec; };
+const exCfgV=()=>(S.exMe&&S.exMe.cfg)||{};
+const exW=()=>({...EX_W0,...(exCfgV().weights||{})});
+const exR=n=>n==null||!isFinite(n)?"—":(Math.round(n*10)/10).toLocaleString("en");
+const exPill=k=>{ const s=EX_ST[k]||EX_ST.none; return `<span class="pill ${s[1]}">${s[0]}</span>`; };
+async function exLoadMe(date,force){ if(!force&&S.exMe&&S.exMe.date===(date||S.exMe.date)&&Date.now()-S.exMeAt<60e3) return S.exMe;
+  const j=await exApi("/api/ex/me",{date}); S.exMe=j; S.exMeAt=Date.now(); S.exMine=exRows(j.mine); return j; }
+async function exLoadAll(from,to){ const j=await exApi("/api/ex/list",{from,to}); S.exAll={from:j.from,to:j.to,ev:exRows(j.ev),nom:exRows(j.nom),obj:exRows(j.obj),prize:exRows(j.prize),log:exRows(j.log)}; S.exAllAt=Date.now(); return S.exAll; }
+const exStart=()=>exCfgV().start||exAdd(exT(),-60);
+const exEnd=()=>{ const e=exCfgV().end; const t=exT(); return e&&e<t?e:t; };
+/* ---------------- results engine (one formula, used everywhere and explained to everyone) ----------------
+   1) only approved evaluations count; an evaluation of a shared facility counts only once the class is confirmed responsible
+   2) several evaluators of the same lesson / day are averaged first – more evaluations never mean more points
+   3) each domain = average over the days (lessons: over the evaluated lessons) – a day without an evaluation is NOT a zero
+   4) fairness for unequal evaluation chances: score = (n×average + K×school average) ÷ (n + K)
+   5) final = weighted average of the domains the class has data in; coverage = evaluated ÷ expected units */
+function exRange(kind,ref){ const d=ref||exEnd(); if(kind==="day") return [d,d]; if(kind==="week"){ const w=exDay(d); const s=exAdd(d,-w); return [s,exAdd(s,4)]; }
+  if(kind==="month") return [d.slice(0,8)+"01",exAdd(d.slice(0,8)+"28",4).slice(0,8)+"01">d?exAdd(exAdd(d.slice(0,8)+"28",4).slice(0,8)+"01",-1):d]; return [exStart(),exEnd()]; }
+function exSchoolDays(from,to){ const sd=((S.exMe&&S.exMe.tt&&S.exMe.tt.schoolDays)||[0,1,2,3,4]).map(Number); const out=[]; const t=exEnd(); for(let x=from;x<=to&&x<=t;x=exAdd(x,1)){ const w=exDay(x); if(w<=4&&sd.includes(w)) out.push(x); } return out; }
+function exCompute(evs,from,to,opt={}){ const C=exCfgV(); const W=exW(); const K=C.shrinkK!=null?+C.shrinkK:2; const secs=((S.exMe&&S.exMe.tt&&S.exMe.tt.secs)||[]);
+  const days=exSchoolDays(from,to); const dset=new Set(days);
+  const ok=evs.filter(e=>e.status==="ok"&&dset.has(e.date)&&!(e.t==="clean"&&e.scope==="out"&&e.resp!=="ok"));
+  const acc={}; const put=(sec,dom,key,v)=>{ ((acc[sec]=acc[sec]||{})[dom]=acc[sec][dom]||{}); (acc[sec][dom][key]=acc[sec][dom][key]||[]).push(v); };
+  ok.forEach(e=>{ if(e.t==="lesson") put(e.sec,"lesson",e.date+"|"+e.p,e.total); else if(e.t==="clean") put(e.sec,"clean",e.date+"|"+e.scope,e.total); else put(e.sec,e.t,e.date,e.total); });
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length; const out={};
+  secs.forEach(s=>{ const D={}; EXDOM.forEach(([dom])=>{ const g=(acc[s.id]||{})[dom]||{}; const units=Object.entries(g).map(([k,v])=>[k.split("|")[0],mean(v)]); if(!units.length){ D[dom]={n:0}; return; }
+      const byDay={}; units.forEach(([d,v])=>(byDay[d]=byDay[d]||[]).push(v)); const dayVals=Object.values(byDay).map(mean);
+      const n=dom==="lesson"?units.length:dayVals.length; const exp=dom==="lesson"?days.reduce((a,d)=>a+((s.n||[])[exDay(d)]||0),0):days.length;
+      D[dom]={n,raw:dom==="lesson"?mean(units.map(u=>u[1])):mean(dayVals),cov:exp?Math.min(1,n/exp):0}; });
+    out[s.id]={sec:s.id,label:s.label,grade:s.grade,dom:D}; });
+  EXDOM.forEach(([dom])=>{ const L=Object.values(out).filter(x=>x.dom[dom].n>0); const M=L.length?mean(L.map(x=>x.dom[dom].raw)):0; L.forEach(x=>{ const d=x.dom[dom]; d.adj=(d.n*d.raw+K*M)/(d.n+K); }); });
+  const minCov=opt.minCov!=null?opt.minCov:0;
+  Object.values(out).forEach(x=>{ let sw=0,sv=0,cw=0,cv=0; EXDOM.forEach(([dom])=>{ const w=+W[dom]||0; cw+=w; cv+=w*(x.dom[dom].cov||0); if(x.dom[dom].n>0){ sw+=w; sv+=w*x.dom[dom].adj; } });
+    x.final=sw?sv/sw:null; x.cov=cw?cv/cw:0; x.eligible=x.final!=null&&x.cov*100>=minCov; });
+  const L=Object.values(out).filter(x=>x.eligible).sort((a,b)=>b.final-a.final); let r=0,last=null; L.forEach((x,i)=>{ const v=Math.round(x.final*10); if(v!==last){ r=i+1; last=v; } x.rank=r; });
+  const bests={}; EXDOM.forEach(([dom])=>{ const c=Object.values(out).filter(x=>x.dom[dom].n>=(opt.minN||1)).sort((a,b)=>b.dom[dom].adj-a.dom[dom].adj)[0]; if(c) bests[dom]={sec:c.sec,label:c.label,score:c.dom[dom].adj}; });
+  return {from,to,days:days.length,secs:out,ranks:L,bests,n:ok.length}; }
+function exImproved(evs,ref){ const [ws,we]=exRange("week",ref); const pw=exRange("week",exAdd(ws,-3)); const a=exCompute(evs,ws,we), b=exCompute(evs,pw[0],pw[1]);
+  let best=null; Object.values(a.secs).forEach(x=>{ const p=b.secs[x.sec]; if(x.final==null||!p||p.final==null) return; const g=x.final-p.final; if(!best||g>best.gain) best={sec:x.sec,label:x.label,gain:g,now:x.final,before:p.final}; }); return best&&best.gain>0?best:null; }
+/* unusual evaluators: their totals differ a lot from colleagues who evaluated the same class unit (flagged, never removed) */
+function exAnomalies(evs){ const unit={}; evs.filter(e=>e.status==="ok"||e.status==="sub").forEach(e=>{ const k=[e.t,e.sec,e.date,e.t==="lesson"?e.p:e.scope||""].join("|"); (unit[k]=unit[k]||[]).push(e); });
+  const dev={}; Object.values(unit).forEach(L=>{ if(L.length<2) return; L.forEach(e=>{ const o=L.filter(x=>x!==e); const m=o.reduce((a,x)=>a+x.total,0)/o.length; (dev[e.by]=dev[e.by]||{name:e.byName,d:[]}).d.push(e.total-m); }); });
+  return Object.entries(dev).map(([by,x])=>({by,name:x.name,n:x.d.length,avg:x.d.reduce((a,b)=>a+b,0)/x.d.length})).filter(x=>x.n>=3&&Math.abs(x.avg)>=12).sort((a,b)=>Math.abs(b.avg)-Math.abs(a.avg)); }
+/* ---------------- page entry ---------------- */
+function exStaff(){ let a={}; try{ a=(window.andalusAuth&&window.andalusAuth())||{}; }catch(e){} return !!(S.admin||isStaff()||(!a.expired&&["staff","sup","admin"].includes(a.r))); }
+function renderEX(r){ const app=$("#app"); const sub=(r||"ex").split("-")[1]||"";
+  document.body.classList.remove("exb-on");
+  if(!exStaff()){ const F=typeof window.platFamily==="function"?window.platFamily():null; if(F&&F.kids&&F.kids.length) return exParent(app,F); return exGuest(app); }
+  if(!S.exMe){ app.innerHTML='<section class="panel" style="text-align:center;padding:28px"><div class="ld-spin"></div><b>جارٍ تحميل رحلة التميز…</b></section>';
+    exLoadMe(exT()).then(()=>{ if(route().startsWith("ex")) renderEX(route()); }).catch(e=>{ app.innerHTML=`<div class="note bad">تعذّر تحميل رحلة التميز: ${esc(e.status===403?"لا توجد صلاحية لهذا الحساب.":e.message||"")}</div>`; }); return; }
+  const R=S.exMe.role; const ty=R.types||["lesson"];
+  const tabs=[["","🏠 الرئيسية",1],["res","📊 لوحة النتائج",R.sup],["lesson","📚 تقييم الحصص",1],["line","🧍 تقييم الطابور",ty.includes("line")],["prayer","🕌 تقييم الصلاة",ty.includes("prayer")],["clean","🧹 النظافة والمرافق",ty.includes("clean")],["behav","🛡️ الانضباط والسلوك",ty.includes("behav")],
+    ["stars","🌟 الطلاب المتميزون",1],["rank","🏆 ترتيب الفصول",1],["prizes","🎁 الجوائز والمكافآت",R.mgr],["reports","📑 التقارير",R.sup],["evals","👥 إدارة المقيمين",R.mgr],["review","⚖️ الاعتراضات والمراجعة",R.sup],["set","⚙️ إعدادات المسابقة",R.mgr]].filter(t=>t[2]);
+  const C=exCfgV(); const on=!!C.active;
+  app.innerHTML=`<div class="stack exj" style="gap:14px"><section class="ex-hero"><div><small>مدارس الأندلس الأهلية • المرحلة المتوسطة</small><h2>🏆 ${esc(C.title||"رحلة التميز – الأندلس")}</h2>
+      <p>${on?`المسابقة جارية${C.start?` من ${esc(exDFmt(C.start))}`:""}${C.end?` حتى ${esc(exDFmt(C.end))}`:""}`:"المسابقة غير مفعّلة بعد"}${R.mgr?" • أنت مدير المسابقة":R.sup?" • أنت مشرف المسابقة":""}</p></div>
+      <a class="btn sm" href="#exb" target="_blank" rel="noopener">🖥️ لوحة العرض</a></section>
+    <nav class="chips cv-tabs" role="tablist">${tabs.map(([k,l])=>`<a class="chip ${sub===k?"on":""}" href="#ex${k?"-"+k:""}" role="tab">${l}</a>`).join("")}</nav><div id="exBody"></div></div>`;
+  const el=$("#exBody"); const f={"":exHome,res:exRes,lesson:exLessonTab,line:exTypeTab,prayer:exTypeTab,clean:exTypeTab,behav:exTypeTab,stars:exStars,rank:exRank,prizes:exPrizes,reports:exReports,evals:exEvaluators,review:exReview,set:exSettings}[sub]||exHome;
+  if(!tabs.some(t=>t[0]===sub)){ exHome(el); return; } f(el,sub); }
+function exGuest(app){ app.innerHTML=`<section class="panel stack" style="text-align:center;gap:12px;padding:26px;max-width:640px;margin:auto"><b style="font-size:1.3rem">🏆 رحلة التميز – الأندلس</b><p class="muted" style="margin:0">منافسة بين فصول المدرسة في التميز التعليمي والسلوك والانضباط والنظافة.</p>
+  <p class="small" style="margin:0">لولي الأمر والطالب: سجّل الدخول برقم هوية الطالب لمشاهدة نتائج فصل ابنك.</p><div class="row" style="justify-content:center"><a class="btn primary" href="#login" onclick="try{sessionStorage.setItem('afterLogin','#ex')}catch(e){}">🔐 تسجيل الدخول</a><a class="btn" href="#exb">🖥️ لوحة النتائج العامة</a></div></section>`; }
+/* ---------------- home ---------------- */
+async function exHome(el){ const M=S.exMe; const R=M.role; const C=M.cfg; const today=exT();
+  const L=(M.lessons||[]).filter(l=>l.mine||R.extraSecs.includes(l.sec)); const st=l=>{ const e=(S.exMine||[]).find(x=>x.id===exId("lesson",M.date,l.sec,l.p,R.me)); return e?e.status:"none"; };
+  const done=L.filter(l=>["ok","sub"].includes(st(l))).length;
+  let pub=null; try{ const d=await S.db.doc("expub/main").get(); pub=d.exists?d.data():null; }catch(e){}
+  el.innerHTML=`<div class="ex-grid">
+    <section class="panel stack" style="gap:8px"><b>📚 حصصي اليوم (${esc(exDFmt(M.date))})</b>${L.length?`<div class="ex-kpi"><b>${done} / ${L.length}</b><small>حصة قيّمتها</small></div><div class="bar ${done<L.length?"mid":""}"><span style="width:${L.length?done/L.length*100:0}%"></span></div><a class="btn primary" href="#ex-lesson">تقييم حصص اليوم</a>`:'<div class="muted small">لا توجد لك حصص اليوم في الجدول المدرسي.</div>'}</section>
+    <section class="panel stack" style="gap:8px"><b>🏆 آخر ترتيب منشور</b>${pub&&pub.ranks&&pub.ranks.length?`<ol class="ex-top3">${pub.ranks.slice(0,3).map((x,i)=>`<li><span class="ex-cup c${i+1}">${exCup(i+1,30)}</span><b>${esc(x.label)}</b><small>${exR(x.score)} نقطة</small></li>`).join("")}</ol><div class="small muted">نُشر ${esc(fmtDate?fmtDate(pub.at):pub.at)}</div>`:'<div class="muted small">لم تُنشر نتائج بعد.</div>'}</section>
+    ${R.types.length>1?`<section class="panel stack" style="gap:8px"><b>✅ تقييمات مكلّف بها</b><div class="row">${R.types.filter(t=>t!=="lesson").map(t=>`<a class="btn sm" href="#ex-${t}">${EXT[t][1]} ${EXT[t][0]}</a>`).join("")}</div></section>`:""}
+    <section class="panel stack" style="gap:6px"><b>ℹ️ كيف تُحسب النتائج؟</b><div class="small">${exFormulaHTML()}</div></section></div>`; }
+function exFormulaHTML(){ const W=exW(); return `<ul style="margin:0;padding-inline-start:18px;line-height:1.9">
+  <li>الأوزان: ${EXDOM.map(([k,n])=>`${n} <b>${W[k]}%</b>`).join(" • ")}.</li>
+  <li>تُحسب التقييمات <b>المعتمدة</b> فقط، وتُجمع تقييمات المقيّمين لنفس الحصة أو اليوم في متوسط واحد، فكثرة التقييم لا تعني نقاطاً أكثر.</li>
+  <li>اليوم الذي لم يُقيَّم لا يُحسب صفراً، وأيام الإجازة لا تدخل في الحساب.</li>
+  <li>لعدالة فرص التقييم: نتيجة المجال = (عدد التقييمات × متوسط الفصل + ${exCfgV().shrinkK!=null?exCfgV().shrinkK:2} × متوسط المدرسة) ÷ (عدد التقييمات + ${exCfgV().shrinkK!=null?exCfgV().shrinkK:2}).</li>
+  <li>مخالفات المرافق المشتركة لا تُحمَّل على الفصل إلا بعد تأكيد مسؤوليته.</li></ul>`; }
+
+/* ---------------- evaluation form (lesson / line / prayer / clean / behav) ---------------- */
+function exDraftKey(id){ return "exDraft:"+id; }
+function exForm(o){ /* o: {t, date, sec, p, scope, subj, label, cur} */
+  const M=S.exMe; const key=o.t==="clean"?(o.scope==="out"?"clean_out":"clean_in"):o.t; const C=(M.crit[key]||[]); const id=exId(o.t,o.date,o.sec,o.t==="lesson"?o.p:(o.scope||"x"),M.role.me);
+  let ld=null; try{ ld=JSON.parse(localStorage.getItem(exDraftKey(id))||"null"); }catch(e){}
+  const cur=o.cur||{}; const sc={...(cur.scores||{}),...((ld&&ld.scores)||{})}; const att={...(cur.att||{n:"",abs:"",exc:""}),...((ld&&ld.att)||{})};
+  const locked=cur.status&&["sub","ok","x"].includes(cur.status)&&!cur.reopen;
+  const m=cvModal(`<div class="stack ex-form" style="gap:10px"><div class="row" style="justify-content:space-between"><b>${EXT[o.t][1]} ${esc(EXT[o.t][0])}${o.t==="clean"?" – "+(o.scope==="out"?"خارج الفصل / المرافق":"داخل الفصل"):""}</b><button class="btn sm" data-x>✕</button></div>
+    <div class="cv-info">${[["الفصل",exLabel(o.sec)],["التاريخ",exDFmt(o.date)],...(o.t==="lesson"?[["الحصة","الحصة "+(+o.p+1)],["المادة",o.subj||""]]:[]),["المقيّم",M.role.name],["الحالة",(EX_ST[cur.status||"none"]||EX_ST.none)[0]]].map(([k,v])=>`<div><small>${k}</small><b>${esc(v)}</b></div>`).join("")}</div>
+    ${locked?`<div class="note">هذا التقييم ${cur.status==="ok"?"معتمد":cur.status==="x"?"مستبعد":"مُرسل للاعتماد"} ولا يمكن تعديله إلا إذا أعادت إدارة المسابقة فتحه.</div>`:""}
+    ${cur.reopen?'<div class="note warn">أعادت الإدارة فتح هذا التقييم لك للتعديل.</div>':""}
+    ${!locked?`<div class="row ex-quick"><span class="small muted">تعبئة سريعة:</span>${EX_LV.map(([v,n])=>`<button class="btn sm" type="button" data-q="${v}">${n}</button>`).join("")}</div>`:""}
+    ${o.t==="prayer"?`<div class="ex-att"><label>عدد طلاب الفصل<input type="number" min="0" id="exAn" value="${esc(att.n)}" ${locked?"disabled":""}></label><label>الغائبون عن الصلاة<input type="number" min="0" id="exAa" value="${esc(att.abs)}" ${locked?"disabled":""}></label><label>منهم بعذر (لا يُحتسبون)<input type="number" min="0" id="exAe" value="${esc(att.exc)}" ${locked?"disabled":""}></label></div>`:""}
+    ${o.t==="clean"&&o.scope==="out"?`<label>المرفق / المكان<input id="exPl" value="${esc(cur.place||(ld&&ld.place)||"")}" placeholder="مثال: ممر الدور الثاني" ${locked?"disabled":""}></label><div class="small muted">لن تُحتسب ملاحظة المرفق المشترك على الفصل إلا بعد تأكيد المشرف مسؤوليته.</div>`:""}
+    <div class="ex-crit">${C.map(c=>c.auto==="att"?`<div class="ex-c auto"><span>${esc(c.name)}</span><b id="exAuto">—</b><small>/ ${c.max}</small></div>`:`<div class="ex-c"><span>${esc(c.name)}</span><input type="range" min="0" max="${c.max}" step="${c.max>=10?1:.5}" data-c="${c.id}" value="${sc[c.id]!=null?sc[c.id]:""}" ${locked?"disabled":""} aria-label="${esc(c.name)}"><input type="number" min="0" max="${c.max}" step=".5" data-n="${c.id}" value="${sc[c.id]!=null?sc[c.id]:""}" ${locked?"disabled":""} aria-label="${esc(c.name)} بالأرقام"><small>/ ${c.max}</small></div>`).join("")}</div>
+    <div class="ex-total">المجموع: <b id="exTot">—</b> / 100</div>
+    <label>ملاحظات${o.t==="clean"||o.t==="behav"?" / مخالفات":""}<textarea id="exNote" rows="2" ${locked?"disabled":""}>${esc(cur.note||(ld&&ld.note)||"")}</textarea></label>
+    ${o.t==="clean"?`<div class="row"><label class="btn sm">📷 إرفاق صورة (اختياري)<input type="file" accept="image/*" id="exPh" hidden ${locked?"disabled":""}></label><span id="exPhL" class="row">${(cur.photos||[]).map(u=>`<img src="${esc(u)}" class="ex-ph" alt="">`).join("")}</span></div>`:""}
+    <div id="exMsg" class="small" role="status"></div>
+    ${!locked?`<div class="row" style="justify-content:flex-end"><button class="btn" id="exDr">💾 حفظ كمسودة</button><button class="btn primary" id="exSb">✓ اعتماد وإرسال التقييم</button></div>`:""}</div>`,true);
+  const q=s=>m.querySelector(s); let photos=[...(cur.photos||[])];
+  const read=()=>{ const s={}; C.forEach(c=>{ if(c.auto) return; const v=q(`[data-n="${c.id}"]`).value; if(v!=="") s[c.id]=Math.max(0,Math.min(c.max,+v)); }); return s; };
+  const attV=()=>o.t==="prayer"?{n:+q("#exAn").value||0,abs:+q("#exAa").value||0,exc:+q("#exAe").value||0}:null;
+  const calc=()=>{ const s=read(); let g=0,mx=0,miss=0; C.forEach(c=>{ mx+=c.max; if(c.auto==="att"){ const a=attV(); const base=Math.max(0,a.n-a.exc); const un=Math.min(base,Math.max(0,a.abs-a.exc)); const v=base>0?c.max*(base-un)/base:c.max; q("#exAuto").textContent=exR(v); g+=v; } else if(s[c.id]==null) miss++; else g+=s[c.id]; });
+    q("#exTot").textContent=miss?`${exR(g/mx*100)} (لم تُكمل ${miss} معياراً)`:exR(g/mx*100); return miss; };
+  const keep=()=>{ try{ localStorage.setItem(exDraftKey(id),JSON.stringify({scores:read(),att:attV(),note:q("#exNote").value,place:q("#exPl")?q("#exPl").value:"",at:Date.now()})); }catch(e){} };
+  m.querySelectorAll("[data-c]").forEach(r=>r.oninput=()=>{ q(`[data-n="${r.dataset.c}"]`).value=r.value; calc(); keep(); });
+  m.querySelectorAll("[data-n]").forEach(r=>r.oninput=()=>{ q(`[data-c="${r.dataset.n}"]`).value=r.value; calc(); keep(); });
+  m.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{ const f=+b.dataset.q/100; C.forEach(c=>{ if(c.auto) return; const v=Math.round(c.max*f*2)/2; q(`[data-n="${c.id}"]`).value=v; q(`[data-c="${c.id}"]`).value=v; }); calc(); keep(); });
+  ["#exAn","#exAa","#exAe","#exNote","#exPl"].forEach(s=>{ const e=q(s); if(e) e.addEventListener("input",()=>{ calc(); keep(); }); });
+  if(q("#exPh")) q("#exPh").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; if(!S.assets){ toast("رفع الصور غير متاح","bad"); return; } q("#exMsg").textContent="جارٍ رفع الصورة…";
+    try{ const r=await S.assets.upload(f,{type:f.type}); const u=/^\/_blob\//.test(r.url||"")?r.url:"/_blob/"+r.id; photos.push(u); q("#exPhL").insertAdjacentHTML("beforeend",`<img src="${esc(u)}" class="ex-ph" alt="">`); q("#exMsg").textContent=""; }catch(er){ q("#exMsg").textContent="تعذّر رفع الصورة."; } };
+  calc();
+  const send=async submit=>{ const miss=calc(); if(submit&&miss){ q("#exMsg").innerHTML=`<span class="bad">أكمل جميع المعايير قبل الاعتماد (${miss} متبقية).</span>`; return; }
+    if(o.t==="prayer"&&submit){ const a=attV(); if(!a.n){ q("#exMsg").innerHTML='<span class="bad">أدخل عدد طلاب الفصل.</span>'; return; } if(a.exc>a.abs){ q("#exMsg").innerHTML='<span class="bad">عدد المعذورين أكبر من عدد الغائبين.</span>'; return; } }
+    const btns=m.querySelectorAll("#exDr,#exSb"); btns.forEach(b=>b.disabled=true); q("#exMsg").textContent="جارٍ الحفظ…";
+    const sc0=read(); C.forEach(c=>{ if(c.auto) sc0[c.id]=0; else if(sc0[c.id]==null) sc0[c.id]=0; });
+    try{ const r=await exApi("/api/ex/save",{submit,ev:{t:o.t,date:o.date,sec:o.sec,p:o.p,scope:o.scope,scores:sc0,att:attV(),note:q("#exNote").value,place:q("#exPl")?q("#exPl").value:"",photos}});
+      try{ localStorage.removeItem(exDraftKey(id)); }catch(e){}
+      const row={...cur,id:r.id,t:o.t,date:o.date,sec:o.sec,p:o.t==="lesson"?+o.p:null,scope:o.scope||"",status:r.status,total:r.total,scores:sc0,note:q("#exNote").value,by:M.role.me};
+      S.exMine=(S.exMine||[]).filter(x=>x.id!==r.id).concat(row);
+      toast(submit?(r.status==="ok"?"✓ اعتُمد التقييم":"✓ أُرسل التقييم بانتظار اعتماد الإدارة"):"✓ حُفظت المسودة"); m.remove(); render(); }
+    catch(e){ const why={"lesson not started":"لم تبدأ الحصة بعد – يمكنك التقييم بعد بداية وقتها.","not your lesson":"هذه الحصة ليست ضمن جدولك.","locked":"التقييم مرسل ولا يمكن تعديله إلا بإعادة فتح من الإدارة.","too old":"انتهت المهلة المسموحة لتقييم هذا اليوم.","not a school day":"هذا اليوم ليس يوماً دراسياً.","competition not active":"المسابقة غير مفعّلة حالياً.","already evaluated by another teacher":"قُيّمت هذه الحصة من معلم آخر وسياسة المسابقة تمنع التقييم المتعدد.","future":"لا يمكن تقييم يوم لم يأتِ بعد.","before start":"التاريخ قبل بداية المسابقة.","after end":"التاريخ بعد نهاية المسابقة.","class not in competition":"هذا الفصل غير مشارك في المسابقة."}[e.message]||("تعذّر الحفظ: "+(e.message||"خطأ في الاتصال")+" – بقيت المسودة محفوظة على جهازك.");
+      q("#exMsg").innerHTML=`<span class="bad">${esc(why)}</span>`; btns.forEach(b=>b.disabled=false); } };
+  if(q("#exDr")) q("#exDr").onclick=()=>send(false); if(q("#exSb")) q("#exSb").onclick=()=>send(true); }
+function exDatePick(M){ const C=M.cfg; const t=M.today; const min=M.role.mgr?(C.start||exAdd(t,-60)):exAdd(t,-(+C.lateDays||3)); return `<label class="row small" style="gap:6px">📅 اليوم<input type="date" id="exDate" value="${esc(M.date)}" min="${esc(C.start&&C.start>min?C.start:min)}" max="${esc(t)}"></label>`; }
+function exBindDate(el){ const d=el.querySelector("#exDate"); if(d) d.onchange=async()=>{ if(!d.value) return; el.innerHTML='<div class="muted small">جارٍ التحميل…</div>'; await exLoadMe(d.value,true); render(); }; }
+function exLessonTab(el){ const M=S.exMe; const R=M.role; const nowM=(+M.now.slice(0,2))*60+(+M.now.slice(3,5));
+  let L=(M.lessons||[]); const mineOnly=!R.sup||S.exLsAll!==true; if(mineOnly) L=L.filter(l=>l.mine||R.extraSecs.includes(l.sec));
+  const stOf=l=>{ const e=(S.exMine||[]).find(x=>x.id===exId("lesson",M.date,l.sec,l.p,R.me)); if(e) return e.reopen?"draft":e.status; if(M.date===M.today&&l.start!=null&&nowM<l.start) return "wait"; return "none"; };
+  const done=L.filter(l=>["ok","sub"].includes(stOf(l))).length;
+  el.innerHTML=`<section class="panel stack" style="gap:10px"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><b>📚 تقييم الحصص – ${esc(exDFmt(M.date))}</b>${exDatePick(M)}</div>
+    ${!M.cfg.active?'<div class="note warn">المسابقة غير مفعّلة – لا يمكن حفظ التقييمات حتى يفعّلها مدير المسابقة.</div>':""}
+    ${R.sup?`<label class="row small"><input type="checkbox" id="exAllL" ${S.exLsAll?"checked":""}> عرض جميع حصص اليوم (للمشرف)</label>`:""}
+    <div class="small muted">تظهر فقط الحصص المسجلة في الجدول المدرسي المعتمد${mineOnly?" والمسندة إليك":""}. لا يمكن تقييم حصة قبل بداية وقتها.</div>
+    ${L.length?`<div class="ex-kpi"><b>${done} / ${L.length}</b><small>نسبة الإنجاز ${Math.round(done/L.length*100)}%</small></div><div class="ex-list">${L.sort((a,b)=>a.p-b.p||a.sec.localeCompare(b.sec)).map(l=>{ const st=stOf(l); const e=(S.exMine||[]).find(x=>x.id===exId("lesson",M.date,l.sec,l.p,R.me));
+      return `<div class="ex-item"><div><b>الحصة ${l.p+1} • ${esc(l.label||l.sec)}</b><small>${esc(l.subj)}${!l.mine?" • "+esc(l.teacher):""}</small></div>${exPill(st)}${e&&e.total!=null&&st!=="draft"?`<b class="ex-sc">${exR(e.total)}</b>`:""}<button class="btn sm ${st==="none"||st==="draft"?"primary":""}" data-ev="${l.sec}|${l.p}" ${st==="wait"?"disabled":""}>${st==="none"?"تقييم":st==="draft"?"إكمال":"عرض"}</button></div>`; }).join("")}</div>`:'<div class="empty">لا توجد حصص لك في هذا اليوم حسب الجدول المدرسي.</div>'}</section>
+    <section class="panel stack" style="gap:6px"><b>🗂️ سجل تقييماتي</b>${exMyLog("lesson")}</section>`;
+  exBindDate(el); const a=el.querySelector("#exAllL"); if(a) a.onchange=()=>{ S.exLsAll=a.checked; render(); };
+  el.querySelectorAll("[data-ev]").forEach(b=>b.onclick=()=>{ const [sec,p]=b.dataset.ev.split("|"); const l=L.find(x=>x.sec===sec&&x.p===+p); exForm({t:"lesson",date:M.date,sec,p:+p,subj:l.subj,cur:(S.exMine||[]).find(x=>x.id===exId("lesson",M.date,sec,+p,R.me))}); }); }
+function exMyLog(t){ const L=(S.exMine||[]).filter(e=>e.t===t).sort((a,b)=>b.date.localeCompare(a.date)||String(a.sec).localeCompare(b.sec)).slice(0,60);
+  return L.length?`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>التاريخ</th><th>الفصل</th>${t==="lesson"?"<th>الحصة</th><th>المادة</th>":t==="clean"?"<th>النطاق</th>":""}<th>الدرجة</th><th>الحالة</th></tr></thead><tbody>${L.map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(exLabel(e.sec))}</td>${t==="lesson"?`<td>${(+e.p)+1}</td><td>${esc(e.subj||"")}</td>`:t==="clean"?`<td>${e.scope==="out"?"المرافق":"داخل الفصل"}</td>`:""}<td>${exR(e.total)}</td><td>${exPill(e.reopen?"draft":e.status)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="muted small">لا توجد تقييمات بعد.</div>'; }
+function exTypeTab(el,t){ const M=S.exMe; const R=M.role; const secs=M.tt.secs.filter(s=>R.sup||!R.extraSecs.length||R.extraSecs.includes(s.id)); const scope=t==="clean"?(S.exScope||"in"):"";
+  const stOf=s=>{ const e=(S.exMine||[]).find(x=>x.id===exId(t,M.date,s.id,scope||"x",R.me)); return e?(e.reopen?"draft":e.status):"none"; };
+  const sd=(M.tt.schoolDays||[0,1,2,3,4]); const off=exDay(M.date)>4||!sd.includes(exDay(M.date));
+  const done=secs.filter(s=>["ok","sub"].includes(stOf(s))).length;
+  el.innerHTML=`<section class="panel stack" style="gap:10px"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><b>${EXT[t][1]} ${esc(EXT[t][0])} – ${esc(exDFmt(M.date))}</b>${exDatePick(M)}</div>
+    ${t==="clean"?`<div class="chips"><button class="chip ${scope==="in"?"on":""}" data-sc="in">داخل الفصل</button><button class="chip ${scope==="out"?"on":""}" data-sc="out">خارج الفصل والمرافق</button></div>`:""}
+    ${t==="prayer"?'<div class="small muted">معيار «انتظام الحضور» يُحسب تلقائياً من عدد الطلاب والغياب، ولا يُحتسب الغائب بعذر.</div>':""}
+    ${t==="behav"?'<div class="small muted">يُقيَّم الانضباط والسلوك العام للفصل يومياً من المشرفين والإداريين المكلّفين.</div>':""}
+    ${off?'<div class="note">هذا اليوم ليس يوماً دراسياً ولا يدخل في المسابقة.</div>':`<div class="ex-kpi"><b>${done} / ${secs.length}</b><small>فصل قيّمته اليوم</small></div><div class="ex-list">${secs.map(s=>{ const st=stOf(s); const e=(S.exMine||[]).find(x=>x.id===exId(t,M.date,s.id,scope||"x",R.me));
+      return `<div class="ex-item"><div><b>${esc(s.label||s.id)}</b><small>الصف ${s.grade}</small></div>${exPill(st)}${e&&e.total!=null&&st!=="draft"?`<b class="ex-sc">${exR(e.total)}</b>`:""}<button class="btn sm ${st==="none"||st==="draft"?"primary":""}" data-ev="${s.id}">${st==="none"?"تقييم":st==="draft"?"إكمال":"عرض"}</button></div>`; }).join("")}</div>`}</section>
+    <section class="panel stack" style="gap:6px"><b>🗂️ سجل تقييماتي</b>${exMyLog(t)}</section>`;
+  exBindDate(el); el.querySelectorAll("[data-sc]").forEach(b=>b.onclick=()=>{ S.exScope=b.dataset.sc; render(); });
+  el.querySelectorAll("[data-ev]").forEach(b=>b.onclick=()=>exForm({t,date:M.date,sec:b.dataset.ev,scope,cur:(S.exMine||[]).find(x=>x.id===exId(t,M.date,b.dataset.ev,scope||"x",R.me))})); }
+/* ---------------- outstanding students ---------------- */
+async function exStars(el){ const M=S.exMe; const R=M.role;
+  const myN=exRows(M.myNoms); const cats=M.cats; const C=M.nomCrit;
+  el.innerHTML=`<section class="panel stack" style="gap:10px"><b>🌟 ترشيح طالب متميز</b><div class="small muted">يُرشَّح الطالب بسبب واضح وشواهد، ثم تقيّم لجنة المسابقة الترشيحات وفق معايير معلنة؛ عدد الترشيحات وحده لا يحدد الفائز.</div>
+      <div class="ex-nf"><label>الفصل<select id="nSec"><option value="">— اختر —</option>${(M.mySecs||[]).map(s=>`<option value="${s}">${esc(exLabel(s))}</option>`).join("")}</select></label>
+      <label>الطالب<select id="nSt" disabled><option value="">اختر الفصل أولاً</option></select></label>
+      <label>الفئة<select id="nCat">${cats.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select></label></div>
+      <label>سبب الترشيح (إلزامي)<textarea id="nWhy" rows="2" placeholder="صف ما قام به الطالب بشكل محدد…"></textarea></label>
+      <label>الأدلة والشواهد<textarea id="nEv" rows="2" placeholder="مواقف، تواريخ، أعمال، شهادات معلمين…"></textarea></label>
+      <div class="ex-crit">${C.map(c=>`<div class="ex-c"><span>${esc(c.name)}</span><input type="number" min="0" max="${c.max}" data-nc="${c.id}" aria-label="${esc(c.name)}"><small>/ ${c.max}</small></div>`).join("")}</div>
+      <div id="nMsg" class="small" role="status"></div><div class="row" style="justify-content:flex-end"><button class="btn primary" id="nGo" ${M.cfg.active||R.mgr?"":"disabled"}>إرسال الترشيح</button></div></section>
+    <section class="panel stack" style="gap:6px"><b>ترشيحاتي</b>${myN.length?`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>الطالب</th><th>الفصل</th><th>الفئة</th><th>الشهر</th><th>الحالة</th></tr></thead><tbody>${myN.map(n=>`<tr><td>${esc(n.sname)}</td><td>${esc(exLabel(n.sec))}</td><td>${esc((cats.find(c=>c.id===n.cat)||{}).name||n.cat)}</td><td>${esc(n.month)}</td><td>${n.winner?'<span class="pill ok">🏅 فائز</span>':n.status==="ok"?'<span class="pill ok">مقبول</span>':n.status==="no"?'<span class="pill bad">غير مقبول</span>':'<span class="pill warn">بانتظار اللجنة</span>'}</td></tr>`).join("")}</tbody></table></div>`:'<div class="muted small">لا توجد ترشيحات.</div>'}</section>
+    ${R.mgr?'<section class="panel stack" id="nCom" style="gap:8px"><b>⚖️ لجنة الطلاب المتميزين</b><div class="muted small">جارٍ التحميل…</div></section>':""}`;
+  const q=s=>el.querySelector(s);
+  q("#nSec").onchange=async()=>{ const sec=q("#nSec").value; const st=q("#nSt"); st.disabled=true; st.innerHTML="<option>جارٍ التحميل…</option>"; if(!sec){ st.innerHTML='<option value="">اختر الفصل أولاً</option>'; return; }
+    try{ const j=await exApi("/api/ex/students",{sec}); st.innerHTML='<option value="">— اختر —</option>'+j.students.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(""); st.disabled=false; }catch(e){ st.innerHTML="<option>تعذّر التحميل</option>"; } };
+  q("#nGo").onclick=async()=>{ const sid=q("#nSt").value, why=q("#nWhy").value.trim(); const msg=q("#nMsg");
+    if(!sid){ msg.innerHTML='<span class="bad">اختر الطالب.</span>'; return; } if(why.length<15){ msg.innerHTML='<span class="bad">اكتب سبباً واضحاً للترشيح (15 حرفاً على الأقل).</span>'; return; }
+    const scores={}; el.querySelectorAll("[data-nc]").forEach(i=>scores[i.dataset.nc]=+i.value||0); q("#nGo").disabled=true;
+    try{ await exApi("/api/ex/nom",{nom:{sid,cat:q("#nCat").value,reason:why,evidence:q("#nEv").value,scores}}); toast("✓ أُرسل الترشيح للجنة"); await exLoadMe(M.date,true); render(); }
+    catch(e){ msg.innerHTML=`<span class="bad">${esc(e.message==="already nominated this month"?"رشّحت هذا الطالب في هذه الفئة هذا الشهر من قبل.":e.message==="not your class"?"هذا الفصل ليس ضمن فصولك.":"تعذّر الإرسال: "+(e.message||""))}</span>`; q("#nGo").disabled=false; } };
+  if(R.mgr){ const A=await exAllFresh(); exCommittee(q("#nCom"),A); } }
+async function exAllFresh(force){ if(force||!S.exAll||Date.now()-S.exAllAt>45e3) await exLoadAll(); return S.exAll; }
+function exCommittee(box,A){ const M=S.exMe; const cats=M.cats; const C=M.nomCrit; const N=A.nom;
+  const by={}; N.forEach(n=>{ const k=n.cat+"|"+n.sid; (by[k]=by[k]||[]).push(n); });
+  box.innerHTML=`<b>⚖️ لجنة الطلاب المتميزين</b><div class="small muted">تُجمع ترشيحات الطالب الواحد في الفئة نفسها في بطاقة واحدة (لا تكرار). تُقيّم اللجنة وفق المعايير وتختار فائزاً أو أكثر.</div>
+    ${cats.map(c=>{ const L=Object.entries(by).filter(([k])=>k.startsWith(c.id+"|")).map(([k,v])=>v); if(!L.length) return "";
+      return `<details class="ex-cat" open><summary><b>${esc(c.name)}</b> <span class="small muted">(${L.length} طالب)</span></summary>${L.map(v=>{ const n=v[0]; const win=v.some(x=>x.winner); const ok=v.some(x=>x.status==="ok"); const ct=v.map(x=>x.cTotal).filter(x=>x!=null);
+        return `<div class="ex-nom"><div><b>${esc(n.sname)}</b> <small>${esc(exLabel(n.sec))} • ${v.length} ترشيح من: ${esc(v.map(x=>x.byName).join("، "))}</small>${v.map(x=>`<p class="small">• ${esc(x.reason)}${x.evidence?` <i class="muted">(الشواهد: ${esc(x.evidence)})</i>`:""}</p>`).join("")}</div>
+          <div class="row">${ct.length?`<span class="pill">تقييم اللجنة ${exR(Math.max(...ct))}</span>`:""}${win?'<span class="pill ok">🏅 فائز</span>':ok?'<span class="pill ok">مقبول</span>':v.every(x=>x.status==="no")?'<span class="pill bad">غير مقبول</span>':'<span class="pill warn">بانتظار</span>'}
+          <button class="btn sm" data-nrev="${esc(n.id)}">تقييم اللجنة</button>${ok?`<button class="btn sm ${win?"":"primary"}" data-nwin="${esc(v.find(x=>x.status==="ok").id)}" data-w="${win?0:1}">${win?"إلغاء الفوز":"🏅 اختيار فائزاً"}</button>`:""}</div></div>`; }).join("")}</details>`; }).join("")||'<div class="muted small">لا توجد ترشيحات بعد.</div>'}`;
+  box.querySelectorAll("[data-nrev]").forEach(b=>b.onclick=()=>{ const n=N.find(x=>x.id===b.dataset.nrev);
+    const m=cvModal(`<div class="stack" style="gap:8px"><b>تقييم اللجنة – ${esc(n.sname)}</b><div class="ex-crit">${C.map(c=>`<div class="ex-c"><span>${esc(c.name)}</span><input type="number" min="0" max="${c.max}" data-cc="${c.id}" value="${(n.cScores||{})[c.id]??""}"><small>/ ${c.max}</small></div>`).join("")}</div>
+      <label>ملاحظة اللجنة<textarea id="cN" rows="2">${esc(n.cNote||"")}</textarea></label><div class="row" style="justify-content:flex-end"><button class="btn" data-x>إلغاء</button><button class="btn danger" data-a="reject">عدم القبول</button><button class="btn primary" data-a="approve">قبول الترشيح</button></div></div>`);
+    m.querySelectorAll("[data-a]").forEach(x=>x.onclick=async()=>{ const sc={}; m.querySelectorAll("[data-cc]").forEach(i=>sc[i.dataset.cc]=+i.value||0);
+      try{ for(const y of N.filter(z=>z.cat===n.cat&&z.sid===n.sid)) await exApi("/api/ex/nomreview",{id:y.id,act:x.dataset.a,scores:sc,note:m.querySelector("#cN").value}); toast("✓ حُفظ قرار اللجنة"); m.remove(); await exAllFresh(true); exCommittee(box,S.exAll); }catch(e){ toast("تعذّر الحفظ: "+e.message,"bad"); } }); });
+  box.querySelectorAll("[data-nwin]").forEach(b=>b.onclick=async()=>{ try{ await exApi("/api/ex/nomreview",{id:b.dataset.nwin,act:b.dataset.w==="1"?"winner":"unwin"}); toast(b.dataset.w==="1"?"🏅 اختير الطالب فائزاً":"أُلغي الفوز"); await exAllFresh(true); exCommittee(box,S.exAll); }catch(e){ toast("تعذّر: "+e.message,"bad"); } }); }
+
+/* ---------------- class ranking (staff) ---------------- */
+async function exRank(el){ const M=S.exMe; const R=M.role; const per=S.exPer||"all";
+  const chips=`<div class="chips">${[["day","اليوم"],["week","الأسبوع"],["month","الشهر"],["all","منذ بداية المسابقة"]].map(([k,n])=>`<button class="chip ${per===k?"on":""}" data-per="${k}">${n}</button>`).join("")}</div>`;
+  if(!R.sup){ let pub=null; try{ const d=await S.db.doc("expub/main").get(); pub=d.exists?d.data():null; }catch(e){}
+    const L=pub&&((pub.periods||{})[per]||(per==="all"?pub.ranks:null));
+    el.innerHTML=`<section class="panel stack" style="gap:10px"><b>🏆 ترتيب الفصول (المنشور)</b>${chips}${L&&L.length?exRankTable(L,pub.weights):'<div class="empty">لم تُنشر نتائج لهذه الفترة بعد.</div>'}${pub?`<div class="small muted">آخر نشر: ${esc(fmtDate(pub.at))}</div>`:""}</section>`;
+    el.querySelectorAll("[data-per]").forEach(b=>b.onclick=()=>{ S.exPer=b.dataset.per; render(); }); return; }
+  el.innerHTML='<div class="muted small">جارٍ حساب الترتيب…</div>'; const A=await exAllFresh();
+  const [f,t]=exRange(per); const X=exCompute(A.ev,f,t,{minCov:+exCfgV().minCoverage||0});
+  el.innerHTML=`<section class="panel stack" style="gap:10px"><div class="row" style="justify-content:space-between"><b>🏆 ترتيب الفصول (مباشر – للإدارة)</b><span class="small muted">${esc(f)} ← ${esc(t)} • ${X.days} يوم دراسي</span></div>${chips}
+    ${X.ranks.length?exRankTable(X.ranks.map(x=>exRow(x)),exW()):'<div class="empty">لا توجد تقييمات معتمدة في هذه الفترة.</div>'}
+    ${Object.values(X.secs).filter(x=>!x.eligible).length?`<div class="small muted">فصول خارج الترتيب لنقص التغطية: ${Object.values(X.secs).filter(x=>!x.eligible).map(x=>esc(x.label)).join("، ")}</div>`:""}</section>`;
+  el.querySelectorAll("[data-per]").forEach(b=>b.onclick=()=>{ S.exPer=b.dataset.per; render(); }); }
+const exRow=x=>({sec:x.sec,label:x.label,grade:x.grade,rank:x.rank,score:Math.round(x.final*10)/10,cov:Math.round(x.cov*100),dom:Object.fromEntries(EXDOM.map(([k])=>[k,x.dom[k].n?Math.round(x.dom[k].adj*10)/10:null]))});
+function exRankTable(L,W){ return `<div class="tbl-wrap"><table class="tbl ex-rt"><thead><tr><th>المركز</th><th>الفصل</th>${EXDOM.map(([k,n])=>`<th>${n}<small> ${(W||exW())[k]}%</small></th>`).join("")}<th>النتيجة</th><th>التغطية</th></tr></thead><tbody>${L.map(x=>`<tr class="${x.rank<=3?"top"+x.rank:""}"><td>${x.rank<=3?exCup(x.rank,26):x.rank}</td><td><b>${esc(x.label)}</b></td>${EXDOM.map(([k])=>`<td>${exR((x.dom||{})[k])}</td>`).join("")}<td><b>${exR(x.score)}</b></td><td>${x.cov!=null?x.cov+"%":"—"}</td></tr>`).join("")}</tbody></table></div>`; }
+/* ---------------- results dashboard (supervisor / manager) ---------------- */
+async function exRes(el){ const M=S.exMe; const R=M.role; el.innerHTML='<div class="muted small">جارٍ التحميل…</div>'; const A=await exAllFresh(); const C=exCfgV();
+  const [f,t]=exRange("all"); const X=exCompute(A.ev,f,t,{minCov:+C.minCoverage||0}); const E=A.ev;
+  const cnt=s=>E.filter(e=>e.status===s).length; const pendResp=E.filter(e=>e.t==="clean"&&e.scope==="out"&&e.status!=="x"&&e.resp==="pending").length;
+  const low=Object.values(X.secs).filter(x=>x.cov<.5).sort((a,b)=>a.cov-b.cov); const an=exAnomalies(E); const imp=exImproved(E);
+  const today=exT(); const todayL=E.filter(e=>e.date===today&&e.t==="lesson"&&["ok","sub"].includes(e.status)).length; const expT=(M.tt.secs||[]).reduce((a,s)=>a+((s.n||[])[exDay(today)]||0),0);
+  el.innerHTML=`<div class="ex-kpis">${[["تقييمات معتمدة",cnt("ok")],["بانتظار الاعتماد",cnt("sub")],["مسودات",cnt("draft")],["مستبعدة",cnt("x")],["حصص اليوم المقيّمة",`${todayL} / ${expT}`],["متوسط التغطية",Math.round(Object.values(X.secs).reduce((a,x)=>a+x.cov,0)/Math.max(1,Object.keys(X.secs).length)*100)+"%"],["مرافق بانتظار تحديد المسؤولية",pendResp],["اعتراضات مفتوحة",A.obj.filter(o=>o.status==="open").length]].map(([k,v])=>`<div class="ex-k"><b>${v}</b><small>${k}</small></div>`).join("")}</div>
+    <section class="panel stack" style="gap:8px"><div class="row" style="justify-content:space-between"><b>🏆 الترتيب العام الحالي</b>${R.mgr?'<button class="btn primary" id="exPub">📢 اعتماد ونشر النتائج</button>':""}</div>
+      ${X.ranks.length?exRankTable(X.ranks.slice(0,10).map(exRow)):'<div class="empty">لا توجد تقييمات معتمدة بعد.</div>'}</section>
+    <div class="ex-grid"><section class="panel stack" style="gap:6px"><b>⭐ الأفضل في كل مجال</b>${EXDOM.map(([k,n])=>`<div class="row" style="justify-content:space-between"><span>${n}</span><b>${X.bests[k]?esc(X.bests[k].label)+" ("+exR(X.bests[k].score)+")":"—"}</b></div>`).join("")}<div class="row" style="justify-content:space-between"><span>📈 الأكثر تحسناً هذا الأسبوع</span><b>${imp?esc(imp.label)+" (+"+exR(imp.gain)+")":"—"}</b></div></section>
+      <section class="panel stack" style="gap:6px"><b>⚠️ فصول تغطيتها غير كافية</b>${low.length?low.slice(0,10).map(x=>`<div class="row" style="justify-content:space-between"><span>${esc(x.label)}</span><b>${Math.round(x.cov*100)}%</b></div>`).join(""):'<div class="muted small">التغطية جيدة لجميع الفصول.</div>'}</section>
+      <section class="panel stack" style="gap:6px"><b>🔎 مؤشرات تحتاج مراجعة</b>${an.length?an.map(a=>`<div class="small">• المقيّم <b>${esc(a.name)}</b> تختلف تقييماته عن زملائه بمتوسط ${exR(a.avg)} درجة في ${a.n} تقييماً مشتركاً.</div>`).join("")+'<div class="small muted">مؤشر للمراجعة فقط – لا يُستبعد أي تقييم تلقائياً.</div>':'<div class="muted small">لا توجد انحرافات لافتة.</div>'}</section></div>
+    <section class="panel stack" style="gap:6px"><b>ℹ️ المعادلة المعتمدة</b><div class="small">${exFormulaHTML()}</div></section>`;
+  const pb=el.querySelector("#exPub"); if(pb) pb.onclick=()=>exPublishFlow(A); }
+function exBuildPub(A){ const C=exCfgV(); const P=C.parent||{}; const B=C.board||{}; const min={minCov:+C.minCoverage||0};
+  const per={}; ["day","week","month","all"].forEach(k=>{ const [f,t]=exRange(k); per[k]=exCompute(A.ev,f,t,min); });
+  const main=per[P.period||"all"]||per.all; const imp=exImproved(A.ev); const first=n=>String(n||"").trim().split(/\s+/)[0]||"";
+  const cats=S.exMe.cats; const winners=A.nom.filter(n=>n.winner); const nm=n=>B.names==="none"?"":B.names==="full"?n:first(n);
+  const board={title:C.title||"رحلة التميز – الأندلس",weights:exW(),days:per.all.days,ranks:per.all.ranks.map(exRow),periods:Object.fromEntries(Object.entries(per).map(([k,x])=>[k,x.ranks.map(exRow)])),
+    bests:Object.fromEntries(Object.entries(per.all.bests).map(([k,b])=>[k,{sec:b.sec,label:b.label,score:Math.round(b.score*10)/10}])),improved:imp?{label:imp.label,gain:Math.round(imp.gain*10)/10}:null,
+    stars:winners.map(n=>({name:nm(n.sname),cat:(cats.find(c=>c.id===n.cat)||{}).name||"",label:exLabel(n.sec)})).filter(s=>s.name||B.names==="none"),
+    prizes:A.prize.filter(z=>z.publish).map(z=>({name:z.name,img:z.img,cat:z.cat,rank:z.rank,wtype:z.wtype,winner:z.wtype==="student"?nm(z.winner):z.winner}))};
+  const classes={}; const wk=[]; for(let i=5;i>=0;i--){ const [f,t]=exRange("week",exAdd(exEnd(),-7*i)); if(t<exStart()) continue; wk.push([f,exCompute(A.ev,f,t,min)]); }
+  Object.values(main.secs).forEach(x=>{ const d={label:x.label,rank:x.rank||null,of:main.ranks.length,score:x.final!=null?Math.round(x.final*10)/10:null,cov:Math.round(x.cov*100),period:P.period||"all"};
+    const doms=EXDOM.filter(([k])=>x.dom[k].n).map(([k,n])=>[k,n,x.dom[k].adj]);
+    if(P.domains!==false) d.dom=Object.fromEntries(doms.map(([k,,v])=>[k,Math.round(v*10)/10]));
+    const avg=k=>{ const L=Object.values(main.secs).filter(y=>y.dom[k].n); return L.reduce((a,y)=>a+y.dom[k].adj,0)/Math.max(1,L.length); };
+    d.highlights=doms.filter(([k,,v])=>v>=avg(k)).sort((a,b)=>b[2]-a[2]).slice(0,2).map(([,n])=>n); d.improve=doms.filter(([k,,v])=>v<avg(k)).sort((a,b)=>a[2]-b[2]).slice(0,2).map(([,n])=>n);
+    if(P.trend!==false) d.trend=wk.map(([f,X])=>({w:f,score:X.secs[x.sec]&&X.secs[x.sec].final!=null?Math.round(X.secs[x.sec].final*10)/10:null}));
+    const ach=[]; if(x.rank===1) ach.push("🥇 المركز الأول"); else if(x.rank&&x.rank<=3) ach.push(["","","🥈 المركز الثاني","🥉 المركز الثالث"][x.rank]);
+    Object.entries(per.all.bests).forEach(([k,b])=>{ if(b.sec===x.sec) ach.push("⭐ الأفضل في "+(EXDOM.find(z=>z[0]===k)||[])[1]); }); if(imp&&imp.sec===x.sec) ach.push("📈 الأكثر تحسناً هذا الأسبوع"); d.achievements=ach;
+    if(P.names!==false) d.stars=winners.filter(n=>n.sec===x.sec).map(n=>({name:first(n.sname),cat:(cats.find(c=>c.id===n.cat)||{}).name||""}));
+    d.prizes=A.prize.filter(z=>z.publish&&((z.wtype==="class"&&(z.winnerRef===x.sec||z.winner===x.label))||(z.wtype==="student"&&winners.some(n=>n.sid===z.winnerRef&&n.sec===x.sec)))).map(z=>({name:z.name,img:z.img,rank:z.rank,status:z.status}));
+    classes[x.sec]=d; });
+  return {board,classes}; }
+function exPublishFlow(A){ const P=exBuildPub(A); const L=P.board.ranks;
+  const m=cvModal(`<div class="stack" style="gap:10px"><b>📢 اعتماد ونشر النتائج</b><div class="small">سيُنشر الترتيب المحسوب من <b>التقييمات المعتمدة فقط</b> على لوحة العرض، وتُحدَّث صفحة كل فصل لأولياء أموره حسب إعدادات العرض. لا تظهر أي ملاحظات داخلية أو أسماء مقيّمين.</div>
+    ${L.length?exRankTable(L.slice(0,5),P.board.weights):'<div class="note warn">لا توجد نتائج معتمدة بعد.</div>'}
+    <label class="row small"><input type="radio" name="nt" value="" checked> نشر بدون إشعارات</label><label class="row small"><input type="radio" name="nt" value="1"> إشعار المعلمين + فصل المركز الأول + الفصول المتقدّمة</label><label class="row small"><input type="radio" name="nt" value="all"> إشعار جميع الفصول بترتيبها الجديد</label>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-x>إلغاء</button><button class="btn primary" id="pGo" ${L.length?"":"disabled"}>اعتماد ونشر</button></div></div>`);
+  m.querySelector("#pGo").onclick=async()=>{ const v=m.querySelector("[name=nt]:checked").value; m.querySelector("#pGo").disabled=true;
+    try{ await exApi("/api/ex/publish",{...P,notify:v||false}); toast("✓ نُشرت النتائج"); m.remove(); }catch(e){ toast("تعذّر النشر: "+e.message,"bad"); m.querySelector("#pGo").disabled=false; } }; }
+/* ---------------- review, objections & audit ---------------- */
+async function exReview(el){ const M=S.exMe; const R=M.role; el.innerHTML='<div class="muted small">جارٍ التحميل…</div>'; const A=await exAllFresh(); const F=S.exF=S.exF||{st:"sub"};
+  const evs=[...new Set(A.ev.map(e=>e.by))].map(b=>[b,(A.ev.find(e=>e.by===b)||{}).byName||b]);
+  const L=A.ev.filter(e=>(!F.st||(F.st==="resp"?(e.t==="clean"&&e.scope==="out"&&e.resp==="pending"&&e.status!=="x"):e.status===F.st))&&(!F.t||e.t===F.t)&&(!F.g||String(e.sec).startsWith(F.g+"-"))&&(!F.sec||e.sec===F.sec)&&(!F.by||e.by===F.by)&&(!F.from||e.date>=F.from)&&(!F.to||e.date<=F.to))
+    .sort((a,b)=>b.date.localeCompare(a.date)||a.sec.localeCompare(b.sec)).slice(0,300);
+  const opt=(k,arr,all)=>`<select data-f="${k}"><option value="">${all}</option>${arr.map(([v,n])=>`<option value="${esc(v)}" ${F[k]===v?"selected":""}>${esc(n)}</option>`).join("")}</select>`;
+  const objs=A.obj.filter(o=>o.status==="open");
+  el.innerHTML=`<section class="panel stack" style="gap:8px"><b>⚖️ مراجعة التقييمات</b><div class="ex-filt">${opt("st",[["sub","بانتظار الاعتماد"],["ok","معتمد"],["draft","مسودة"],["x","مستبعد"],["resp","مرافق بانتظار تحديد المسؤولية"]],"كل الحالات")}${opt("t",Object.entries(EXT).map(([k,v])=>[k,v[0]]),"كل الأنواع")}${opt("g",[["1","الأول المتوسط"],["2","الثاني المتوسط"],["3","الثالث المتوسط"]],"كل الصفوف")}${opt("sec",M.tt.secs.map(s=>[s.id,s.label||s.id]),"كل الفصول")}${opt("by",evs,"كل المقيّمين")}<input type="date" data-f="from" value="${esc(F.from||"")}" aria-label="من"><input type="date" data-f="to" value="${esc(F.to||"")}" aria-label="إلى"></div>
+    <div class="small muted">${L.length} تقييم${L.length>=300?" (يُعرض أول 300)":""}</div>
+    <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>التاريخ</th><th>النوع</th><th>الفصل</th><th>التفاصيل</th><th>المقيّم</th><th>الدرجة</th><th>الحالة</th><th></th></tr></thead><tbody>${L.map(e=>`<tr><td>${esc(e.date)}</td><td>${EXT[e.t][1]}</td><td>${esc(exLabel(e.sec))}</td><td>${e.t==="lesson"?`ح${(+e.p)+1} ${esc(e.subj||"")}`:e.t==="clean"?(e.scope==="out"?"مرافق: "+esc(e.place||"")+(e.resp==="pending"?" ⏳":e.resp==="ok"?" ✔":" ✖"):"داخل الفصل"):""}${e.note?`<div class="muted">${esc(e.note)}</div>`:""}${(e.photos||[]).map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">📷</a>`).join(" ")}</td><td>${esc(e.byName||"")}</td><td><b>${exR(e.total)}</b></td><td>${exPill(e.status)}</td>
+      <td class="row" style="gap:4px;flex-wrap:nowrap">${R.mgr&&e.status==="sub"?`<button class="btn sm primary" data-r="approve" data-id="${esc(e.id)}">اعتماد</button>`:""}${e.t==="clean"&&e.scope==="out"&&e.resp==="pending"&&e.status!=="x"?`<button class="btn sm" data-r="resp" data-id="${esc(e.id)}">تحديد المسؤولية</button>`:""}${R.mgr&&e.status!=="draft"?`<button class="btn sm" data-r="more" data-id="${esc(e.id)}">⋯</button>`:""}${!R.mgr&&e.status!=="draft"?`<button class="btn sm" data-r="obj" data-id="${esc(e.id)}">اعتراض</button>`:""}</td></tr>`).join("")}</tbody></table></div></section>
+    <section class="panel stack" style="gap:6px"><b>📝 الاعتراضات المفتوحة (${objs.length})</b>${objs.length?objs.map(o=>{ const e=A.ev.find(x=>x.id===o.ev)||{}; return `<div class="ex-item"><div><b>${esc(exLabel(e.sec||""))} • ${esc(e.date||"")} • ${e.t?EXT[e.t][0]:""}</b><small>${esc(o.byName)}: ${esc(o.reason)}</small></div>${R.mgr?`<button class="btn sm" data-o="${esc(o.id)}">البتّ</button>`:""}</div>`; }).join(""):'<div class="muted small">لا توجد اعتراضات مفتوحة.</div>'}</section>
+    ${R.mgr?`<section class="panel stack" style="gap:6px"><details><summary><b>📜 سجل العمليات (${A.log.length})</b></summary><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th></tr></thead><tbody>${A.log.map(l=>`<tr><td>${esc(fmtTime?fmtTime(l.at):l.at)}</td><td>${esc(l.by)}</td><td>${esc(l.act)}</td><td>${esc(l.note||"")} <span class="muted">${esc(l.ref||"")}</span></td></tr>`).join("")}</tbody></table></div></details></section>`:""}`;
+  el.querySelectorAll("[data-f]").forEach(s=>s.onchange=()=>{ F[s.dataset.f]=s.value; exReview(el); });
+  const act=async(id,a,extra)=>{ try{ await exApi("/api/ex/review",{id,act:a,...extra}); toast("✓ تم"); await exAllFresh(true); exReview(el); }catch(e){ toast("تعذّر: "+(e.message==="reason required"?"السبب مطلوب":e.message),"bad"); } };
+  el.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{ const id=b.dataset.id; const e=A.ev.find(x=>x.id===id); const a=b.dataset.r;
+    if(a==="approve") return act(id,"approve");
+    if(a==="resp"){ const m=cvModal(`<div class="stack" style="gap:8px"><b>تحديد مسؤولية الفصل عن ملاحظة المرفق</b><div class="small">${esc(exLabel(e.sec))} • ${esc(e.place||"")} • ${esc(e.note||"")}</div><label>المبرر<textarea id="rN" rows="2"></textarea></label><div class="row" style="justify-content:flex-end"><button class="btn" data-x>إلغاء</button><button class="btn" data-ok="0">ليس مسؤولاً</button><button class="btn primary" data-ok="1">الفصل مسؤول – تُحتسب</button></div></div>`);
+      m.querySelectorAll("[data-ok]").forEach(x=>x.onclick=()=>{ m.remove(); act(id,"resp",{ok:x.dataset.ok==="1",reason:m.querySelector("#rN").value}); }); return; }
+    if(a==="obj"){ const m=cvModal(`<div class="stack" style="gap:8px"><b>اعتراض على تقييم</b><label>سبب الاعتراض<textarea id="oR" rows="3"></textarea></label><div class="row" style="justify-content:flex-end"><button class="btn" data-x>إلغاء</button><button class="btn primary" id="oGo">إرسال</button></div></div>`);
+      m.querySelector("#oGo").onclick=async()=>{ try{ await exApi("/api/ex/obj",{ev:id,reason:m.querySelector("#oR").value}); m.remove(); toast("✓ أُرسل الاعتراض"); await exAllFresh(true); exReview(el); }catch(er){ toast("تعذّر: "+er.message,"bad"); } }; return; }
+    exMore(e,act); });
+  el.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{ const o=A.obj.find(x=>x.id===b.dataset.o); const e=A.ev.find(x=>x.id===o.ev);
+    const m=cvModal(`<div class="stack" style="gap:8px"><b>البتّ في الاعتراض</b><div class="small">${esc(o.reason)}</div><select id="oD"><option value="keep">إبقاء التقييم كما هو</option><option value="edit">إعادة التقييم (من قائمة ⋯)</option><option value="exclude">استبعاد التقييم</option></select><label>قرار اللجنة ومبرره<textarea id="oN" rows="2"></textarea></label><div class="row" style="justify-content:flex-end"><button class="btn" data-x>إلغاء</button><button class="btn primary" id="oS">حفظ القرار</button></div></div>`);
+    m.querySelector("#oS").onclick=async()=>{ const d=m.querySelector("#oD").value, n=m.querySelector("#oN").value; if(n.trim().length<3){ toast("اكتب مبرر القرار","bad"); return; }
+      try{ if(d==="exclude"&&e) await exApi("/api/ex/review",{id:e.id,act:"exclude",reason:"قرار اعتراض: "+n}); await exApi("/api/ex/objres",{id:o.id,decision:d,note:n}); m.remove(); toast("✓ حُفظ القرار"); await exAllFresh(true); exReview(el); if(d==="edit"&&e) exMore(e,act); }catch(er){ toast("تعذّر: "+er.message,"bad"); } }; }); }
+function exMore(e,act){ const M=S.exMe; const key=e.t==="clean"?(e.scope==="out"?"clean_out":"clean_in"):e.t; const C=M.crit[key]||[];
+  const m=cvModal(`<div class="stack" style="gap:8px"><b>${EXT[e.t][1]} ${esc(exLabel(e.sec))} • ${esc(e.date)} • ${esc(e.byName||"")}</b>
+    <div class="ex-crit">${C.map(c=>`<div class="ex-c"><span>${esc(c.name)}</span><input type="number" min="0" max="${c.max}" data-m="${c.id}" value="${(e.scores||{})[c.id]??""}" ${c.auto?"disabled":""}><small>/ ${c.max}</small></div>`).join("")}</div>
+    <label>السبب (إلزامي للاستبعاد والتعديل وإعادة الفتح)<textarea id="mR" rows="2"></textarea></label>
+    <details><summary class="small">سجل التعديلات (${(e.hist||[]).length})</summary>${(e.hist||[]).map(h=>`<div class="small">• ${esc(fmtTime?fmtTime(h.at):h.at)} – ${esc(h.by)}: ${esc(h.what)} ${h.old!=null?`(قبل: ${exR(h.old)}${h.newTotal!=null?" بعد: "+exR(h.newTotal):""})`:""}</div>`).join("")||'<div class="small muted">لا يوجد.</div>'}</details>
+    <div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-x>إغلاق</button><button class="btn" data-a="reopen">إعادة فتح للمقيّم</button>${e.status==="x"?'<button class="btn" data-a="restore">إلغاء الاستبعاد</button>':'<button class="btn danger" data-a="exclude">استبعاد</button>'}<button class="btn primary" data-a="edit">حفظ إعادة التقييم</button></div></div>`,true);
+  m.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{ const reason=m.querySelector("#mR").value.trim(); if(reason.length<3){ toast("اكتب السبب – يُحفظ في سجل التقييم","bad"); return; }
+    const sc={}; m.querySelectorAll("[data-m]").forEach(i=>sc[i.dataset.m]=+i.value||0); m.remove(); act(e.id,b.dataset.a,{reason,scores:sc,att:e.att}); }); }
+
+/* ---------------- prizes & rewards register ---------------- */
+const EXZ_ST={open:["متاحة",""],held:["محجوزة","warn"],given:["تم التسليم","ok"]}; const EXZ_W={class:"فصل",student:"طالب",teacher:"معلم",team:"فريق"};
+async function exPrizes(el){ el.innerHTML='<div class="muted small">جارٍ التحميل…</div>'; const A=await exAllFresh(); const Z=A.prize.sort((a,b)=>(a.cat||"").localeCompare(b.cat||"")||String(a.rank).localeCompare(String(b.rank)));
+  const sum=k=>Z.filter(z=>!k||z.status===k).reduce((a,z)=>a+(+z.value||0)*(+z.qty||1),0);
+  el.innerHTML=`<div class="ex-kpis">${[["عدد الجوائز",Z.length],["القيمة الإجمالية",sum()+" ر.س"],["المسلّمة",Z.filter(z=>z.status==="given").length],["المتبقية",Z.filter(z=>z.status!=="given").length]].map(([k,v])=>`<div class="ex-k"><b>${v}</b><small>${k}</small></div>`).join("")}</div>
+    <section class="panel stack" style="gap:8px"><div class="row" style="justify-content:space-between"><b>🎁 سجل الجوائز والمكافآت</b><button class="btn primary" id="zAdd">+ إضافة جائزة</button></div>
+    ${Z.length?`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th></th><th>الجائزة</th><th>الفئة</th><th>المركز</th><th>نوع الفائز</th><th>القيمة</th><th>الكمية</th><th>الفائز</th><th>الاستحقاق</th><th>الحالة</th><th>المستلم / التاريخ</th><th>منشورة</th><th></th></tr></thead><tbody>${Z.map(z=>`<tr><td>${z.img?`<img src="${esc(z.img)}" class="ex-ph" alt="">`:""}</td><td><b>${esc(z.name)}</b>${z.desc?`<div class="muted">${esc(z.desc)}</div>`:""}</td><td>${esc(z.cat)}</td><td>${esc(z.rank)}</td><td>${EXZ_W[z.wtype]}</td><td>${z.value?z.value+" ر.س":"—"}${z.kind==="goods"?" (عينية)":""}</td><td>${z.qty}</td><td>${esc(z.winner||"—")}</td><td>${esc(z.due||"")}</td><td><span class="pill ${EXZ_ST[z.status][1]}">${EXZ_ST[z.status][0]}</span></td><td>${esc(z.givenTo||"")} ${esc(z.givenAt||"")}</td><td>${z.publish?"✔":""}</td><td><button class="btn sm" data-z="${esc(z.id)}">تعديل</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">لم تُضف جوائز بعد. يمكن إضافة عدد غير محدود من الجوائز ولأكثر من فئة.</div>'}</section>`;
+  el.querySelector("#zAdd").onclick=()=>exPrizeForm({},el); el.querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>exPrizeForm(Z.find(z=>z.id===b.dataset.z),el)); }
+function exPrizeForm(z,el){ const A=S.exAll; const winners=A.nom.filter(n=>n.winner); const secs=S.exMe.tt.secs;
+  const m=cvModal(`<div class="stack" style="gap:8px"><b>${z.id?"تعديل جائزة":"إضافة جائزة"}</b><div class="ex-nf">
+    <label>اسم الجائزة<input id="zN" value="${esc(z.name||"")}"></label><label>الفئة<input id="zC" value="${esc(z.cat||"")}" placeholder="أفضل فصل، الطالب المتميز…" list="zCl"><datalist id="zCl">${["أفضل فصل","الأكثر تحسناً","الأنظف","الأكثر انضباطاً","الأفضل تعليمياً",...S.exMe.cats.map(c=>c.name)].map(x=>`<option value="${esc(x)}">`).join("")}</datalist></label>
+    <label>المركز<input id="zR" value="${esc(z.rank||"")}" placeholder="الأول / الثاني…"></label><label>نوع الفائز<select id="zW">${Object.entries(EXZ_W).map(([k,v])=>`<option value="${k}" ${z.wtype===k?"selected":""}>${v}</option>`).join("")}</select></label>
+    <label>القيمة (ر.س)<input id="zV" type="number" min="0" value="${esc(z.value||"")}"></label><label>النوع<select id="zK"><option value="cash">مالية</option><option value="goods" ${z.kind==="goods"?"selected":""}>عينية</option></select></label>
+    <label>الكمية<input id="zQ" type="number" min="1" value="${esc(z.qty||1)}"></label><label>تاريخ الاستحقاق<input id="zD" type="date" value="${esc(z.due||"")}"></label>
+    <label>الفائز<select id="zWin"><option value="">— لم يُحدد —</option><optgroup label="الفصول">${secs.map(s=>`<option value="class|${s.id}|${esc(s.label)}" ${z.winnerRef===s.id?"selected":""}>${esc(s.label)}</option>`).join("")}</optgroup><optgroup label="الطلاب الفائزون">${winners.map(n=>`<option value="student|${esc(n.sid)}|${esc(n.sname)}" ${z.winnerRef===n.sid?"selected":""}>${esc(n.sname)} – ${esc(exLabel(n.sec))}</option>`).join("")}</optgroup><option value="other||" ${z.winner&&!z.winnerRef?"selected":""}>آخر (اكتب الاسم)</option></select></label>
+    <label>اسم الفائز (معلم / فريق)<input id="zWn" value="${esc(z.winnerRef?"":(z.winner||""))}"></label>
+    <label>الحالة<select id="zS">${Object.entries(EXZ_ST).map(([k,v])=>`<option value="${k}" ${z.status===k?"selected":""}>${v[0]}</option>`).join("")}</select></label><label>المستلم<input id="zG" value="${esc(z.givenTo||"")}"></label><label>تاريخ التسليم<input id="zGa" type="date" value="${esc(z.givenAt||"")}"></label></div>
+    <label>الوصف<textarea id="zDs" rows="2">${esc(z.desc||"")}</textarea></label>
+    <div class="row"><label class="btn sm">🖼️ صورة الجائزة<input type="file" accept="image/*" id="zI" hidden></label><span id="zIl">${z.img?`<img src="${esc(z.img)}" class="ex-ph" alt="">`:""}</span><label class="row small"><input type="checkbox" id="zP" ${z.publish?"checked":""}> عرضها في لوحة العرض وصفحة الفصل الفائز</label></div>
+    <div class="row" style="justify-content:space-between">${z.id?'<button class="btn danger" id="zDel">حذف</button>':"<span></span>"}<div class="row"><button class="btn" data-x>إلغاء</button><button class="btn primary" id="zGo">حفظ</button></div></div></div>`,true);
+  const q=s=>m.querySelector(s); let img=z.img||"";
+  q("#zI").onchange=async e=>{ const f=e.target.files[0]; if(!f||!S.assets) return; try{ const r=await S.assets.upload(f,{type:f.type}); img=/^\/_blob\//.test(r.url||"")?r.url:"/_blob/"+r.id; q("#zIl").innerHTML=`<img src="${esc(img)}" class="ex-ph" alt="">`; }catch(er){ toast("تعذّر رفع الصورة","bad"); } };
+  q("#zGo").onclick=async()=>{ const [wt,ref,nm]=(q("#zWin").value||"||").split("|"); const st=q("#zS").value;
+    if(st==="given"&&!q("#zG").value.trim()){ toast("اكتب اسم المستلم عند التسليم","bad"); return; }
+    const p={id:z.id,name:q("#zN").value.trim(),cat:q("#zC").value,rank:q("#zR").value,wtype:wt&&wt!=="other"?wt:q("#zW").value,value:q("#zV").value,kind:q("#zK").value,qty:q("#zQ").value,due:q("#zD").value,winner:nm||q("#zWn").value,winnerRef:ref||"",status:st,givenTo:q("#zG").value,givenAt:q("#zGa").value||(st==="given"?exT():""),desc:q("#zDs").value,img,publish:q("#zP").checked};
+    if(!p.name){ toast("اسم الجائزة مطلوب","bad"); return; } try{ await exApi("/api/ex/prize",{prize:p}); toast("✓ حُفظت الجائزة"); m.remove(); await exAllFresh(true); exPrizes(el); }catch(e){ toast("تعذّر الحفظ: "+e.message,"bad"); } };
+  if(q("#zDel")) q("#zDel").onclick=async()=>{ if(!(await qzAsk("حذف هذه الجائزة من السجل؟","حذف"))) return; try{ await exApi("/api/ex/prize",{del:z.id}); m.remove(); await exAllFresh(true); exPrizes(el); }catch(e){ toast("تعذّر","bad"); } }; }
+/* ---------------- reports (PDF / Excel / print) ---------------- */
+const EX_REPS=[["all","الترتيب العام للفصول"],["week","الترتيب الأسبوعي"],["month","الترتيب الشهري"],["class","تقرير فصل تفصيلي"],["doms","نتائج المجالات والأفضل في كل مجال"],["cover","تغطية التقييمات لكل فصل"],["evals","أداء المقيّمين وإنجازهم"],["stars","الطلاب المتميزون والفائزون"],["prizes","الجوائز والمكافآت"],["review","المراجعات والاعتراضات والاستبعادات"]];
+function exReport(k,A,opt){ const W=exW(); const min={minCov:+exCfgV().minCoverage||0}; const per=k==="week"||k==="month"?k:"all"; const [f,t]=exRange(per,opt.ref); const X=exCompute(A.ev,f,t,min);
+  const dh=EXDOM.map(([,n])=>n); const name=(EX_REPS.find(r=>r[0]===k)||[])[1]; const range=`${f} – ${t}`;
+  if(["all","week","month"].includes(k)) return {title:name,range,head:["المركز","الفصل",...dh,"النتيجة","التغطية %"],rows:X.ranks.map(x=>{ const r=exRow(x); return [r.rank,r.label,...EXDOM.map(([d])=>exR(r.dom[d])),exR(r.score),r.cov]; })};
+  if(k==="class"){ const sec=opt.sec||(S.exMe.tt.secs[0]||{}).id; const L=A.ev.filter(e=>e.sec===sec&&e.date>=f&&e.date<=t).sort((a,b)=>a.date.localeCompare(b.date)); const x=X.secs[sec]||{dom:{}};
+    return {title:name+" – "+exLabel(sec),range,sub:`النتيجة: ${exR(x.final)} • المركز: ${x.rank||"—"} • التغطية: ${Math.round((x.cov||0)*100)}% • ${EXDOM.map(([d,n])=>n+": "+exR(x.dom[d]&&x.dom[d].n?x.dom[d].adj:null)).join(" • ")}`,head:["التاريخ","النوع","التفاصيل","الدرجة","الحالة","ملاحظات"],rows:L.map(e=>[e.date,EXT[e.t][0],e.t==="lesson"?`الحصة ${(+e.p)+1} ${e.subj||""}`:e.t==="clean"?(e.scope==="out"?"المرافق "+(e.place||""):"داخل الفصل"):"",exR(e.total),EX_ST[e.status][0],e.note||""])}; }
+  if(k==="doms") return {title:name,range,head:["المجال","الوزن %","أفضل فصل","درجته","متوسط المدرسة","عدد الفصول المقيّمة"],rows:EXDOM.map(([d,n])=>{ const L=Object.values(X.secs).filter(x=>x.dom[d].n); const b=X.bests[d]; return [n,W[d],b?b.label:"—",b?exR(b.score):"—",L.length?exR(L.reduce((a,x)=>a+x.dom[d].raw,0)/L.length):"—",L.length]; })};
+  if(k==="cover") return {title:name,range,head:["الفصل",...EXDOM.map(([,n])=>n+" (عدد)"),"التغطية الكلية %"],rows:Object.values(X.secs).sort((a,b)=>a.cov-b.cov).map(x=>[x.label,...EXDOM.map(([d])=>`${x.dom[d].n} (${Math.round((x.dom[d].cov||0)*100)}%)`),Math.round(x.cov*100)])};
+  if(k==="evals"){ const by={}; A.ev.filter(e=>e.date>=f&&e.date<=t).forEach(e=>{ const o=by[e.by]=by[e.by]||{name:e.byName,n:0,ok:0,sub:0,dr:0,x:0,s:0,types:new Set()}; o.n++; o[e.status==="draft"?"dr":e.status]++; o.s+=+e.total||0; o.types.add(EXT[e.t][0]); }); const an=Object.fromEntries(exAnomalies(A.ev).map(a=>[a.by,a.avg]));
+    return {title:name,range,head:["المقيّم","الأنواع","الإجمالي","معتمد","بانتظار","مسودات","مستبعد","متوسط الدرجات","مؤشر الانحراف"],rows:Object.entries(by).sort((a,b)=>b[1].n-a[1].n).map(([k2,o])=>[o.name,[...o.types].join("، "),o.n,o.ok,o.sub,o.dr,o.x,exR(o.s/o.n),an[k2]!=null?exR(an[k2]):"—"])}; }
+  if(k==="stars"){ const cats=S.exMe.cats; return {title:name,range:"",head:["الطالب","الفصل","الفئة","المرشِّح","السبب","تقييم اللجنة","الحالة"],rows:A.nom.sort((a,b)=>(b.winner?1:0)-(a.winner?1:0)||a.cat.localeCompare(b.cat)).map(n=>[n.sname,exLabel(n.sec),(cats.find(c=>c.id===n.cat)||{}).name||n.cat,n.byName,n.reason,n.cTotal!=null?exR(n.cTotal):"—",n.winner?"فائز":n.status==="ok"?"مقبول":n.status==="no"?"غير مقبول":"بانتظار"])}; }
+  if(k==="prizes") return {title:name,range:"",head:["الجائزة","الفئة","المركز","نوع الفائز","الفائز","القيمة","الكمية","الحالة","المستلم","تاريخ التسليم"],rows:A.prize.map(z=>[z.name,z.cat,z.rank,EXZ_W[z.wtype],z.winner,z.value||"",z.qty,EXZ_ST[z.status][0],z.givenTo,z.givenAt])};
+  if(k==="review"){ const rows=[]; A.ev.forEach(e=>(e.hist||[]).forEach(h=>rows.push([String(h.at).slice(0,10),exLabel(e.sec),EXT[e.t][0]+" "+e.date,h.by,h.what,h.old!=null?exR(h.old):"",h.newTotal!=null?exR(h.newTotal):""]))); A.obj.forEach(o=>{ const e=A.ev.find(x=>x.id===o.ev)||{}; rows.push([String(o.at).slice(0,10),exLabel(e.sec||""),"اعتراض",o.byName,o.reason+(o.status==="closed"?" ← القرار: "+({keep:"إبقاء",edit:"إعادة تقييم",exclude:"استبعاد"}[o.decision]||"")+" – "+(o.note||""):" (مفتوح)"),"",""]); });
+    return {title:name,range:"",head:["التاريخ","الفصل","التقييم","بواسطة","الإجراء والسبب","قبل","بعد"],rows:rows.sort((a,b)=>b[0].localeCompare(a[0]))}; }
+  return {title:name,range,head:[],rows:[]}; }
+function exRepHTML(r){ return `<div class="nt cvp"><div class="cvp-h"><img src="${logoSrc("h")}" alt=""><div><b>${esc(exCfgV().title||"رحلة التميز – الأندلس")} – ${esc(r.title)}</b><span>مدارس الأندلس الأهلية – المرحلة المتوسطة${r.range?" • الفترة: "+esc(r.range):""}</span><span>تاريخ الإصدار: ${exT()} • ${r.rows.length} سجل</span>${r.sub?`<span>${esc(r.sub)}</span>`:""}</div></div>
+  <table><thead><tr>${r.head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${r.rows.map(row=>`<tr class="nt-blk">${row.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${r.head.length||1}">لا توجد بيانات</td></tr>`}</tbody></table>
+  <div class="cvp-f nt-blk"><span>مدير المسابقة: ................</span><span>مدير المدرسة: ................</span></div></div>`; }
+async function exReports(el){ el.innerHTML='<div class="muted small">جارٍ التحميل…</div>'; const A=await exAllFresh(); const k=S.exRep||"all";
+  el.innerHTML=`<section class="panel stack" style="gap:10px"><b>📑 التقارير</b><div class="ex-filt"><select id="rK">${EX_REPS.map(([v,n])=>`<option value="${v}" ${k===v?"selected":""}>${n}</option>`).join("")}</select>${k==="class"?`<select id="rS">${S.exMe.tt.secs.map(s=>`<option value="${s.id}" ${S.exRepSec===s.id?"selected":""}>${esc(s.label)}</option>`).join("")}</select>`:""}${["week","month"].includes(k)?`<input type="date" id="rD" value="${esc(S.exRepRef||exEnd())}" aria-label="الفترة">`:""}
+    <button class="btn sm" id="rPdf">⬇️ PDF</button><button class="btn sm" id="rX">📊 Excel</button><button class="btn sm" id="rP">🖨️ طباعة</button></div><div id="rOut"></div></section>`;
+  const R=()=>exReport(k,A,{sec:S.exRepSec,ref:S.exRepRef}); const r=R(); el.querySelector("#rOut").innerHTML=`<div class="small muted">${esc(r.range||"")} ${r.sub?"• "+esc(r.sub):""}</div><div class="tbl-wrap"><table class="tbl small"><thead><tr>${r.head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${r.rows.map(x=>`<tr>${x.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${r.head.length}">لا توجد بيانات</td></tr>`}</tbody></table></div>`;
+  el.querySelector("#rK").onchange=e=>{ S.exRep=e.target.value; exReports(el); }; const s=el.querySelector("#rS"); if(s) s.onchange=()=>{ S.exRepSec=s.value; exReports(el); }; const d=el.querySelector("#rD"); if(d) d.onchange=()=>{ S.exRepRef=d.value; exReports(el); };
+  const fname=r.title+".";
+  el.querySelector("#rPdf").onclick=async e=>{ const b=e.target; b.disabled=true; try{ const blob=await noticePdf(exRepHTML(r),CV_PDF_CSS); if(S.dl) await S.dl.save({filename:fname+"pdf",data:blob}); else { const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=fname+"pdf"; a.click(); } toast("✓ صُدّر PDF"); }catch(er){ toast("تعذّر إنشاء PDF – استخدم الطباعة","bad"); } b.disabled=false; };
+  el.querySelector("#rX").onclick=async()=>{ try{ if(!window.XLSX) await new Promise((ok,no)=>{ const sc=document.createElement("script"); sc.src="/chess/lib/xlsx.js"; sc.onload=ok; sc.onerror=no; document.head.append(sc); });
+    const X=window.XLSX; const aoa=[["مدارس الأندلس الأهلية – "+(exCfgV().title||"رحلة التميز – الأندلس")],[r.title],[r.range?"الفترة: "+r.range:"","تاريخ الإصدار: "+exT()],...(r.sub?[[r.sub]]:[]),[],r.head,...r.rows];
+    const ws=X.utils.aoa_to_sheet(aoa); ws["!views"]=[{RTL:true}]; ws["!cols"]=r.head.map(()=>({wch:16})); const wb=X.utils.book_new(); wb.Workbook={Views:[{RTL:true}]}; X.utils.book_append_sheet(wb,ws,"التقرير"); X.writeFile(wb,fname+"xlsx"); toast("✓ صُدّر Excel"); }catch(er){ toast("تعذّر التصدير","bad"); } };
+  el.querySelector("#rP").onclick=()=>{ const w=window.open("","_blank"); if(!w) return; w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>${CV_PDF_CSS}@media print{.cvp{width:auto}}</style></head><body>${exRepHTML(r)}</body></html>`); w.document.close(); setTimeout(()=>w.print(),500); }; }
+/* ---------------- evaluators & roles ---------------- */
+async function exEvaluators(el){ const M=S.exMe; const R=M.role; const C=JSON.parse(JSON.stringify(M.cfg)); C.evaluators=C.evaluators||{}; C.supervisors=C.supervisors||[]; C.managers=C.managers||[];
+  const st=(M.staff||[]).sort((a,b)=>a.name.localeCompare(b.name,"ar")); const T=["line","prayer","clean","behav"];
+  el.innerHTML=`<section class="panel stack" style="gap:8px"><b>👥 إدارة المقيّمين والصلاحيات</b><div class="small muted">كل معلم يقيّم حصصه في جدوله تلقائياً. هنا تُسند للمشرفين والإداريين أنواع التقييم الأخرى والفصول. ${R.plat?"تعيين مدير المسابقة متاح لمسؤول المنصة فقط.":"تعيين مدير المسابقة يتم من مسؤول المنصة."}</div>
+    <input id="evQ" placeholder="بحث بالاسم…" style="max-width:280px"><div class="tbl-wrap"><table class="tbl small" id="evT"><thead><tr><th>الاسم</th>${R.plat?"<th>مدير المسابقة</th>":""}<th>مشرف المسابقة</th>${T.map(t=>`<th>${EXT[t][1]} ${EXT[t][0]}</th>`).join("")}<th>فصول إضافية</th></tr></thead><tbody>${st.map(s=>{ const a=C.evaluators[s.aid]||{}; return `<tr data-n="${esc(s.name)}"><td>${esc(s.name)} <small class="muted">${esc(s.role)}</small></td>${R.plat?`<td><input type="checkbox" data-mg="${s.aid}" ${C.managers.includes(s.aid)?"checked":""}></td>`:""}<td><input type="checkbox" data-sp="${s.aid}" ${C.supervisors.includes(s.aid)?"checked":""}></td>${T.map(t=>`<td><input type="checkbox" data-ty="${s.aid}|${t}" ${(a.types||[]).includes(t)?"checked":""}></td>`).join("")}<td><button class="btn sm" data-sx="${s.aid}">${(a.secs||[]).length?(a.secs||[]).map(exLabel).join("، "):"—"}</button></td></tr>`; }).join("")}</tbody></table></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" id="evSave">حفظ الصلاحيات</button></div></section>`;
+  el.querySelector("#evQ").oninput=e=>{ const v=e.target.value.trim(); el.querySelectorAll("#evT tbody tr").forEach(r=>r.hidden=v&&!r.dataset.n.includes(v)); };
+  el.querySelectorAll("[data-sx]").forEach(b=>b.onclick=()=>{ const aid=b.dataset.sx; const a=C.evaluators[aid]=C.evaluators[aid]||{}; const m=cvModal(`<div class="stack" style="gap:8px"><b>الفصول المسندة للتقييم</b><div class="ex-secs">${M.tt.secs.map(s=>`<label class="row small"><input type="checkbox" value="${s.id}" ${(a.secs||[]).includes(s.id)?"checked":""}> ${esc(s.label)}</label>`).join("")}</div><div class="row" style="justify-content:flex-end"><button class="btn primary" id="sxOk">تم</button></div></div>`);
+    m.querySelector("#sxOk").onclick=()=>{ a.secs=[...m.querySelectorAll("input:checked")].map(i=>i.value); b.textContent=a.secs.length?a.secs.map(exLabel).join("، "):"—"; m.remove(); }; });
+  el.querySelector("#evSave").onclick=async()=>{ C.supervisors=[...el.querySelectorAll("[data-sp]:checked")].map(i=>i.dataset.sp); if(R.plat) C.managers=[...el.querySelectorAll("[data-mg]:checked")].map(i=>i.dataset.mg);
+    st.forEach(s=>{ const a=C.evaluators[s.aid]=C.evaluators[s.aid]||{}; a.types=T.filter(t=>el.querySelector(`[data-ty="${s.aid}|${t}"]`).checked); if(!a.types.length&&!(a.secs||[]).length) delete C.evaluators[s.aid]; });
+    try{ await exApi("/api/ex/cfg",{cfg:C}); toast("✓ حُفظت الصلاحيات"); await exLoadMe(M.date,true); render(); }catch(e){ toast("تعذّر الحفظ: "+e.message,"bad"); } }; }
+/* ---------------- settings ---------------- */
+function exSettings(el){ const M=S.exMe; const C=JSON.parse(JSON.stringify(M.cfg)); const W=exW(); C.parent=C.parent||{on:false,period:"all",names:true,domains:true,trend:true}; C.board=C.board||{on:true,names:"first",rotate:12}; C.notify=C.notify||{}; C.approve=C.approve||{};
+  const N=[["start","بدء المسابقة"],["rank","ترتيب جديد"],["first","حصول الفصل على المركز الأول"],["up","تقدّم الفصل في الترتيب"],["prize","فوز طالب بجائزة"],["remind","تذكير المعلم بالتقييم المطلوب"],["approved","اعتماد النتائج"]];
+  const critKeys=[["lesson","تقييم الحصة"],["line","الطابور"],["prayer","الصلاة"],["clean_in","النظافة داخل الفصل"],["clean_out","النظافة خارج الفصل"],["behav","الانضباط والسلوك"]];
+  el.innerHTML=`<section class="panel stack" style="gap:10px"><b>⚙️ إعدادات المسابقة</b>
+    <div class="ex-nf"><label class="row"><input type="checkbox" id="sAct" ${C.active?"checked":""}> <b>تفعيل المسابقة</b></label><label>اسم المسابقة<input id="sT" value="${esc(C.title||"رحلة التميز – الأندلس")}"></label><label>تاريخ البداية<input type="date" id="sS" value="${esc(C.start||"")}"></label><label>تاريخ النهاية<input type="date" id="sE" value="${esc(C.end||"")}"></label></div>
+    <div><b class="small">الصفوف المشاركة</b><div class="row">${[1,2,3].map(g=>`<label class="row small"><input type="checkbox" data-g="${g}" ${!(C.grades||[]).length||(C.grades||[]).map(Number).includes(g)?"checked":""}> الصف ${["","الأول","الثاني","الثالث"][g]} المتوسط</label>`).join("")}</div></div>
+    <div><b class="small">فصول مستثناة</b><div class="ex-secs">${M.tt.secs.map(s=>`<label class="row small"><input type="checkbox" data-xs="${s.id}" ${(C.exclude||[]).includes(s.id)?"checked":""}> ${esc(s.label)}</label>`).join("")}</div></div></section>
+  <section class="panel stack" style="gap:8px"><b>⚖️ أوزان المجالات (المجموع 100)</b><div class="ex-nf">${EXDOM.map(([k,n])=>`<label>${n}<input type="number" min="0" max="100" data-w="${k}" value="${W[k]}"></label>`).join("")}</div><div id="wSum" class="small"></div>
+    <div class="ex-nf"><label>معامل العدالة K (موازنة قلة التقييمات)<input type="number" min="0" max="10" step=".5" id="sK" value="${C.shrinkK!=null?C.shrinkK:2}"></label><label>الحد الأدنى للتغطية للدخول في الترتيب %<input type="number" min="0" max="100" id="sMc" value="${C.minCoverage||0}"></label><label>مهلة التقييم المتأخر (أيام)<input type="number" min="0" max="14" id="sLd" value="${C.lateDays||3}"></label>
+    <label>تقييم الحصة من أكثر من مقيّم<select id="sMe"><option value="1">مسموح (يُحسب المتوسط)</option><option value="0" ${C.multiEval===false?"selected":""}>غير مسموح</option></select></label></div>
+    <div><b class="small">طريقة الاعتماد</b><div class="ex-nf">${Object.entries(EXT).map(([k,v])=>`<label>${v[0]}<select data-ap="${k}"><option value="auto">تلقائي عند الإرسال</option><option value="manual" ${((C.approve[k])||(k==="clean"||k==="behav"?"manual":"auto"))==="manual"?"selected":""}>يحتاج اعتماد الإدارة</option></select></label>`).join("")}</div></div></section>
+  <section class="panel stack" style="gap:8px"><b>📋 معايير التقييم</b><div class="small muted">يمكن تعديل اسم المعيار ودرجته وإضافة معايير. يُحسب كل تقييم من 100 بنسبة مجموع الدرجات. التعديل لا يغيّر التقييمات المحفوظة سابقاً.</div>
+    ${critKeys.map(([k,n])=>`<details><summary><b>${n}</b> <small class="muted">(${(M.crit[k]||[]).length} معايير)</small></summary><div class="ex-ce" data-ck="${k}">${(M.crit[k]||[]).map(c=>`<div class="row" data-id="${esc(c.id)}" data-auto="${esc(c.auto||"")}"><input value="${esc(c.name)}" data-cn style="flex:1"><input type="number" min="1" value="${c.max}" data-cm style="width:70px"><button class="btn sm" data-rm>✕</button></div>`).join("")}<button class="btn sm" data-addc>+ معيار</button></div></details>`).join("")}
+    <details><summary><b>فئات الطلاب المتميزين</b></summary><div class="ex-ce" data-cats>${M.cats.map(c=>`<div class="row" data-id="${esc(c.id)}"><input value="${esc(c.name)}" data-cn style="flex:1"><button class="btn sm" data-rm>✕</button></div>`).join("")}<button class="btn sm" data-addc>+ فئة</button></div></details></section>
+  <section class="panel stack" style="gap:8px"><b>👪 عرض النتائج لأولياء الأمور («رحلة التميز» تحت بوابة أولياء الأمور)</b><div class="ex-nf"><label class="row"><input type="checkbox" id="pOn" ${C.parent.on?"checked":""}> إظهار الصفحة لأولياء الأمور</label><label class="row"><input type="checkbox" id="pPs" ${C.parent.paused?"checked":""}> إيقاف مؤقت لعرض النتائج</label>
+    <label>الفترة المعروضة<select id="pPer">${[["week","الأسبوع الحالي"],["month","الشهر الحالي"],["all","منذ بداية المسابقة"]].map(([v,n])=>`<option value="${v}" ${C.parent.period===v?"selected":""}>${n}</option>`).join("")}</select></label>
+    <label class="row"><input type="checkbox" id="pNm" ${C.parent.names!==false?"checked":""}> أسماء الطلاب الفائزين (الاسم الأول)</label><label class="row"><input type="checkbox" id="pDm" ${C.parent.domains!==false?"checked":""}> تفاصيل المجالات</label><label class="row"><input type="checkbox" id="pTr" ${C.parent.trend!==false?"checked":""}> التطور الأسبوعي</label></div></section>
+  <section class="panel stack" style="gap:8px"><b>🖥️ لوحة العرض</b><div class="ex-nf"><label class="row"><input type="checkbox" id="bOn" ${C.board.on!==false?"checked":""}> تفعيل رابط لوحة العرض</label><label>أسماء الطلاب<select id="bNm"><option value="first">الاسم الأول فقط</option><option value="full" ${C.board.names==="full"?"selected":""}>الاسم كاملاً</option><option value="none" ${C.board.names==="none"?"selected":""}>بدون أسماء</option></select></label><label>مدة الشريحة (ثانية)<input type="number" min="5" max="60" id="bRt" value="${C.board.rotate||12}"></label></div>
+    <div class="small">رابط اللوحة: <code>${esc(location.origin)}/#exb</code> – بدون أي أدوات إدارة.</div></section>
+  <section class="panel stack" style="gap:8px"><b>🔔 الإشعارات</b><div class="ex-nf">${N.map(([k,n])=>`<label class="row small"><input type="checkbox" data-nt="${k}" ${C.notify[k]!==false?"checked":""}> ${n}</label>`).join("")}</div></section>
+  <div class="row" style="justify-content:flex-end"><span id="sMsg" class="small"></span><button class="btn primary" id="sGo">💾 حفظ الإعدادات</button></div>`;
+  const q=s=>el.querySelector(s); const sumW=()=>{ const s=[...el.querySelectorAll("[data-w]")].reduce((a,i)=>a+(+i.value||0),0); q("#wSum").innerHTML=s===100?'<span class="ok">✓ المجموع 100</span>':`<span class="bad">المجموع ${s} – يجب أن يكون 100</span>`; return s; }; sumW(); el.querySelectorAll("[data-w]").forEach(i=>i.oninput=sumW);
+  el.addEventListener("click",e=>{ const rm=e.target.closest("[data-rm]"); if(rm){ rm.parentElement.remove(); return; } const ad=e.target.closest("[data-addc]"); if(ad){ ad.insertAdjacentHTML("beforebegin",ad.parentElement.hasAttribute("data-cats")?`<div class="row" data-id="c${Date.now().toString(36)}"><input data-cn style="flex:1" placeholder="اسم الفئة"><button class="btn sm" data-rm>✕</button></div>`:`<div class="row" data-id="k${Date.now().toString(36)}" data-auto=""><input data-cn style="flex:1" placeholder="اسم المعيار"><input type="number" min="1" value="10" data-cm style="width:70px"><button class="btn sm" data-rm>✕</button></div>`); } });
+  q("#sGo").onclick=async()=>{ if(sumW()!==100){ toast("مجموع الأوزان يجب أن يكون 100","bad"); return; } const s=q("#sS").value, e=q("#sE").value; if(s&&e&&e<s){ toast("تاريخ النهاية قبل البداية","bad"); return; }
+    C.active=q("#sAct").checked; C.title=q("#sT").value.trim()||"رحلة التميز – الأندلس"; C.start=s; C.end=e; const g=[...el.querySelectorAll("[data-g]:checked")].map(i=>+i.dataset.g); C.grades=g.length===3?[]:g; C.exclude=[...el.querySelectorAll("[data-xs]:checked")].map(i=>i.dataset.xs);
+    C.weights=Object.fromEntries([...el.querySelectorAll("[data-w]")].map(i=>[i.dataset.w,+i.value||0])); C.shrinkK=+q("#sK").value; C.minCoverage=+q("#sMc").value||0; C.lateDays=+q("#sLd").value||3; C.multiEval=q("#sMe").value==="1";
+    el.querySelectorAll("[data-ap]").forEach(x=>C.approve[x.dataset.ap]=x.value);
+    C.crit={}; el.querySelectorAll("[data-ck]").forEach(box=>{ C.crit[box.dataset.ck]=[...box.querySelectorAll(":scope>[data-id]")].map(r=>({id:r.dataset.id,name:r.querySelector("[data-cn]").value.trim(),max:+r.querySelector("[data-cm]").value||0,auto:r.dataset.auto||""})).filter(c=>c.name&&c.max>0); });
+    C.cats=[...el.querySelectorAll("[data-cats]>[data-id]")].map(r=>({id:r.dataset.id,name:r.querySelector("[data-cn]").value.trim()})).filter(c=>c.name);
+    C.parent={on:q("#pOn").checked,paused:q("#pPs").checked,period:q("#pPer").value,names:q("#pNm").checked,domains:q("#pDm").checked,trend:q("#pTr").checked}; C.board={on:q("#bOn").checked,names:q("#bNm").value,rotate:+q("#bRt").value||12};
+    el.querySelectorAll("[data-nt]").forEach(x=>C.notify[x.dataset.nt]=x.checked); q("#sGo").disabled=true;
+    try{ await exApi("/api/ex/cfg",{cfg:C}); toast("✓ حُفظت الإعدادات"); await exLoadMe(M.date,true); render(); }catch(er){ toast("تعذّر الحفظ: "+er.message,"bad"); q("#sGo").disabled=false; } }; }
+
+/* ---------------- parents & students: «رحلة التميز» under «بوابة أولياء الأمور» ---------------- */
+async function exParent(app,F){ app.innerHTML='<section class="panel" style="text-align:center;padding:24px"><div class="ld-spin"></div>جارٍ تحميل رحلة التميز…</section>';
+  let pub=null; try{ const d=await S.db.doc("expub/main").get(); pub=d.exists?d.data():null; }catch(e){}
+  const sh=(pub&&pub.show)||{}; const P=sh.parent||{}; const title=sh.title||"رحلة التميز – الأندلس";
+  const head=`<section class="ex-hero"><div><small>مدارس الأندلس الأهلية • بوابة أولياء الأمور</small><h2>🏆 ${esc(title)}</h2><p>منافسة بين الفصول في التميز التعليمي والانضباط والسلوك والنظافة.</p></div></section>`;
+  if(!pub||!sh.active||!P.on){ app.innerHTML=`<div class="stack exj" style="gap:14px">${head}<div class="empty">لم تُتح نتائج المسابقة لأولياء الأمور بعد.</div></div>`; return; }
+  if(P.paused){ app.innerHTML=`<div class="stack exj" style="gap:14px">${head}<div class="empty">عرض النتائج متوقف مؤقتاً من إدارة المدرسة.</div></div>`; return; }
+  const kids=F.kids.filter(k=>k.sec); const secs=[...new Set(kids.map(k=>k.sec))];
+  const pages=await Promise.all(secs.map(async s=>{ try{ const d=await S.db.doc("expubc/main_"+s).get(); return [s,d.exists?d.data():null]; }catch(e){ return [s,null]; } }));
+  const W=pub.weights||EX_W0; const perN={week:"الأسبوع الحالي",month:"الشهر الحالي",all:"منذ بداية المسابقة"};
+  app.innerHTML=`<div class="stack exj" style="gap:14px">${head}${pages.map(([s,d])=>{ const ks=kids.filter(k=>k.sec===s).map(k=>esc(String(k.name||"").split(" ")[0])).join("، ");
+    if(!d) return `<section class="panel"><b>فصل ${ks}</b><div class="muted small">لم تُنشر نتائج لهذا الفصل بعد.</div></section>`;
+    const tr=(d.trend||[]).filter(x=>x.score!=null); const mx=Math.max(100,...tr.map(x=>x.score));
+    return `<section class="panel stack ex-par" style="gap:12px"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><b>👦 ${ks} – فصل ${esc(d.label)}</b><span class="small muted">${perN[d.period]||""} • آخر تحديث ${esc(fmtDate(d.at))}</span></div>
+      <div class="ex-kpis"><div class="ex-k big">${d.rank?`<b>${d.rank<=3?exCup(d.rank,34):""} ${d.rank}</b><small>ترتيب الفصل من ${d.of}</small>`:'<b>—</b><small>لم يدخل الترتيب بعد</small>'}</div><div class="ex-k big"><b>${exR(d.score)}</b><small>النقاط من 100</small></div></div>
+      ${d.dom?`<div class="ex-doms">${EXDOM.map(([k,n])=>d.dom[k]==null?"":`<div class="ex-dm"><span>${n} <small>(${W[k]}%)</small></span><div class="bar"><span style="width:${Math.max(0,Math.min(100,d.dom[k]))}%"></span></div><b>${exR(d.dom[k])}</b></div>`).join("")}</div>`:""}
+      ${tr.length>1?`<div><b class="small">📈 التطور الأسبوعي</b><div class="ex-trend">${tr.map(x=>`<div title="${esc(x.w)}"><span style="height:${x.score/mx*100}%"></span><small>${exR(x.score)}</small></div>`).join("")}</div></div>`:""}
+      <div class="ex-grid">${(d.highlights||[]).length?`<div class="exj-box ok"><b>🌟 نقاط التميز</b>${d.highlights.map(h=>`<div>${esc(h)}</div>`).join("")}</div>`:""}${(d.improve||[]).length?`<div class="exj-box"><b>🎯 مجالات تحتاج تحسين</b>${d.improve.map(h=>`<div>${esc(h)}</div>`).join("")}</div>`:""}
+      ${(d.achievements||[]).length?`<div class="exj-box ok"><b>🏅 إنجازات الفصل</b>${d.achievements.map(h=>`<div>${esc(h)}</div>`).join("")}</div>`:""}${(d.stars||[]).length?`<div class="exj-box"><b>⭐ طلاب متميزون من الفصل</b>${d.stars.map(x=>`<div>${esc(x.name)} – ${esc(x.cat)}</div>`).join("")}</div>`:""}
+      ${(d.prizes||[]).length?`<div class="exj-box"><b>🎁 الجوائز</b>${d.prizes.map(z=>`<div>${z.img?`<img src="${esc(z.img)}" class="ex-ph" alt="">`:""}${esc(z.name)}${z.rank?" – "+esc(z.rank):""}${z.status==="given"?" ✔ سُلّمت":""}</div>`).join("")}</div>`:""}</div></section>`; }).join("")}
+    ${(pub.ranks||[]).length?`<section class="panel stack" style="gap:6px"><b>🏆 الفصول الثلاثة الأولى</b><ol class="ex-top3">${pub.ranks.slice(0,3).map((x,i)=>`<li><span class="ex-cup c${i+1}">${exCup(i+1,30)}</span><b>${esc(x.label)}</b></li>`).join("")}</ol></section>`:""}
+    <section class="panel"><details><summary><b>ℹ️ كيف تُحسب النتائج؟</b></summary><div class="small">${EXDOM.map(([k,n])=>`${n} ${W[k]}%`).join(" • ")}. تُحسب التقييمات المعتمدة فقط، ولا تؤدي كثرة التقييمات إلى نقاط أكثر، ولا يُحتسب اليوم غير المقيّم صفراً.</div></details></section></div>`; }
+/* ---------------- display board (#exb): standalone, no admin tools ---------------- */
+function renderEXB(){ const app=$("#app"); document.body.classList.add("exb-on"); clearInterval(S.exbT); clearInterval(S.exbR);
+  const load=async()=>{ try{ const d=await S.db.doc("expub/main").get(); return d.exists?d.data():null; }catch(e){ return null; } };
+  const draw=async()=>{ if(route()!=="exb"){ clearInterval(S.exbT); clearInterval(S.exbR); document.body.classList.remove("exb-on"); return; }
+    const P=await load(); const sh=(P&&P.show)||{}; const B=sh.board||{};
+    if(!P||!sh.active||B.on===false||!(P.ranks||[]).length){ app.innerHTML=`<div class="exb"><div class="exb-h"><img src="${logoSrc("h")}" alt=""><h1>🏆 ${esc(sh.title||"رحلة التميز – الأندلس")}</h1></div><div class="exb-empty">${!P||!(P.ranks||[]).length?"لم تُنشر نتائج بعد – تُعرض هنا النتائج المعتمدة فقط.":"لوحة العرض غير مفعّلة حالياً."}</div></div>`; return; }
+    const R=P.ranks; const top=R.slice(0,3); const W=P.weights||EX_W0;
+    const slides=[
+      `<div class="exb-s"><h2>🏆 المراكز الأولى</h2><div class="exb-pod">${[1,0,2].map(i=>top[i]?`<div class="p${i+1}"><div class="cup">${exCup(i+1,i?110:140)}</div><b>${esc(top[i].label)}</b><span>${exR(top[i].score)} نقطة</span><div class="st">${i+1}</div></div>`:"").join("")}</div></div>`,
+      `<div class="exb-s"><h2>📊 أفضل 10 فصول</h2><div class="exb-top">${R.slice(0,10).map(x=>`<div class="r"><span class="n">${x.rank<=3?exCup(x.rank,40):x.rank}</span><b>${esc(x.label)}</b><div class="bar"><span style="width:${Math.max(0,Math.min(100,x.score))}%"></span></div><span class="v">${exR(x.score)}</span></div>`).join("")}</div></div>`,
+      `<div class="exb-s"><h2>⭐ الأفضل في كل مجال</h2><div class="exb-cards">${EXDOM.map(([k,n])=>P.bests&&P.bests[k]?`<div><small>${n}</small><b>${esc(P.bests[k].label)}</b><span>${exR(P.bests[k].score)}</span></div>`:"").join("")}${P.improved?`<div class="imp"><small>📈 الأكثر تحسناً هذا الأسبوع</small><b>${esc(P.improved.label)}</b><span>+${exR(P.improved.gain)}</span></div>`:""}</div></div>`,
+      ...((P.stars||[]).length?[`<div class="exb-s"><h2>🌟 الطلاب المتميزون</h2><div class="exb-cards">${P.stars.slice(0,12).map(x=>`<div><small>${esc(x.cat)}</small><b>${esc(x.name||"طالب متميز")}</b><span>${esc(x.label)}</span></div>`).join("")}</div></div>`]:[]),
+      `<div class="exb-s"><h2>📈 نتائج جميع الفصول</h2><div class="exb-chart">${R.map(x=>`<div><span style="height:${Math.max(2,x.score)}%"><i>${exR(x.score)}</i></span><small>${esc(x.label)}</small></div>`).join("")}</div><p class="exb-f">${EXDOM.map(([k,n])=>`${n} ${W[k]}%`).join(" • ")}</p></div>`];
+    const i=(S.exbI||0)%slides.length;
+    app.innerHTML=`<div class="exb"><div class="exb-h"><img src="${logoSrc("h")}" alt=""><h1>🏆 ${esc(sh.title||"رحلة التميز – الأندلس")}</h1><button class="exb-fs" id="exbFs" aria-label="ملء الشاشة">⛶</button></div>${slides[i]}<div class="exb-dots">${slides.map((_,j)=>`<button class="${j===i?"on":""}" data-s="${j}" aria-label="شريحة ${j+1}"></button>`).join("")}</div><div class="exb-at">آخر تحديث: ${esc(fmtDate(P.at))}</div></div>`;
+    app.querySelector("#exbFs").onclick=()=>{ try{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(); }catch(e){} };
+    app.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{ S.exbI=+b.dataset.s; draw(); });
+    clearInterval(S.exbR); S.exbR=setInterval(()=>{ S.exbI=(S.exbI||0)+1; draw(); },Math.max(5,+B.rotate||12)*1000); };
+  draw(); clearInterval(S.exbT); S.exbT=setInterval(()=>{ S.exbP=null; },120e3); }
+
 function cvModal(html,wide){ const m=document.createElement("div"); m.className="modal"; m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true"); m.innerHTML=`<div class="box" style="max-width:${wide?860:640}px">${html}</div>`; document.body.append(m); m.addEventListener("click",e=>{ if(e.target===m||e.target.closest("[data-x]")) m.remove(); }); m.addEventListener("keydown",e=>{ if(e.key==="Escape") m.remove(); }); return m; }
 function cvInfo(v){ return `<div class="cv-info">${[["رقم الزيارة",v.no],["النوع",CV_T[v.type][0]],["اليوم",v.dayName],["التاريخ",v.date],["الحصة",v.pName],["الوقت",v.time],["الفصل",v.secLabel],["المادة",v.subj],["المعلم",v.teacher],["الزائر",cvVisNames(v)],["حالة الزيارة",(CV_ST[v.status]||[v.status])[0]],["المرحلة",CV_STG[cvStage(v)]]].map(([k,x])=>`<div><small>${k}</small><b>${esc(String(x??"—"))}</b></div>`).join("")}</div>`; }
 function cvRepView(v){ const r=v.report||{}; if(!r.state||r.state==="none") return '<div class="small muted">لم يُكتب التقرير بعد.</div>'; if(r.state==="hidden") return '<div class="small muted">التقرير غير منشور لك بعد.</div>';
