@@ -213,13 +213,23 @@ async function sb(env, path, init = {}) {
   }
 }
 const quoteIn = arr => "(" + arr.map(v => '"' + String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"').join(",") + ")";
+/* the database answers at most 1000 rows per request (Supabase max-rows): every read is paged
+   (ordered by id) until the last page, so a large reply is never cut off silently */
+const PAGE = 1000;
+async function sbPaged(env, field, part, select, each) {
+  for (let off = 0; ; ) {
+    const r = await sb(env, `/rest/v1/app_docs?select=${select}&${field}=in.${encodeURIComponent(quoteIn(part))}&order=id.asc&limit=${PAGE}&offset=${off}`, { headers: { Prefer: "count=exact" } });
+    if (!r.ok) throw new Error("db " + r.status + " " + (await r.text()).slice(0, 200));
+    const m = String(r.headers.get("content-range") || "").match(/^(\d+)-(\d+)\/(\d+)/);
+    await each(r);
+    if (!m || +m[2] + 1 >= +m[3]) return;   /* last page (or nothing more to read) */
+    off = +m[2] + 1;
+  }
+}
 async function sbRows(env, field, values, select) {
   const out = [];
   for (let i = 0; i < values.length; i += 60) {
-    const part = values.slice(i, i + 60);
-    const r = await sb(env, `/rest/v1/app_docs?select=${select}&${field}=in.${encodeURIComponent(quoteIn(part))}`);
-    if (!r.ok) throw new Error("db " + r.status + " " + (await r.text()).slice(0, 200));
-    out.push(...(await r.json()));
+    await sbPaged(env, field, values.slice(i, i + 60), select, async r => { out.push(...(await r.json())); });
   }
   return out;
 }
@@ -228,10 +238,7 @@ async function sbRows(env, field, values, select) {
 async function sbRaw(env, field, values, select) {
   const parts = [];
   for (let i = 0; i < values.length; i += 60) {
-    const part = values.slice(i, i + 60);
-    const r = await sb(env, `/rest/v1/app_docs?select=${select}&${field}=in.${encodeURIComponent(quoteIn(part))}`);
-    if (!r.ok) throw new Error("db " + r.status + " " + (await r.text()).slice(0, 200));
-    const t = (await r.text()).trim(); if (t.length > 2) parts.push(t.slice(1, -1));
+    await sbPaged(env, field, values.slice(i, i + 60), select, async r => { const t = (await r.text()).trim(); if (t.length > 2) parts.push(t.slice(1, -1)); });
   }
   return "[" + parts.join(",") + "]";
 }
@@ -316,7 +323,8 @@ async function handleQuery(req, env) {
       for (const c of fl0) {
         const m = body.dx === 1 && typeof have["c:" + c] === "string" ? have["c:" + c].match(/^(\d+)\|(.*)$/) : null;
         const rowsC = m ? meta.filter(r => r.col === c && rowOK(r)) : null; const ch = m ? rowsC.filter(r => String(r.updated_at || "") >= m[2]) : null;
-        if (m && ch.length <= Math.max(3, Math.floor(rowsC.length * 0.5))) { (res.delta = res.delta || {})[c] = { ids: rowsC.map(r => r.id), ch: ch.map(r => r.id) }; }
+        /* a delta is sent only when the record count can be trusted (never fewer records than the page holds minus the changed ones) */
+        if (m && ch.length <= Math.max(3, Math.floor(rowsC.length * 0.5)) && rowsC.length >= +m[1] - Math.max(2, Math.floor(+m[1] * 0.1))) { (res.delta = res.delta || {})[c] = { ids: rowsC.map(r => r.id), ch: ch.map(r => r.id) }; }
         else fl.push(c);
       }
       if (fl.length) { try { raw.c = await sbRaw(env, "col", fl, "id,col,data"); res.rcols = fl; } catch (e) { fl.forEach(c => res.failed.push(c)); res.err = String(e && e.message || e).slice(0, 160); } }
@@ -482,6 +490,14 @@ async function handleWrite(req, env, ctx) {
       const theirs = [who({ aid: o.teacherAid, name: o.teacher }), ...(o.visitors || []).map(who)]; return theirs.some(x => mine.includes(x)); });
     if (clash) return json({ error: "conflict", with: clash.id, teacher: (clash.data || {}).teacher, date: data.date, p: data.p }, 409);
   }
+  /* one visit per class per day: a NEW visit, or a changed date / class, never lands on a class already visited that day */
+  if (segs(id)[0] === "cvisit" && data && data.pub && data.status !== "cancelled" && data.sec && data.date) {
+    const old1 = await getDoc(env, id).catch(() => null);
+    if (!old1 || old1.date !== data.date || String(old1.sec || "") !== String(data.sec) || old1.status === "cancelled") {
+      const dup = (await sbRows(env, "col", ["cvisit"], "id,data")).find(r => { const o = r.data || {}; return r.id !== id && o.pub && o.status !== "cancelled" && o.date === data.date && String(o.sec || "") === String(data.sec); });
+      if (dup) return json({ error: "sec-day", with: dup.id, teacher: (dup.data || {}).teacher, sec: data.secLabel || data.sec, date: data.date }, 409);
+    }
+  }
   /* a teacher excluded from class visits cannot get a NEW visit (old visits stay untouched) */
   if (segs(id)[0] === "cvisit" && data && data.status !== "cancelled" && data.teacher) {
     const cvc = (await getDoc(env, "cvcfg/main").catch(() => null)) || {};
@@ -496,7 +512,8 @@ async function handleWrite(req, env, ctx) {
       if (hit) { const old = await getDoc(env, id).catch(() => null); if (!old || nName(old.teacher) !== k) return json({ error: "teacher-excluded", teacher: data.teacher }, 409); } }
   }
   if (segs(id)[0] === "cvisit" && data) delete data.force;
-  if (segs(id)[0] === "cvisit" && data && data.report) data.report = cvCardFix(data.report);
+  if (segs(id)[0] === "cvisit" && data && data.evals && typeof data.evals === "object" && Object.keys(data.evals).length) Object.assign(data, cvUnify(data));
+  else if (segs(id)[0] === "cvisit" && data && data.report) data.report = cvCardFix(data.report);
   if (segs(id)[0] === "fammsg" && u.level < LV.admin) {
     const old = (await getDoc(env, id)) || {}; const ot = Array.isArray(old.thread) ? old.thread : []; const nt = Array.isArray(data && data.thread) ? data.thread : [];
     const seen = new Set(ot.map(m => JSON.stringify(m)));
@@ -977,10 +994,43 @@ ${ctx}`;
 const CV_REP_FIELDS = ["goal", "strengths", "practices", "dev", "recs", "plan", "rating", "extra", "files", "domains", "ev", "score", "obs", "rubric", "learned", "applied", "card"];
 const CV_OBJ = ["domains", "ev", "applied", "card"];
 /* «بطاقة الملاحظة الصفية 1448هـ»: the score and the grade are recomputed here from the paragraph levels (1–4), never trusted from the page */
-function cvCardFix(rep) { if (!rep || rep.rubric !== "c1448") return rep; const d = rep.domains && typeof rep.domains === "object" ? rep.domains : {}; const lv = {}; let sum = 0, n = 0;
-  for (let i = 1; i <= 17; i++) { const v = Math.round(+d["p" + i] || 0); if (v >= 1 && v <= 4) { lv["p" + i] = v; sum += v; n++; } }
+/* paragraph thresholds (observations checked → level 1–4); paragraphs 6, 14, 16 have 4 observations: 1/2/3/4
+   (they had inherited the 5–6-observation thresholds of their indicator, so they could never reach the top levels) */
+const CV_TH = { p1: [3, 5, 6], p2: [3, 5, 6], p3: [3, 5, 6], p4: "pick", p5: [3, 5, 6], p6: [2, 3, 4], p7: [3, 4, 5], p8: [3, 5, 6], p9: [2, 3, 4], p10: [2, 3, 4], p11: [3, 5, 6], p12: [3, 4, 5], p13: [3, 5, 6], p14: [2, 3, 4], p15: [3, 4, 5], p16: [2, 3, 4], p17: [3, 5, 6] };
+const cvLvOf = (k, o) => { const t = CV_TH[k]; if (!t || !Array.isArray(o)) return 0; if (t === "pick") return o.length ? Math.min(4, (+o[0] || 0) + 1) : 0; const n = o.length; return n >= t[2] ? 4 : n >= t[1] ? 3 : n >= t[0] ? 2 : n > 0 ? 1 : 0; };
+const cvGradeOf = pct => pct == null || pct === "" ? "" : pct >= 90 ? "متميز" : pct >= 75 ? "متقدم" : pct >= 60 ? "متمكن" : pct >= 45 ? "مبتدئ" : "غير مرضٍ";
+/* «بطاقة الملاحظة الصفية 1448هـ»: the levels follow the checked observations (unless the evaluator set the level by hand),
+   and the score / grade are recomputed here, never trusted from the page. Total = sum of the 17 levels out of 68. */
+function cvCardFix(rep) { if (!rep || rep.rubric !== "c1448") return rep; const d = rep.domains && typeof rep.domains === "object" ? rep.domains : {}; const card = rep.card && typeof rep.card === "object" ? rep.card : {}; const lv = {}; let sum = 0, n = 0;
+  for (let i = 1; i <= 17; i++) { const k = "p" + i; const c = card[k]; let v = Math.round(+d[k] || 0);
+    if (c && Array.isArray(c.o) && !c.m) { const a = cvLvOf(k, c.o); if (a) v = a; }
+    if (v >= 1 && v <= 4) { lv[k] = v; sum += v; n++; } }
   const pct = n ? Math.round(sum / (4 * n) * 100) : null;
-  return { ...rep, domains: lv, score: pct == null ? "" : pct, rating: pct == null ? "" : pct >= 90 ? "متميز" : pct >= 75 ? "متقدم" : pct >= 60 ? "متمكن" : pct >= 45 ? "مبتدئ" : "غير مرضٍ" }; }
+  return { ...rep, domains: lv, score: pct == null ? "" : pct, rating: cvGradeOf(pct) }; }
+/* several evaluators: each one keeps an independent evaluation in v.evals; the visit report is the unified one
+   (average of the evaluations, all notes together). Evaluator names are never written into the report. */
+const CV_EV_FIELDS = ["goal", "strengths", "practices", "dev", "recs", "plan", "extra", "obs", "domains", "card", "ev", "score", "rating", "rubric", "learned"];
+const CV_EV_TEXT = ["goal", "strengths", "practices", "dev", "recs", "plan", "extra", "obs", "learned"];
+const cvEvKey = name => "n:" + nName(name);
+function cvEvFind(evals, name) { const k = nName(name); return Object.keys(evals || {}).find(x => nName((evals[x] || {}).name) === k) || null; }
+function cvUnify(v) {
+  const ev = v.evals && typeof v.evals === "object" ? v.evals : null; if (!ev) return v;
+  const E = Object.entries(ev).filter(([, e]) => e && typeof e === "object").map(([k, e]) => [k, e.rubric === "c1448" ? { ...e, ...cvCardFix(e) } : e]);
+  if (!E.length) return v;
+  const evals = Object.fromEntries(E); const all = E.map(x => x[1]).sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")));
+  const sub = all.filter(e => e.state === "submitted"); const L = sub.length ? sub : all;
+  const rep = { ...(v.report || {}) };
+  if (all.some(e => e.rubric === "c1448")) {
+    const dom = {}; for (let i = 1; i <= 17; i++) { const vals = L.map(e => +((e.domains || {})["p" + i]) || 0).filter(x => x >= 1 && x <= 4); if (vals.length) dom["p" + i] = Math.round(vals.reduce((a, x) => a + x, 0) / vals.length * 100) / 100; }
+    const sc = L.map(e => e.score).filter(x => x !== "" && x != null && !isNaN(+x)).map(Number);
+    const pct = sc.length ? Math.round(sc.reduce((a, x) => a + x, 0) / sc.length) : "";
+    rep.rubric = "c1448"; rep.domains = dom; rep.score = pct; rep.rating = cvGradeOf(pct === "" ? null : pct);
+    rep.card = L.length === 1 ? (L[0].card || {}) : {};
+  }
+  for (const k of CV_EV_TEXT) { const vals = [...new Set(L.map(e => String(e[k] || "").trim()).filter(Boolean))]; if (vals.length) rep[k] = vals.join("\n"); else if (L.length) delete rep[k]; }
+  rep.evN = L.length; rep.evT = all.length;
+  return { ...v, evals, report: rep };
+}
 const cvIsMe = (p, u) => {   /* p = {aid, key, name} stored on the visit */
   const aid = (u.tok && u.tok.aid) || "", pid = u.pid || "", name = nName((u.tok && u.tok.n) || "");
   if (p.aid) return !!aid && aid === p.aid || (!aid && !!pid && p.key === pid);
@@ -996,6 +1046,9 @@ async function cvFor(env, u) {
     const d = { ...v }; delete d.log; delete d.adminNote; delete d.notes;
     if (!me.vis && !cvRepVisible(v)) { d.report = { state: v.report && v.report.state && v.report.state !== "none" ? "hidden" : "none" }; delete d.actions; if (d.meet) d.meet = { at: d.meet.at, place: d.meet.place }; delete d.reportHist; }
     delete d.signHist;
+    /* the visited teacher sees «إدارة المدرسة», never the evaluators' names nor their separate evaluations */
+    if (!me.vis) { d.visitors = [{ name: "إدارة المدرسة" }]; delete d.evals; if (d.report) d.report = { ...d.report, by: "إدارة المدرسة" }; delete d.reportHist; if (d.meet) delete d.meet.by; }
+    else if (d.evals) { const mine = cvEvFind(d.evals, (u.tok && u.tok.n) || ""); d.evals = mine ? { [mine]: d.evals[mine] } : {}; }
     d.me = { teacher: me.t, visitor: me.vis };
     out.push({ id: r.id, data: d }); }
   return out;
@@ -1464,6 +1517,15 @@ async function handleCV(req, env, ctx, p) {
     Object.assign(rep, cvCardFix(rep));
     if (b.submit) { rep.state = v.needApproval === false ? "approved" : "submitted"; rep.submittedAt = now; if (rep.state === "approved") rep.approvedAt = now; } else if (!rep.state || rep.state === "none" || rep.state === "returned") rep.state = "draft";
     data = { ...v, report: rep, status: v.status === "scheduled" || v.status === "postponed" ? "done" : v.status, log: cvLog(v, u, b.submit ? "رفع التقرير" : "حفظ مسودة التقرير") };
+    /* the card: this evaluator's own evaluation is kept apart; the report becomes the average of all evaluators */
+    if (rep.rubric === "c1448") {
+      const evals = { ...(v.evals && typeof v.evals === "object" ? v.evals : {}) }; const nm = (u.tok && u.tok.n) || "";
+      if (!Object.keys(evals).length && cur.by && nName(cur.by) !== nName(nm) && (Object.keys(cur.domains || {}).length || CV_EV_TEXT.some(k => cur[k]))) {
+        evals[cvEvKey(cur.by)] = { ...Object.fromEntries(CV_EV_FIELDS.filter(k => cur[k] !== undefined).map(k => [k, cur[k]])), name: cur.by, state: ["submitted", "approved"].includes(cur.state) ? "submitted" : "draft", at: cur.updatedAt || cur.submittedAt || now }; }
+      const key = cvEvFind(evals, nm) || cvEvKey(nm);
+      evals[key] = { ...Object.fromEntries(CV_EV_FIELDS.filter(k => rep[k] !== undefined && b.report && b.report[k] !== undefined).map(k => [k, rep[k]])), rubric: "c1448", name: nm, aid: (u.tok && u.tok.aid) || "", state: b.submit ? "submitted" : "draft", at: now };
+      data = cvUnify({ ...data, evals });
+    }
     note = b.submit ? { title: "📝 رُفع تقرير زيارة صفية", body: `${v.teacher} • ${v.subj || ""} • ${v.date}`, to: { roles: ["adm"] } } : null;
   } else if (p === "/api/cv/seen" || p === "/api/cv/sign") {
     if (!me.t && !me.adm) return bad("forbidden", 403);
@@ -1516,7 +1578,7 @@ async function cvNotify(env, id, d) {
   const tk = await cvKeys(env, [{ aid: d.teacherAid, key: d.teacherKey }]); const vk = await cvKeys(env, (d.visitors || []).map(x => ({ aid: x.aid, key: x.key })));
   const when = `${d.dayName || ""} ${d.date} • الحصة ${d.pName || ((+d.p || 0) + 1)}${d.time ? " (" + d.time + ")" : ""}`;
   if (d.status === "scheduled" && d.date >= today) {
-    await notifyUsers(env, { key: `cv:${id}:${d.date}:${d.p}:t`, title: "📋 زيارة صفية مجدولة لك", body: `${when} • ${d.subj || ""} ${d.secLabel || ""} • الزائر: ${(d.visitors || []).map(x => x.name).join(" و")}`, url: "#cv", kind: "task", exp: d.date }, { keys: tk, names: tk.length ? [] : [d.teacher] });
+    await notifyUsers(env, { key: `cv:${id}:${d.date}:${d.p}:t`, title: "📋 زيارة صفية مجدولة لك", body: `${when} • ${d.subj || ""} ${d.secLabel || ""} • الزائر: إدارة المدرسة`, url: "#cv", kind: "task", exp: d.date }, { keys: tk, names: tk.length ? [] : [d.teacher] });
     await notifyUsers(env, { key: `cv:${id}:${d.date}:${d.p}:v`, title: "👁️ زيارة صفية مسندة إليك", body: `${when} • ${d.teacher} • ${d.subj || ""} ${d.secLabel || ""}`, url: "#cv", kind: "task", exp: d.date }, { keys: vk, names: vk.length ? [] : (d.visitors || []).map(x => x.name) });
   }
   if (d.status === "cancelled") await notifyUsers(env, { key: `cvx:${id}`, title: "🚫 أُلغيت زيارة صفية", body: when + (d.cancelReason ? " • " + d.cancelReason : ""), url: "#cv", kind: "task", exp: addD(today, 3) }, { keys: [...tk, ...vk], names: [d.teacher, ...(d.visitors || []).map(x => x.name)] });
