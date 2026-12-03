@@ -199,8 +199,256 @@ function canWrite(path, u) {
   return u.level >= r.write;
 }
 
-// ---------- Supabase ----------
+// ---------- database: Cloudflare D1 (when bound and switched on) or Supabase ----------
+/* Every read and write of the server goes through sb(). When the D1 database is bound (binding "DB") and the data
+   has been moved into it (d1meta.live = 1), sb() answers from D1 with exactly the replies Supabase gave, so the rest
+   of the server is unchanged. Until then everything keeps running on Supabase. */
 async function sb(env, path, init = {}) {
+  if (await d1On(env)) return d1Rest(env, path, init);
+  return sbHttp(env, path, init);
+}
+const D1_SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS app_docs (id TEXT PRIMARY KEY, col TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}', updated_at TEXT)",
+  "CREATE INDEX IF NOT EXISTS app_docs_col ON app_docs (col, id)",
+  "CREATE TABLE IF NOT EXISTS app_assets (id TEXT NOT NULL, part INTEGER NOT NULL DEFAULT 0, type TEXT, b64 TEXT, size INTEGER, created_at TEXT, PRIMARY KEY (id, part))",
+  /* one row per collection: number of records + newest change. Kept by the database itself, so "anything new?"
+     costs one row per collection instead of reading every record (D1 counts rows read) */
+  "CREATE TABLE IF NOT EXISTS colver (col TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, mx TEXT NOT NULL DEFAULT '')",
+  "CREATE TABLE IF NOT EXISTS d1meta (k TEXT PRIMARY KEY, v TEXT)",
+  "CREATE TRIGGER IF NOT EXISTS app_docs_ai AFTER INSERT ON app_docs BEGIN INSERT INTO colver (col, n, mx) VALUES (NEW.col, 1, COALESCE(NEW.updated_at, '')) ON CONFLICT (col) DO UPDATE SET n = n + 1, mx = MAX(mx, excluded.mx); END",
+  "CREATE TRIGGER IF NOT EXISTS app_docs_ad AFTER DELETE ON app_docs BEGIN UPDATE colver SET n = n - 1 WHERE col = OLD.col; END",
+  "CREATE TRIGGER IF NOT EXISTS app_docs_au AFTER UPDATE ON app_docs BEGIN UPDATE colver SET n = n - 1 WHERE col = OLD.col; INSERT INTO colver (col, n, mx) VALUES (NEW.col, 1, COALESCE(NEW.updated_at, '')) ON CONFLICT (col) DO UPDATE SET n = n + 1, mx = MAX(mx, excluded.mx); END"
+];
+let D1_LIVE = null, D1_AT = 0;
+async function d1On(env) {
+  if (!env.DB) return false;
+  if (D1_LIVE === true) return true;
+  if (D1_LIVE === false && Date.now() - D1_AT < 20e3) return false;
+  try { const r = await env.DB.prepare("SELECT v FROM d1meta WHERE k = 'live'").first(); D1_LIVE = !!(r && r.v === "1"); }
+  catch (e) { D1_LIVE = false; }
+  D1_AT = Date.now(); return D1_LIVE;
+}
+/* ---- a PostgREST-style request → SQL on D1 ---- */
+const D1_CHUNK = 200;                       // rows per internal query (keeps every reply value far below D1's 2 MB)
+const D1_PART = 900000;                     // characters of a file per row (D1 rows are limited to 2 MB)
+const d1Key = k => { if (!/^[A-Za-z0-9_]{1,60}$/.test(k)) throw new Error("bad key"); return k; };
+/* data->>key gives text, exactly like PostgreSQL */
+const d1Txt = k => { const p = `'$.${d1Key(k)}'`; return `(CASE json_type(data, ${p}) WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' WHEN 'null' THEN NULL WHEN 'object' THEN json_extract(data, ${p}) WHEN 'array' THEN json_extract(data, ${p}) ELSE CAST(json_extract(data, ${p}) AS TEXT) END)`; };
+function d1List(s) {                        // in.("a","b",c) → ["a","b","c"]
+  s = String(s).replace(/^\(/, "").replace(/\)$/, ""); const out = []; let i = 0;
+  while (i < s.length) {
+    if (s[i] === ",") { i++; continue; }
+    if (s[i] === '"') { let v = ""; i++; while (i < s.length && s[i] !== '"') { if (s[i] === "\\" && i + 1 < s.length) i++; v += s[i++]; } i++; out.push(v); }
+    else { let j = s.indexOf(",", i); if (j < 0) j = s.length; out.push(s.slice(i, j)); i = j; }
+  }
+  return out;
+}
+function d1Where(params, table) {
+  const w = [], b = [];
+  for (const [k, raw] of params) {
+    if (["select", "order", "limit", "offset", "on_conflict"].includes(k)) continue;
+    let col;
+    const jm = k.match(/^data->>([A-Za-z0-9_]+)$/);
+    if (jm) col = d1Txt(jm[1]);
+    else if (["id", "col", "updated_at"].includes(k) || (table === "app_assets" && k === "id")) col = k;
+    else throw new Error("filter " + k);
+    const dot = raw.indexOf("."); const op = raw.slice(0, dot), v = raw.slice(dot + 1);
+    if (op === "eq") { w.push(`${col} = ?`); b.push(v); }
+    else if (op === "gte") { w.push(`${col} >= ?`); b.push(v); }
+    else if (op === "lte") { w.push(`${col} <= ?`); b.push(v); }
+    else if (op === "gt") { w.push(`${col} > ?`); b.push(v); }
+    else if (op === "lt") { w.push(`${col} < ?`); b.push(v); }
+    else if (op === "like") { w.push(`${col} LIKE ?`); b.push(v.replace(/\*/g, "%")); }
+    else if (op === "is" && v === "null") w.push(`${col} IS NULL`);
+    else if (op === "in") { const L = d1List(v); if (!L.length) w.push("0"); else { w.push(`${col} IN (${L.map(() => "?").join(",")})`); b.push(...L); } }
+    else throw new Error("op " + op);
+  }
+  return { where: w.length ? " WHERE " + w.join(" AND ") : "", binds: b };
+}
+function d1Select(sel) {                    // select=id,col,data,sec:data->>sec → json_object(...)
+  const parts = String(sel || "id,col,data,updated_at").split(",").map(x => x.trim()).filter(Boolean).map(it => {
+    const am = it.match(/^([A-Za-z0-9_]+):data->>([A-Za-z0-9_]+)$/); if (am) return `'${d1Key(am[1])}', ${d1Txt(am[2])}`;
+    if (it === "data") return "'data', json(data)";
+    if (["id", "col", "updated_at"].includes(it)) return `'${it}', ${it}`;
+    throw new Error("select " + it);
+  });
+  return "json_object(" + parts.join(", ") + ")";
+}
+const d1Res = (text, status = 200, extra = {}) => new Response(text, { status, headers: { "content-type": "application/json; charset=utf-8", ...extra } });
+async function d1Rest(env, path, init) {
+  const DB = env.DB; const u = new URL(path, "https://d1.local"); const table = u.pathname.split("/").pop();
+  const method = (init.method || "GET").toUpperCase(); const hdr = init.headers || {}; const prefer = String(hdr.Prefer || hdr.prefer || "");
+  const params = [...u.searchParams.entries()]; const q = k => u.searchParams.get(k);
+  try {
+    if (table === "app_assets") return await d1Assets(env, method, u, init);
+    if (table !== "app_docs") return d1Res('{"message":"unknown table"}', 404);
+    if (method === "GET") {
+      const { where, binds } = d1Where(params, table);
+      const desc = /\.desc$/.test(q("order") || ""); const ordCol = (q("order") || "id.asc").split(".")[0] === "id" ? "id" : "id";
+      const all = /count=exact/.test(prefer);                      // paged reader: everything in one answer, with the true count
+      let left = all ? Infinity : (q("limit") ? +q("limit") : Infinity); const skip = all ? 0 : +(q("offset") || 0);
+      const sel = d1Select(q("select")); const pieces = []; let last = null, n = 0, skipped = 0;
+      while (left > 0) {
+        const lim = Math.min(D1_CHUNK, left === Infinity ? D1_CHUNK : left + Math.max(0, skip - skipped));
+        const kw = last == null ? "" : (where ? " AND " : " WHERE ") + `${ordCol} ${desc ? "<" : ">"} ?`;
+        const sql = `SELECT json_group_array(json(j)) AS a, ${desc ? "MIN" : "MAX"}(k) AS lastk, COUNT(*) AS c FROM (SELECT ${sel} AS j, ${ordCol} AS k FROM app_docs${where}${kw} ORDER BY ${ordCol} ${desc ? "DESC" : "ASC"} LIMIT ?)`;
+        const r = await DB.prepare(sql).bind(...binds, ...(last == null ? [] : [last]), lim).first();
+        const c = r ? +r.c : 0; if (!c) break;
+        let a = r.a; last = r.lastk;
+        if (skipped < skip) { const arr = JSON.parse(a); const drop = Math.min(arr.length, skip - skipped); skipped += drop; const rest = arr.slice(drop); if (left !== Infinity) rest.splice(left); if (rest.length) { pieces.push(JSON.stringify(rest).slice(1, -1)); n += rest.length; left -= rest.length; } }
+        else { if (a.length > 2) pieces.push(a.slice(1, -1)); n += c; if (left !== Infinity) left -= c; }
+        if (c < lim) break;
+      }
+      const extra = all ? { "content-range": n ? `0-${n - 1}/${n}` : `*/0` } : {};
+      return d1Res("[" + pieces.join(",") + "]", 200, extra);
+    }
+    if (method === "DELETE") {
+      const { where, binds } = d1Where(params, table); if (!where) throw new Error("delete without filter");
+      await DB.prepare(`DELETE FROM app_docs${where}`).bind(...binds).run(); return new Response(null, { status: 204 });
+    }
+    if (method === "PATCH") {
+      const { where, binds } = d1Where(params, table); if (!where) throw new Error("patch without filter");
+      const body = JSON.parse(init.body || "{}"); const sets = [], sb2 = [];
+      if (body.data !== undefined) { sets.push("data = ?"); sb2.push(JSON.stringify(body.data)); }
+      if (body.updated_at !== undefined) { sets.push("updated_at = ?"); sb2.push(body.updated_at); }
+      if (body.col !== undefined) { sets.push("col = ?"); sb2.push(body.col); }
+      const rows = (await DB.prepare(`UPDATE app_docs SET ${sets.join(", ")}${where} RETURNING json_object('id', id, 'col', col, 'data', json(data), 'updated_at', updated_at) AS j`).bind(...sb2, ...binds).all()).results || [];
+      return /return=representation/.test(prefer) ? d1Res("[" + rows.map(r => r.j).join(",") + "]") : new Response(null, { status: 204 });
+    }
+    if (method === "POST") {
+      const rows = JSON.parse(init.body || "[]"); const list = Array.isArray(rows) ? rows : [rows];
+      const ignore = /ignore-duplicates/.test(prefer); const now = new Date().toISOString();
+      const st = list.map(r => DB.prepare(ignore
+        ? "INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING RETURNING json_object('id', id, 'col', col, 'data', json(data), 'updated_at', updated_at) AS j"
+        : "INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET col = excluded.col, data = excluded.data, updated_at = excluded.updated_at RETURNING json_object('id', id, 'col', col, 'data', json(data), 'updated_at', updated_at) AS j")
+        .bind(String(r.id), String(r.col == null ? "" : r.col), JSON.stringify(r.data === undefined ? {} : r.data), r.updated_at || now));
+      const out = st.length ? await DB.batch(st) : [];
+      const got = out.flatMap(x => (x && x.results) || []).map(x => x.j);
+      return /return=representation/.test(prefer) ? d1Res("[" + got.join(",") + "]", 201) : new Response(null, { status: 201 });
+    }
+    return d1Res('{"message":"method"}', 405);
+  } catch (e) { return d1Res(JSON.stringify({ message: "d1: " + String(e && e.message || e).slice(0, 180) }), 500); }
+}
+/* files are split into parts of 0.9 MB (D1 limits a row to 2 MB) and joined again when read */
+async function d1Assets(env, method, u, init) {
+  const DB = env.DB;
+  if (method === "GET") {
+    const id = (u.searchParams.get("id") || "").replace(/^eq\./, "");
+    const rows = (await DB.prepare("SELECT type, b64 FROM app_assets WHERE id = ? ORDER BY part").bind(id).all()).results || [];
+    if (!rows.length) return d1Res("[]");
+    return d1Res(JSON.stringify([{ type: rows[0].type, b64: rows.map(r => r.b64 || "").join("") }]));
+  }
+  if (method === "POST") {
+    const list = JSON.parse(init.body || "[]"); const now = new Date().toISOString(); const st = [];
+    for (const r of (Array.isArray(list) ? list : [list])) {
+      const s = String(r.b64 || ""); st.push(DB.prepare("DELETE FROM app_assets WHERE id = ?").bind(String(r.id)));
+      for (let i = 0, part = 0; i < Math.max(1, s.length); i += D1_PART, part++) st.push(DB.prepare("INSERT INTO app_assets (id, part, type, b64, size, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(String(r.id), part, String(r.type || ""), s.slice(i, i + D1_PART), part ? null : (r.size || 0), r.created_at || now));
+    }
+    await DB.batch(st); return new Response(null, { status: 201 });
+  }
+  return d1Res('{"message":"method"}', 405);
+}
+/* collection versions straight from the colver table ("n|newest change") */
+async function d1ColVer(env, cols) {
+  const out = new Map(); for (let i = 0; i < cols.length; i += 90) { const part = cols.slice(i, i + 90);
+    const rows = (await env.DB.prepare(`SELECT col, n, mx FROM colver WHERE col IN (${part.map(() => "?").join(",")})`).bind(...part).all()).results || [];
+    rows.forEach(r => out.set(r.col, { n: Math.max(0, +r.n || 0), mx: r.mx || "" })); }
+  return out;
+}
+
+/* ---------- moving the data from Supabase into D1 (administration only) ----------
+   init → docs (in batches) → assets (one file at a time) → finish (catch-up + verification + switch) → sweep */
+const D1_UPSERT_JSON = `INSERT INTO app_docs (id, col, data, updated_at)
+  SELECT json_extract(value, '$.id'), COALESCE(json_extract(value, '$.col'), ''), (CASE WHEN json_type(value, '$.data') IN ('object', 'array') THEN json_extract(value, '$.data') WHEN json_type(value, '$.data') IS NULL OR json_type(value, '$.data') = 'null' THEN '{}' ELSE json_quote(json_extract(value, '$.data')) END),
+         COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(value, '$.updated_at')), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  FROM json_each(?) WHERE 1
+  ON CONFLICT (id) DO UPDATE SET col = excluded.col, data = excluded.data, updated_at = excluded.updated_at`;
+const D1_UPSERT_NEWER = D1_UPSERT_JSON + " WHERE excluded.updated_at > app_docs.updated_at OR app_docs.updated_at IS NULL";
+async function supaText(env, q) { const r = await sbHttp(env, "/rest/v1/" + q); if (!r.ok) throw new Error("supabase " + r.status + " " + (await r.text()).slice(0, 120)); return await r.text(); }
+async function supaCount(env, table) { const r = await sbHttp(env, `/rest/v1/${table}?select=id&limit=1`, { headers: { Prefer: "count=exact" } }); const m = String(r.headers.get("content-range") || "").match(/\/(\d+)/); return m ? +m[1] : -1; }
+async function supaIds(env, table) { const out = []; let after = "";
+  for (;;) { const a = JSON.parse(await supaText(env, `${table}?select=id&order=id.asc&limit=1000${after ? "&id=gt." + encodeURIComponent(after) : ""}`)); a.forEach(x => out.push(x.id)); if (a.length < 1000) break; after = a[a.length - 1].id; }
+  return [...new Set(out)]; }
+async function handleD1(req, env) {
+  const u = await who(req, env);
+  if (!u.tok || u.tok.r !== "admin" || u.level < LV.admin) return bad("forbidden", 403);
+  if (!env.DB) return json({ error: "no-binding", hint: "D1 database is not bound as DB in wrangler.jsonc" }, 400);
+  const b = await req.json().catch(() => ({})); const DB = env.DB; const meta = async k => { try { const r = await DB.prepare("SELECT v FROM d1meta WHERE k = ?").bind(k).first(); return r ? r.v : null; } catch (e) { return null; } };
+  const setMeta = (k, v) => DB.prepare("INSERT INTO d1meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(k, String(v)).run();
+  if (b.act === "status") {
+    let d1docs = -1, d1assets = -1; try { d1docs = (await DB.prepare("SELECT COUNT(*) c FROM app_docs").first()).c; d1assets = (await DB.prepare("SELECT COUNT(DISTINCT id) c FROM app_assets").first()).c; } catch (e) {}
+    let sdocs = -1, sassets = -1; try { sdocs = await supaCount(env, "app_docs"); sassets = await supaCount(env, "app_assets"); } catch (e) {}
+    return json({ ok: true, live: (await meta("live")) === "1", liveAt: await meta("liveAt"), started: await meta("start"), d1: { docs: d1docs, assets: d1assets }, supabase: { docs: sdocs, assets: sassets } });
+  }
+  if ((await meta("live")) === "1" && !["sweep"].includes(b.act)) return json({ error: "already-live" }, 409);
+  if (b.act === "init") {
+    for (const q of D1_SCHEMA) await DB.prepare(q).run();
+    await setMeta("start", new Date(Date.now() - 60e3).toISOString());
+    return json({ ok: true });
+  }
+  if (b.act === "docs") {
+    const after = String(b.after || ""); const lim = Math.min(80, Math.max(5, +b.limit || 40));
+    const txt = await supaText(env, `app_docs?select=id,col,data,updated_at&order=id.asc&limit=${lim}${after ? "&id=gt." + encodeURIComponent(after) : ""}`);
+    const [, info] = await DB.batch([DB.prepare(D1_UPSERT_JSON).bind(txt), DB.prepare("SELECT json_array_length(?1) c, json_extract(?1, '$[#-1].id') last").bind(txt)]);
+    const r = (info.results || [])[0] || { c: 0, last: null };
+    return json({ ok: true, n: +r.c, last: r.last, done: +r.c < lim });
+  }
+  if (b.act === "assetIds") return json({ ok: true, ids: await supaIds(env, "app_assets") });
+  if (b.act === "asset") {
+    const id = String(b.id || ""); if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return bad("bad id");
+    const rows = JSON.parse(await supaText(env, `app_assets?select=id,type,b64,size,created_at&id=eq.${encodeURIComponent(id)}`));
+    if (rows[0]) await d1Assets(env, "POST", new URL("https://d1.local/app_assets"), { body: JSON.stringify([rows[0]]) });
+    return json({ ok: true, size: rows[0] ? String(rows[0].b64 || "").length : 0 });
+  }
+  if (b.act === "finish" || b.act === "sweep") {
+    const since = b.act === "sweep" ? (await meta("liveAt")) || (await meta("start")) : await meta("start");
+    /* 1) whatever changed in Supabase while copying (or, for "sweep", in the last moments before the switch) */
+    let after = "", caught = 0;
+    for (;;) { const txt = await supaText(env, `app_docs?select=id,col,data,updated_at&updated_at=gte.${encodeURIComponent(since)}&order=id.asc&limit=40${after ? "&id=gt." + encodeURIComponent(after) : ""}`);
+      const [, info] = await DB.batch([DB.prepare(b.act === "sweep" ? D1_UPSERT_NEWER : D1_UPSERT_JSON).bind(txt), DB.prepare("SELECT json_array_length(?1) c, json_extract(?1, '$[#-1].id') last").bind(txt)]);
+      const r = (info.results || [])[0] || { c: 0 }; caught += +r.c; if (+r.c < 40) break; after = r.last; }
+    if (b.act === "sweep") { await setMeta("swept", new Date().toISOString()); return json({ ok: true, caught }); }
+    /* 2) records deleted in Supabase meanwhile are deleted in D1 too */
+    const sIds = new Set(await supaIds(env, "app_docs")); const dIds = ((await DB.prepare("SELECT id FROM app_docs").all()).results || []).map(r => r.id);
+    const extra = dIds.filter(id => !sIds.has(id)); for (let i = 0; i < extra.length; i += 90) { const p = extra.slice(i, i + 90); await DB.prepare(`DELETE FROM app_docs WHERE id IN (${p.map(() => "?").join(",")})`).bind(...p).run(); }
+    const missing = [...sIds].filter(id => !dIds.includes(id));
+    /* 3) versions rebuilt from scratch, then verification */
+    await DB.batch([DB.prepare("DELETE FROM colver"), DB.prepare("INSERT INTO colver (col, n, mx) SELECT col, COUNT(*), COALESCE(MAX(updated_at), '') FROM app_docs GROUP BY col")]);
+    const d1docs = (await DB.prepare("SELECT COUNT(*) c FROM app_docs").first()).c; const d1assets = (await DB.prepare("SELECT COUNT(DISTINCT id) c FROM app_assets").first()).c;
+    const sAssets = await supaCount(env, "app_assets");
+    if (missing.length || d1docs !== sIds.size || d1assets !== sAssets) return json({ ok: false, error: "mismatch", d1: { docs: d1docs, assets: d1assets }, supabase: { docs: sIds.size, assets: sAssets }, missing: missing.slice(0, 20) });
+    if (b.dry) return json({ ok: true, dry: true, d1: { docs: d1docs, assets: d1assets }, caught, removed: extra.length });
+    const at = new Date().toISOString(); await setMeta("liveAt", at); await setMeta("live", "1"); D1_LIVE = true;
+    return json({ ok: true, live: true, at, d1: { docs: d1docs, assets: d1assets }, caught, removed: extra.length });
+  }
+  return bad("act");
+}
+const D1_PAGE = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>نقل البيانات إلى Cloudflare D1</title>
+<style>body{font-family:system-ui,Tahoma,sans-serif;background:#f4f7fb;color:#0f172a;margin:0;padding:24px}.c{max-width:720px;margin:auto;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:22px}h1{font-size:20px;margin:0 0 6px}p{line-height:1.8}button{font:inherit;padding:10px 18px;border-radius:10px;border:1px solid #17347e;background:#17347e;color:#fff;cursor:pointer}button[disabled]{opacity:.5}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border:1px solid #e2e8f0;padding:6px 8px;text-align:center}#log{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:10px;height:220px;overflow:auto;font-size:13px;white-space:pre-wrap}.ok{color:#15803d;font-weight:700}.bad{color:#b91c1c;font-weight:700}.bar{height:10px;background:#e2e8f0;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:#12a5c9;width:0}</style></head><body><div class="c">
+<h1>نقل بيانات المنصة إلى Cloudflare D1</h1><p>تُنسخ كل البيانات والملفات من Supabase إلى قاعدة D1، ثم يُتحقق من تطابق الأعداد، وبعدها فقط تتحول المنصة للعمل على D1 تلقائياً. Supabase لا يُعدَّل ولا يُحذف منه شيء ويبقى نسخة احتياطية. يُفضّل التنفيذ في وقت قليل الاستخدام، وعدم إغلاق هذه الصفحة حتى تظهر «اكتمل النقل».</p>
+<table><tr><th></th><th>Supabase</th><th>D1</th></tr><tr><td>السجلات</td><td id="sd">…</td><td id="dd">…</td></tr><tr><td>الملفات</td><td id="sa">…</td><td id="da">…</td></tr><tr><td>الحالة</td><td colspan="2" id="st">…</td></tr></table>
+<div class="bar"><i id="bar"></i></div><p><button id="go" disabled>ابدأ النقل</button></p><div id="log"></div></div>
+<script>
+const T=localStorage.getItem("andalusTok"); const L=document.getElementById("log"); const log=(m,c)=>{ const d=document.createElement("div"); if(c) d.className=c; d.textContent=new Date().toLocaleTimeString("ar-SA")+"  "+m; L.appendChild(d); L.scrollTop=1e9; };
+const api=async(b)=>{ const r=await fetch("/api/d1/migrate",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+T},body:JSON.stringify(b)}); const j=await r.json().catch(()=>({})); if(!r.ok&&!j.error) j.error="HTTP "+r.status; return j; };
+const $=id=>document.getElementById(id); const bar=p=>$("bar").style.width=Math.round(p*100)+"%";
+async function status(){ const s=await api({act:"status"}); if(s.error){ $("st").innerHTML='<span class="bad">'+(s.error==="forbidden"?"سجّل الدخول كإدارة في المنصة أولاً (بوابة الإدارة) ثم افتح هذه الصفحة":s.error==="no-binding"?"قاعدة D1 غير مربوطة بالخادم (DB) — راجع wrangler.jsonc":s.error)+"</span>"; return s; }
+  $("sd").textContent=s.supabase.docs; $("sa").textContent=s.supabase.assets; $("dd").textContent=s.d1.docs<0?"—":s.d1.docs; $("da").textContent=s.d1.assets<0?"—":s.d1.assets;
+  $("st").innerHTML=s.live?'<span class="ok">✓ المنصة تعمل الآن على D1 (منذ '+new Date(s.liveAt).toLocaleString("ar-SA")+')</span>':"المنصة تعمل على Supabase"; $("go").disabled=!!s.live; return s; }
+async function run(){ $("go").disabled=true; try{
+  const s0=await status(); const total=Math.max(1,s0.supabase.docs);
+  log("تجهيز قاعدة D1…"); let j=await api({act:"init"}); if(j.error) throw j.error;
+  let after="", n=0; for(;;){ j=await api({act:"docs",after}); if(j.error) throw j.error; n+=j.n; bar(0.8*n/total); log("نُسخ "+n+" من "+total+" سجل"); if(j.done) break; after=j.last; }
+  j=await api({act:"assetIds"}); if(j.error) throw j.error; const ids=j.ids; for(let i=0;i<ids.length;i++){ const a=await api({act:"asset",id:ids[i]}); if(a.error) throw a.error; bar(0.8+0.15*(i+1)/Math.max(1,ids.length)); log("ملف "+(i+1)+" من "+ids.length); }
+  log("مطابقة التغييرات الأخيرة والتحقق…"); j=await api({act:"finish"}); if(!j.ok){ log("لم يتطابق العدد: D1 "+JSON.stringify(j.d1)+" / Supabase "+JSON.stringify(j.supabase)+" — أعد المحاولة","bad"); throw "mismatch"; }
+  bar(0.97); log("✓ تطابق: "+j.d1.docs+" سجل و"+j.d1.assets+" ملف. تحوّلت المنصة إلى D1.","ok");
+  log("انتظار 30 ثانية لالتقاط أي حفظ أخير…"); await new Promise(r=>setTimeout(r,30000)); const sw=await api({act:"sweep"}); log("✓ اكتمل النقل"+(sw.caught?" (التُقط "+sw.caught+" تحديث أخير)":""),"ok"); bar(1);
+}catch(e){ log("توقف النقل: "+e+" — لم يتغير شيء في عمل المنصة، ويمكن إعادة المحاولة بأمان.","bad"); } await status(); }
+$("go").onclick=()=>{ if(confirm("بدء نقل البيانات إلى D1؟")) run(); }; if(!T) $("st").innerHTML='<span class="bad">سجّل الدخول كإدارة في المنصة أولاً ثم افتح هذه الصفحة</span>'; else status();
+</script></body></html>`;
+
+// ---------- Supabase ----------
+async function sbHttp(env, path, init = {}) {
   const h = { apikey: env.SUPABASE_SECRET, "content-type": "application/json", ...(init.headers || {}) };
   const url = env.SUPABASE_URL.replace(/\/+$/, "") + path;
   /* a passing database hiccup (network / 5xx / rate limit) is retried twice before it reaches the page */
@@ -309,9 +557,11 @@ async function handleQuery(req, env) {
     /* rows of a collection with no finer rule are readable exactly when the collection is: no per-row check */
     const fast = new Set(fullCols.filter(c => top(c) !== "chess" && !FAM_ONLY.includes(top(c)) && !["ntf", "srv", "data"].includes(top(c)) && !RULES.some(r => r[0].startsWith(c + "/"))));
     const rowOK = r => fast.has(r.col) || rd(r.id);
-    const meta = await safeRows("col", fullCols, "id,col,updated_at");
-    const agg = new Map(fullCols.map(c => [c, { n: 0, mx: "" }]));
-    meta.forEach(r => { const a = agg.get(r.col); if (!a || !rowOK(r)) return; a.n++; const t = String(r.updated_at || ""); if (t > a.mx) a.mx = t; });
+    /* D1: versions come from the colver table (one row per collection); record lists are read only when needed */
+    const d1 = await d1On(env); let meta = null; const agg = new Map(fullCols.map(c => [c, { n: 0, mx: "" }]));
+    if (d1) { try { const cv = await d1ColVer(env, fullCols); cv.forEach((v, c) => agg.set(c, v)); } catch (e) { fullCols.forEach(c => res.failed.push(c)); res.err = String(e && e.message || e).slice(0, 160); } }
+    else { meta = await safeRows("col", fullCols, "id,col,updated_at");
+      meta.forEach(r => { const a = agg.get(r.col); if (!a || !rowOK(r)) return; a.n++; const t = String(r.updated_at || ""); if (t > a.mx) a.mx = t; }); }
     const need = fullCols.filter(c => {
       if (res.failed.includes(c)) return false;
       if (top(c) === "chess") return true;
@@ -320,6 +570,7 @@ async function handleQuery(req, env) {
     if (need.length) {
       /* collections readable as a whole: passed through as text, one per request */
       const fl0 = need.filter(c => fast.has(c)); const fl = [];
+      if (d1 && body.dx === 1) { const cand = fl0.filter(c => typeof have["c:" + c] === "string" && /^\d+\|/.test(have["c:" + c])); meta = cand.length ? await safeRows("col", cand, "id,col,updated_at") : []; }
       for (const c of fl0) {
         const m = body.dx === 1 && typeof have["c:" + c] === "string" ? have["c:" + c].match(/^(\d+)\|(.*)$/) : null;
         const rowsC = m ? meta.filter(r => r.col === c && rowOK(r)) : null; const ch = m ? rowsC.filter(r => String(r.updated_at || "") >= m[2]) : null;
@@ -1744,8 +1995,10 @@ export default {
       if (p === "/sw.js") return new Response(SW_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "service-worker-allowed": "/" } });
       if (p === "/manifest.webmanifest") return new Response(MANIFEST, { headers: { "content-type": "application/manifest+json; charset=utf-8" } });
       if (p === "/app-icon.png") return new Response(Uint8Array.from(atob(APP_ICON), c => c.charCodeAt(0)), { headers: { "content-type": "image/png", "cache-control": "public, max-age=604800" } });
+      if (p === "/api/d1" && req.method === "GET") return new Response(D1_PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       if (p.startsWith("/api/")) {
         if (!env.SUPABASE_SECRET || !env.SUPABASE_URL) return bad("server not configured: add SUPABASE_SECRET", 500);
+        if (p === "/api/d1/migrate" && req.method === "POST") return await handleD1(req, env);
         if (req.method !== "POST") return bad("method", 405);
         if (p === "/api/q") { if (ctx && Date.now() - lastQueue > 60e3) { lastQueue = Date.now(); ctx.waitUntil(runQueue(env).catch(() => {})); } return await handleQuery(req, env); }
         if (p === "/api/w") return await handleWrite(req, env, ctx);

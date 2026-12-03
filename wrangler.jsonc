@@ -12,5 +12,8 @@
   },
   "observability": { "enabled": true },
   "triggers": { "crons": ["*/5 * * * *"] },
-  "ai": { "binding": "AI" }
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "andalus-db", "database_id": "abc5c908-937e-4eaf-a22d-711f5b7b5439" }
+  ]
 }
