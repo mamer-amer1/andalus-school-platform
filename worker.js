@@ -275,7 +275,7 @@ async function handleQuery(req, env) {
   /* "unchanged" answers: the page sends the version it already has; only what changed is sent back in full.
      Most polls change nothing, so the server only reads ids + timestamps (light work, small replies). */
   const have = body.ver && typeof body.ver === "object" ? body.ver : {};
-  const raw = { d: "", c: "" };
+  const raw = { d: "", c: "", x: "" };
   res.ver = {}; res.same = [];
   if (readable.length) {
     const vis = readable.filter(id => top(id) !== "chess");
@@ -312,8 +312,16 @@ async function handleQuery(req, env) {
       if (have["c:" + c] === v) { res.same.push("c:" + c); return false; } return true; });
     if (need.length) {
       /* collections readable as a whole: passed through as text, one per request */
-      const fl = need.filter(c => fast.has(c));
+      const fl0 = need.filter(c => fast.has(c)); const fl = [];
+      for (const c of fl0) {
+        const m = body.dx === 1 && typeof have["c:" + c] === "string" ? have["c:" + c].match(/^(\d+)\|(.*)$/) : null;
+        const rowsC = m ? meta.filter(r => r.col === c && rowOK(r)) : null; const ch = m ? rowsC.filter(r => String(r.updated_at || "") >= m[2]) : null;
+        if (m && ch.length <= Math.max(3, Math.floor(rowsC.length * 0.5))) { (res.delta = res.delta || {})[c] = { ids: rowsC.map(r => r.id), ch: ch.map(r => r.id) }; }
+        else fl.push(c);
+      }
       if (fl.length) { try { raw.c = await sbRaw(env, "col", fl, "id,col,data"); res.rcols = fl; } catch (e) { fl.forEach(c => res.failed.push(c)); res.err = String(e && e.message || e).slice(0, 160); } }
+      const chIds = Object.values(res.delta || {}).flatMap(x => x.ch);
+      if (chIds.length) { try { raw.x = await sbRaw(env, "id", chIds, "id,col,data"); } catch (e) { Object.keys(res.delta).forEach(c => res.failed.push(c)); delete res.delta; res.err = String(e && e.message || e).slice(0, 160); } }
       const slow = need.filter(c => !fast.has(c));
       if (slow.length) {
         const rows = await safeRows("col", slow, "id,col,data");
@@ -354,8 +362,8 @@ async function handleQuery(req, env) {
   }
   try { const nt = await renewToken(env, u.tok); if (nt) res.renew = nt; } catch (e) { }
   if (!res.failed.length) { delete res.failed; delete res.err; }
-  if (!raw.d && !raw.c) return json(res);
-  const head = "{" + (raw.d ? `"rd":${raw.d},` : "") + (raw.c ? `"rc":${raw.c},` : "");
+  if (!raw.d && !raw.c && !raw.x) return json(res);
+  const head = "{" + (raw.d ? `"rd":${raw.d},` : "") + (raw.c ? `"rc":${raw.c},` : "") + (raw.x ? `"rx":${raw.x},` : "");
   return new Response(head + JSON.stringify(res).slice(1), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 }
 
@@ -418,6 +426,8 @@ async function closedCell(env, pre, keys) {
 }
 const changedCells = (a, b) => { const A = (a && a.cells) || {}, B = (b && b.cells) || {}; return [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(k => JSON.stringify(A[k]) !== JSON.stringify(B[k])); };
 
+function stableJSON(v) { if (Array.isArray(v)) return "[" + v.map(stableJSON).join(",") + "]"; if (v && typeof v === "object") return "{" + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ":" + stableJSON(v[k])).join(",") + "}"; return JSON.stringify(v === undefined ? null : v); }
+function omitStamp(o) { if (!o || typeof o !== "object" || Array.isArray(o)) return o; const { updatedAt, ...rest } = o; return rest; }
 async function handleWrite(req, env, ctx) {
   const u = await who(req, env);
   if (u.badTok) return bad("session", 401);
@@ -494,6 +504,10 @@ async function handleWrite(req, env, ctx) {
     if (newOnes.length > 5 || newOnes.some(m => !m || m.from !== "fam" || m.by || m.byPid || String(m.text || "").length > 1500)) return bad("forbidden", 403);
     data.thread = [...ot, ...newOnes.map(m => ({ from: "fam", to: String(m.to || ""), toName: String(m.toName || ""), about: String(m.about || ""), text: String(m.text || ""), at: new Date().toISOString() }))].slice(-200);
   }
+  /* identical content (key order and the "updatedAt" stamp ignored) → nothing is written: the document keeps its version,
+     so no open page has to download it again (the database stores objects with its own key order) */
+  { const cur0 = await getDoc(env, id).catch(() => null);
+    if (cur0 && data && typeof data === "object" && stableJSON(omitStamp(cur0)) === stableJSON(omitStamp(data))) return json({ ok: true, same: true }); }
   await upsert(env, [{ id, col, data, updated_at: new Date().toISOString() }]);
   if (ctx && ["announcements", "calendar", "wppub", "rwppub", "wpsub", "fammsg", "pln"].includes(segs(id)[0])) ctx.waitUntil(autoNotify(env, id, data, u));
   if (ctx && segs(id)[0] === "cvisit") ctx.waitUntil(cvNotify(env, id, data).catch(() => {}));
@@ -827,7 +841,7 @@ async function runQueue(env) {
   await exDaily(env).catch(() => {});
   await exArchDaily(env).catch(() => {});
   await ssLateDaily(env).catch(() => {});
-  const rows = await sbRows(env, "col", ["ntflog"], "id,data");
+  const rows = JSON.parse(await exRaw(env, "col=eq.ntflog&data->>state=eq.scheduled&select=id,data"));
   for (const r of rows) { const d = r.data || {}; if (d.state !== "scheduled" || !d.at || Date.parse(d.at) > Date.now()) continue;
     await upsert(env, [{ id: r.id, col: "ntflog", data: { ...d, state: "sending" }, updated_at: new Date().toISOString() }]);
     await notifyUsers(env, { key: "q:" + r.id, title: d.title, body: d.body, url: d.url, kind: d.kind || "admin", imp: d.imp, by: d.by, createdAt: d.createdAt, exp: d.exp || "", logId: r.id.split("/")[1] }, d.to || {}); }

@@ -152,11 +152,16 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
     try{
       if(qTok !== TOKEN){ qCache.clear(); qTok = TOKEN; }      /* another sign-in sees other data: never reuse */
       const ver = {}; docs.forEach(k => { const c = qCache.get("d:" + k); if(c) ver["d:" + k] = c.v; }); cols.forEach(k => { const c = qCache.get("c:" + k); if(c) ver["c:" + k] = c.v; });
-      const out = await api("/api/q", { docs, cols, ver });
+      const out = await api("/api/q", { docs, cols, ver, dx: 1 });
       if(!out || typeof out !== "object" || !out.docs) throw Object.assign(new Error("bad-response"), { status: 0 });
       /* pieces the server passed through unparsed: rows of whole collections, and single documents */
       if(Array.isArray(out.rcols)){ out.rcols.forEach(c => { out.cols[c] = []; }); (out.rc || []).forEach(r => { if(r && out.cols[r.col]) out.cols[r.col].push({ id: r.id, data: r.data }); }); }
       if(Array.isArray(out.rd)) out.rd.forEach(r => { if(r && r.id in out.docs) out.docs[r.id] = r.data; });
+      /* collections the page already holds: only the changed rows come back (+ the list of current ids, for removals) */
+      if(out.delta && typeof out.delta === "object") Object.entries(out.delta).forEach(([c, d]) => { const base = qCache.get("c:" + c);
+        if(!base){ (out.failed = out.failed || []).push(c); return; }
+        const m = new Map(base.data.map(x => [x.id, x])); (out.rx || []).forEach(r => { if(r && r.col === c) m.set(r.id, { id: r.id, data: r.data }); });
+        const keep = new Set(d.ids || []); out.cols[c] = [...m.values()].filter(x => keep.has(x.id)); });
       /* unchanged pieces come back as "same": reuse what this page already has */
       const same = new Set(out.same || []); const vv = out.ver || {};
       docs.forEach(k => { const key = "d:" + k; if(same.has(key) && qCache.has(key)) out.docs[k] = qCache.get(key).data; else if(vv[key] !== undefined && out.docs[k] !== undefined) qCache.set(key, { v: vv[key], data: out.docs[k] }); });
@@ -1711,11 +1716,13 @@ function planTable(c,forAdmin){
   if(!ev.length) return "";
   return `<div class="tbl-wrap"><table class="plan"><thead><tr><th>التاريخ</th><th>الفعالية</th><th>الإجراءات</th>${forAdmin?"<th>المسؤول</th>":""}<th>حالة التنفيذ</th></tr></thead><tbody>${ev.map(e=>`<tr class="${/إغلاق|غلق/.test(e.title||"")?"hl":""}"><td class="dt num">${esc(isoD(e.date)||"—")}</td><td><b>${esc(e.title)}</b></td><td class="small" style="white-space:pre-wrap">${esc(e.actions)}</td>${forAdmin?`<td>${esc(e.owner)}</td>`:""}<td style="text-align:center"><span class="done ${e.done?"y":""}">${e.done?"✓":""}</span></td></tr>`).join("")}</tbody></table></div>`;
 }
+/* the database returns objects with its own key order: compare content, not text */
+const sameData=(a,b)=>{ const st=v=>Array.isArray(v)?"["+v.map(st).join(",")+"]":v&&typeof v==="object"?"{"+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+st(v[k])).join(",")+"}":JSON.stringify(v===undefined?null:v); return st(a)===st(b); };
 /* public counts: the admin's browser publishes only totals per grade (no names) to site/counts */
 function computePubCounts(){ const out={}; S.comps.forEach(c=>{ const r=compRoster(c.id); const k=gradeCounts(r); out[c.id]=[k[0],k[1],k[2],k[3],r.length]; }); return out; }
 let pubCountT=null;
 function maybePubCounts(){ if(!S.admin||!S.db||!S.gotStu||!S.gotReq||!S.comps.length) return; clearTimeout(pubCountT);
-  pubCountT=setTimeout(async()=>{ const next=computePubCounts(); if(JSON.stringify(next)===JSON.stringify(S.pubCounts||{})) return; try{ await S.db.doc("site/counts").set({by:next,updatedAt:new Date().toISOString()}); S.pubCounts=next; }catch(e){} },2500); }
+  pubCountT=setTimeout(async()=>{ const next=computePubCounts(); if(sameData(next,S.pubCounts||{})) return; if(Date.now()-(S.pubCountAt||0)<60e3) return; S.pubCountAt=Date.now(); try{ await S.db.doc("site/counts").set({by:next,updatedAt:new Date().toISOString()}); S.pubCounts=next; }catch(e){} },2500); }
 function countsTable(c){
   let k,total; if(S.admin&&S.gotStu){ const roster=compRoster(c.id); k=gradeCounts(roster); total=roster.length; } else { const v=(S.pubCounts||{})[c.id]||[0,0,0,0,0]; k=v.slice(0,4); total=v[4]; }
   return `<div class="tbl-wrap"><table class="counts"><thead><tr><th>الصف</th><th>عدد الطلاب المسجلين</th></tr></thead><tbody>${GRADE_SHORT.map((g,i)=>`<tr><td>صف ${g}</td><td class="num"><b>${k[i]}</b></td></tr>`).join("")}${k[3]?`<tr><td>غير محدد</td><td class="num">${k[3]}</td></tr>`:""}</tbody><tfoot><tr><td>الإجمالي${c.seats?" / المقاعد":""}</td><td class="num">${total}${c.seats?" / "+esc(c.seats):""}</td></tr></tfoot></table></div>`;
@@ -3924,13 +3931,14 @@ function ppTTDiff(a,b){ const A=new Map(a.map(([id,L])=>[id,new Map(L)])), B=new
   new Set([...A.keys(),...B.keys()]).forEach(id=>{ const x=A.get(id)||new Map(), y=B.get(id)||new Map(); if(!A.has(id)){ out.push(`إضافة الفصل ${ppSecLabel(id)}`); } if(!B.has(id)){ out.push(`حذف الفصل ${id}`); return; }
     new Set([...x.keys(),...y.keys()]).forEach(s=>{ const o=(x.get(s)||[]).join("، "), n=(y.get(s)||[]).join("، "); if(o!==n&&A.has(id)) out.push(`${ppSecLabel(id)} • ${s}: ${o||"—"} ← ${n||"—"}`); }); });
   return out.length?out:["تحديث الجدول دون تغيير في الإسناد"]; }
-function ppAutoSync(){ if(!S.admin||!S.db||!S.pttReady||S.ppSyncing||!S.pcfgReady) return; const tt=ppTT(); if(!tt.on) return; const now=new Date().toISOString(); const jobs=[];
+function ppAutoSync(){ if(!S.admin||!S.db||!S.pttReady||S.ppSyncing||!S.pcfgReady) return; const act=(S.wpmd&&S.wpmd.active==="r"&&S.wpmd.remoteReady)?"r":""; if((S.pttMode||"")!==act) return;
+  if(Date.now()-(S.ppSyncAt||0)<30e3) return; const tt=ppTT(); if(!tt.on) return; const now=new Date().toISOString(); const jobs=[];
   const snapA=Object.keys(tt.bySec).sort().map(id=>[id,Object.keys(tt.bySec[id]).sort().map(s=>[s,tt.bySec[id][s].slice().sort()])]); const snap=JSON.stringify(snapA); const LG=pcf("ttsync")||{};
   if(snap!==LG.snap){ let ch=["ربط خطة المراجعة والمهام الأدائية بالجدول الدراسي"]; try{ if(LG.snap) ch=ppTTDiff(JSON.parse(LG.snap),snapA); }catch(e){} jobs.push(["ttsync",{snap,at:now,log:[{at:now,changes:ch.slice(0,80)},...(LG.log||[])].slice(0,100)}]); }
   if(S.gotWpT&&S.gotAccts){ const items={}; tt.list.forEach(a=>{ const w=(S.wpT||[]).find(x=>x.phone&&sameName(x.name,a.name)); const ac=(S.accts||[]).find(x=>["teacher","principal","deputy","supervisor"].includes(x.role)&&x.phone&&x.status!=="archived"&&sameName(x.name,a.name)); const c=cmContact(a.name);
       let ph=normDigits((w&&w.phone)||(ac&&ac.phone)||(c&&c.phone)||"").replace(/[^\d+]/g,""); if(/^9665\d{8}$/.test(ph)) ph="0"+ph.slice(3); if(/^5\d{8}$/.test(ph)) ph="0"+ph; if(ph) items[a.name]=ph; });
-    const P=pcf("tphones")||{}; if(JSON.stringify(items)!==JSON.stringify(P.items||{})) jobs.push(["tphones",{show:P.show!==false,hide:P.hide||[],items}]); }
-  if(!jobs.length) return; S.ppSyncing=true; Promise.all(jobs.map(([k,v])=>ppCfgSave(k,v))).catch(()=>{}).finally(()=>{ setTimeout(()=>{ S.ppSyncing=false; try{ ppAutoSync(); }catch(e){} },2500); }); }
+    const P=pcf("tphones")||{}; if(!sameData(items,P.items||{})) jobs.push(["tphones",{show:P.show!==false,hide:P.hide||[],items}]); }
+  if(!jobs.length) return; S.ppSyncAt=Date.now(); S.ppSyncing=true; Promise.all(jobs.map(([k,v])=>ppCfgSave(k,v))).catch(()=>{}).finally(()=>{ setTimeout(()=>{ S.ppSyncing=false; try{ ppAutoSync(); }catch(e){} },2500); }); }
 function ppTTBoot(db){ const go=m=>{ if(S.pttMode===m&&S.pttUn) return; S.pttMode=m; S.pttReady=false; S.ptt=[]; try{ S.pttUn&&S.pttUn(); S.wpTUn&&S.wpTUn(); }catch(e){}
     S.pttUn=db.collection(m+"wptt").onSnapshot(sn=>{ S.ptt=sn.docs.map(x=>({...x.data(),id:x.id})); S.pttV=(S.pttV||0)+1; S.pttReady=true; try{ ttTrack(); }catch(e){} try{ if(cmAdmin()&&S.gotGac&&S.gotGax&&S.gotGast) gaSyncSoon(); }catch(e){} rerender(); },()=>{ S.pttReady=true; });
     if(S.admin) S.wpTUn=db.doc(m+"wpsec/teachers").onSnapshot(x=>{ S.wpT=(x.exists&&x.data().items)||[]; S.gotWpT=true; rerender(); },()=>{ S.gotWpT=true; }); };
