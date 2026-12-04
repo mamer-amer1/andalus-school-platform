@@ -3695,17 +3695,24 @@ function renderPlans(k,view){ const M=PK[k]; const staff=isStaff(), full=ppCan()
   const el=$("#plBody");
   if(view==="admin") return ppAdmin(el,k,sub);
   ({"":ppPublic,my:ppMy,ss:ppSS,dates:(e,kk)=>(staff?plManage:plPublic)(e,kk)}[view]||ppPublic)(el,k); }
+/* is the plan reachable? two platform switches decide it: «بوابة المعلم» (teachers) and «ما يظهر لولي الأمر» (parents) */
+const ppVisT=k=>{ const c=(tpCfg().svcs||{})[PK[k].route]; return !c||c.on!==false; };
+const ppVisP=k=>pubSecOn(PK[k].route);
+async function ppShowT(k){ if(ppVisT(k)) return false; const D=JSON.parse(JSON.stringify(tpCfg())); D.svcs=D.svcs||{}; D.svcs[PK[k].route]={...(D.svcs[PK[k].route]||{}),on:true}; await S.db.doc("site/tportal").set(D); S.tpCfg=D; return true; }
+async function ppShowP(k){ if(ppVisP(k)) return false; const secs={...((S.pubCfg||{}).secs||{})}; PUB_SECS.forEach(([x])=>{ if(secs[x]==null) secs[x]=pubSecOn(x); }); secs[PK[k].route]=true; await pubSave({secs}); return true; }
+const ppVisNote=k=>{ const t=ppVisT(k), p=ppVisP(k); if(t&&p) return ""; return `<div class="note bad small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>⚠️ ${esc(PK[k].title)} ${!t&&!p?"مخفية عن المعلمين وعن أولياء الأمور":!t?"مخفية عن المعلمين":"غير منشورة لأولياء الأمور"}.</b><span>${!t?"لا تظهر للمعلمين في «خدماتي» ولا تُفتح لهم. ":""}${!p?"أولياء الأمور يرون «هذا القسم غير متاح حالياً» حتى لو نُشرت الخطط.":""}</span>${!t?`<button class="btn sm primary" data-vis="t">👨‍🏫 إظهارها للمعلمين</button>`:""}${!p?`<button class="btn sm primary" data-vis="p">👪 نشرها لأولياء الأمور</button>`:""}</div>`; };
 function ppAdmin(el,k,tab){ const M=PK[k]; if(!PP_ADM_TABS.some(t=>t[0]===tab)) tab="dash";
   const F=S["ppM_"+k]=S["ppM_"+k]||{}; if(!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k); const per=F.per; const P=pPeriods(k).find(p=>p.id===per)||{};
   el.innerHTML=`<div class="stack"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 class="h2">بوابة الإدارة</h2><div class="small muted">${esc(cmWho()||"إدارة المدرسة")} • مدير</div></div>
       <div class="row"><input class="in" id="ppAq" placeholder="🔍 بحث: معلم، مادة، صف" value="${esc(F.q||"")}" style="width:min(320px,70vw)"><label class="small" for="ppAper">${k==="tasks"?"الفصل الدراسي":"الفترة"}</label><select class="in" id="ppAper" style="width:auto">${pPeriods(k).map(p=>`<option value="${esc(p.id)}" ${p.id===per?"selected":""}>${esc(p.name)}${p.id===pCur(k)?" (الحالية)":""}${p.archived?" (مؤرشفة)":""}</option>`).join("")}</select><button class="btn sm ghost" id="ppAgate" title="التحكم في فتح الخطة وإغلاقها للمعلمين" style="padding:2px 4px">${ppGatePill(k)}</button><button class="btn sm ghost" id="ppAex" title="معلمون ومواد لا تُطلب منهم هذه الخطة">🚫 الاستثناءات${ppExcl(k).t.length+ppExcl(k).s.length?` <span class="pill">${ppExcl(k).t.length+ppExcl(k).s.length}</span>`:""}</button></div></div>
     <div class="subtabs" role="tablist">${PP_ADM_TABS.map(([t,l])=>`<button role="tab" aria-selected="${t===tab}" class="${t===tab?"on":""}" data-pat="${t}">${l}</button>`).join("")}</div>
-    ${P.archived?`<div class="note warn small">🗄 «${esc(P.name)}» مؤرشفة: لا تظهر لأولياء الأمور. يمكن استعادتها من «الفترات والمواعيد والأرشيف».</div>`:""}<div id="ppAdm" class="stack"></div></div>`;
+    ${ppVisNote(k)}${P.archived?`<div class="note warn small">🗄 «${esc(P.name)}» مؤرشفة: لا تظهر لأولياء الأمور. يمكن استعادتها من «الفترات والمواعيد والأرشيف».</div>`:""}<div id="ppAdm" class="stack"></div></div>`;
   const q=x=>el.querySelector(x); const re=()=>ppAdmin(el,k,tab);
   el.querySelectorAll("[data-pat]").forEach(b=>b.onclick=()=>{ location.hash="#"+M.route+"-admin-"+b.dataset.pat; });
   q("#ppAper").onchange=e=>{ F.per=e.target.value; F.sel=new Set(); re(); };
   q("#ppAgate").onclick=()=>ppPerDates(k,pCur(k),re);
   q("#ppAex").onclick=()=>ppExclModal(k,re);
+  el.querySelectorAll("[data-vis]").forEach(b=>b.onclick=async()=>{ try{ if(b.dataset.vis==="t"){ await ppShowT(k); toast(PK[k].title+" ظاهرة الآن للمعلمين في «خدماتي»"); } else { await ppShowP(k); toast(PK[k].title+" منشورة الآن لأولياء الأمور"); } re(); }catch(e){ toast("تعذّر الحفظ","bad"); } });
   q("#ppAq").onkeydown=e=>{ if(e.key!=="Enter") return; F.q=e.target.value.trim(); F.st=""; if(tab==="board") re(); else location.hash="#"+M.route+"-admin-board"; };
   ({dash:ppDash,board:(e,kk)=>{ e.innerHTML='<div id="ppMx"></div><div id="ppBd"></div>'; ppMatrix(e.querySelector("#ppMx"),kk); ppManage(e.querySelector("#ppBd"),kk); },review:ppRevTab,wa:ppWa,teachers:ppSubj,periods:ppPerTab,all:ppAll,brand:ppDesign,reports:ppReports,log:ppLog}[tab])(q("#ppAdm"),k,re); }
 /* one picture of a period: every assigned teacher, his plan and its state */
@@ -3826,6 +3833,7 @@ function ppPerTab(el,k){ const M=PK[k], U=ppPU(k); const re=()=>renderPlans(k,"a
     const C=pT(pcf("periods")||{}); C[k]=LL; C.cur={...(C.cur||{}),[k]:id}; await ppCfgSave("periods",C); await ppApplyPeriod(k,LL[LL.length-1]);
     const G=pT(pcf("gate")||{}); G[k]={...(G[k]||{}),mode:"auto"}; await ppCfgSave("gate",G);
     try{ await window.andalusApi("/api/push/send",{title:"📚 فُتح إدخال "+M.title+": "+name,body:"أدخل خطتك وأرسلها للمراجعة قبل "+fmtDT(D.dueAt)+".",url:"#"+M.route+"-my",imp:"high",kind:"plan",to:{roles:["tea"]},at:Date.parse(D.openAt)>Date.now()+6e4?D.openAt:""}); }catch(e){}
+    try{ if(await ppShowT(k)) toast(M.title+" أصبحت ظاهرة للمعلمين في «خدماتي»"); }catch(e){}
     S["ppM_"+k].per=id; toast(`فُتحت «${name}» — ${Date.parse(D.openAt)>Date.now()?"يُبلَّغ المعلمون "+fmtDT(D.openAt):"وأُبلغ المعلمون"}`); re(); };
   el.querySelectorAll("[data-dt]").forEach(b=>b.onclick=()=>ppPerDates(k,b.dataset.dt,re));
   el.querySelector("#ppPers2").onclick=()=>ppPeriodsModal(k,re);
@@ -4076,6 +4084,7 @@ async function ppApply(k,list,to){ list=list.filter(Boolean); let note="";
   if(to==="returned"){ note=await new Promise(res=>{ const m=document.createElement("div"); m.className="modal"; m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true"); m.innerHTML=`<div class="box" style="max-width:520px"><div class="mh"><h3>↩️ إعادة ${list.length>1?list.length+" خطط":"خطة أ. "+esc(list[0].teacher)} للتعديل</h3><button class="btn sm ghost" data-x>إلغاء</button></div><div class="mb stack" style="gap:10px"><label class="f">ملاحظات للمعلم (تظهر له في صفحة «خطتي»)<textarea class="in" id="rtN" rows="4" placeholder="مثال: نرجو تحديد الصفحات المطلوبة لكل درس."></textarea></label><div class="row"><button class="btn danger" id="rtGo">إعادة للتعديل</button></div></div></div>`; document.body.append(m); const q=s=>m.querySelector(s); q("[data-x]").onclick=()=>{ m.remove(); res(null); }; q("#rtGo").onclick=()=>{ const v=q("#rtN").value.trim(); if(!v){ q("#rtN").focus(); return; } m.remove(); res(v); }; setTimeout(()=>q("#rtN").focus(),30); });
     if(note===null) return; }
   if(to==="published"&&!await qzAsk(`نشر ${list.length} خطة لأولياء الأمور والطلاب؟ تُعتمد الخطط غير المعتمدة تلقائياً.`,"نشر",false)) return;
+  if(to==="published"&&!ppVisP(k)){ try{ await ppShowP(k); toast(PK[k].title+" أصبحت منشورة لأولياء الأمور"); }catch(e){} }
   let ok=0; for(const d of list){ try{ await ppSetStatus(d,to,to==="returned"?note:to==="approved"?"اعتماد":"اعتماد ونشر"); ok++; }catch(e){} }
   toast(`${PST[to][0]}: ${ok} من ${list.length}`,ok===list.length?"":"bad");
   if(to==="returned"){ const ph=list.map(d=>({d,c:cmContact(d.teacher)})).filter(x=>x.c&&x.c.phone); if(ph.length){ const m=document.createElement("div"); m.className="modal"; m.innerHTML=`<div class="box" style="max-width:520px"><div class="mh"><h3>💬 إشعار المعلمين</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:6px">${ph.map(({d,c})=>`<a class="btn wa sm" target="_blank" rel="noopener" href="${esc(waLink(c.phone,`السلام عليكم أ. ${d.teacher}،\nأُعيدت ${PK[k].title} (${pPerName(k,d.period)}) للتعديل:\n${note}\n\nيمكنك التعديل من صفحة «خطتي» في منصة المدرسة.`))}">إشعار أ. ${esc(d.teacher)}</a>`).join("")}</div></div>`; document.body.append(m); m.querySelector("[data-x]").onclick=()=>m.remove(); } } }
