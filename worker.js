@@ -690,10 +690,10 @@ function omitStamp(o) { if (!o || typeof o !== "object" || Array.isArray(o)) ret
 /* ===== plans engine (خطة المراجعة والمهام الأدائية): the rules the weekly plan has, kept per kind ===== */
 const PLN_KINDS = ["review", "tasks"];
 const PLN_TEACHER_STATUS = ["draft", "review"];   /* a teacher only keeps a plan as a draft or sends it for review */
-const PLN_ADMIN_FIELDS = ["pubRows", "publishAt", "publishedAt", "publishedBy", "approvedAt", "approvedBy"];
+const PLN_ADMIN_FIELDS = ["pubRows", "publishAt", "publishedAt", "publishedBy", "approvedAt", "approvedBy", "hold", "ssNotes", "deletedFrom"];
 const plnRoute = k => (k === "tasks" ? "tsk" : "rev");
 const plnTitle = k => (k === "tasks" ? "المهام الأدائية" : "خطة المراجعة");
-const plnLocked = g => !!g && !!((g.openAt && Date.parse(g.openAt) > Date.now()) || (g.lockAt && Date.parse(g.lockAt) <= Date.now()));
+const plnLocked = g => !!g && (g.mode === "closed" || (g.mode !== "open" && !!((g.openAt && Date.parse(g.openAt) > Date.now()) || (g.lockAt && Date.parse(g.lockAt) <= Date.now()))));
 /* a teacher writes only his own plan, only as a draft or for review, only while the kind is open, and never patches a plan */
 async function plnGuard(env, id, b, u) {
   const old = await getDoc(env, id).catch(() => null);
@@ -714,7 +714,7 @@ async function plnGuard(env, id, b, u) {
 /* after any write of an approved plan: publish now, or set its scheduled publishing time (pcfg/autopub) */
 async function plnAfter(env, id) {
   const d = await getDoc(env, id).catch(() => null);
-  if (!d || d.status !== "approved" || !PLN_KINDS.includes(d.kind)) return;
+  if (!d || d.status !== "approved" || !PLN_KINDS.includes(d.kind) || d.hold) return;   /* hold: unpublished / schedule cancelled by the admin */
   if (d.publishAt) return;   /* a plan with its own publishing time is published by the 5-minute job (plnDue) */
   const cfg = ((await getDoc(env, "pcfg/autopub").catch(() => null)) || {})[d.kind] || {};
   if (!cfg.on) return;
@@ -731,7 +731,7 @@ async function plnPublish(env, id, d, note, by) {
 /* scheduled publishing: approved plans whose publishing time has come */
 async function plnDue(env) {
   const rows = JSON.parse(await exRaw(env, `col=eq.pln&data->>status=eq.approved&data->>publishAt=lte.${encodeURIComponent(new Date().toISOString())}&select=id,data`));
-  for (const r of rows) { const d = r.data || {}; if (PLN_KINDS.includes(d.kind) && d.publishAt) await plnPublish(env, r.id, d, "نشر مجدول", "مجدول"); }
+  for (const r of rows) { const d = r.data || {}; if (PLN_KINDS.includes(d.kind) && d.publishAt && !d.hold) await plnPublish(env, r.id, d, "نشر مجدول", "مجدول"); }
 }
 /* once a day after the due date: teachers whose plan for the current period is still a draft or was returned, and one summary for the admin */
 async function plnLateDaily(env) {
@@ -746,7 +746,7 @@ async function plnLateDaily(env) {
       .filter(x => x.kind === k && x.period === cur && x.teacher && (!x.status || x.status === "draft" || x.status === "returned"));
     if (!late.length) continue;
     for (const x of late) await notifyUsers(env, { key: "plnlate:" + k + ":" + cur + ":" + nName(x.teacher) + ":" + today, title: "⏰ " + plnTitle(k) + " متأخرة", body: "لم تُرسل " + plnTitle(k) + " بعد موعد " + dd + ". أرسلها للمراجعة من صفحتك.", url: "#" + plnRoute(k) + "-my", kind: "plan", imp: "high", exp: addD(today, 3) }, { names: [x.teacher] });
-    await notifyUsers(env, { key: "plnlate-adm:" + k + ":" + cur + ":" + today, title: "⏰ " + plnTitle(k) + ": متأخرات", body: `${late.length} معلم لم يرسل بعد: ${late.slice(0, 6).map(x => x.teacher).join("، ")}${late.length > 6 ? "…" : ""}`, url: "#" + plnRoute(k) + "-manage", kind: "plan", exp: addD(today, 3) }, { roles: ["adm"] });
+    await notifyUsers(env, { key: "plnlate-adm:" + k + ":" + cur + ":" + today, title: "⏰ " + plnTitle(k) + ": متأخرات", body: `${late.length} معلم لم يرسل بعد: ${late.slice(0, 6).map(x => x.teacher).join("، ")}${late.length > 6 ? "…" : ""}`, url: "#" + plnRoute(k) + "-admin-dash", kind: "plan", exp: addD(today, 3) }, { roles: ["adm"] });
   }
 }
 
@@ -1277,12 +1277,14 @@ async function autoNotify(env, id, d, u) {
     }
     if (t === "pln" && PLN_KINDS.includes(d.kind) && d.teacher) {
       const per = d.period || "";
-      if (d.status === "review" && d.submittedAt) await notifyUsers(env, { key: "plnrev:" + id + ":" + d.submittedAt, title: "📝 " + plnTitle(d.kind) + " بانتظار الاعتماد", body: d.teacher + (per ? " • " + per : ""), url: "#" + plnRoute(d.kind) + "-manage", kind: "plan", imp: "high", exp: addD(today, 7) }, { roles: ["adm"] });
+      if (d.status === "review" && d.submittedAt) await notifyUsers(env, { key: "plnrev:" + id + ":" + d.submittedAt, title: "📝 " + plnTitle(d.kind) + " بانتظار الاعتماد", body: d.teacher + (per ? " • " + per : ""), url: "#" + plnRoute(d.kind) + "-admin-review", kind: "plan", imp: "high", exp: addD(today, 7) }, { roles: ["adm"] });
+        const ssTo = await plnSupsFor(env, d.teacher).catch(() => []);
+        if (ssTo.length) await notifyUsers(env, { key: "plnss:" + id + ":" + d.submittedAt, title: "📥 " + plnTitle(d.kind) + " جديدة للمراجعة", body: "أرسل " + d.teacher + " خطته للمراجعة.", url: "#" + plnRoute(d.kind) + "-ss", kind: "plan", exp: addD(today, 10) }, { names: ssTo });
       if (d.status === "published" && d.publishedAt) { const grades = [...new Set((d.pubRows || []).map(r => r.g).filter(Boolean))];
         await notifyUsers(env, { key: "plnpub:" + id + ":" + d.publishedAt, title: "📚 نُشرت " + plnTitle(d.kind), body: "خطة أ. " + d.teacher + " متاحة الآن لأولياء الأمور والطلاب.", url: "#" + plnRoute(d.kind), kind: "plan", exp: addD(today, 14) }, { roles: ["par", "stu"], grades }); }
     }
     if (t === "pln" && d.teacher && d.status && ["returned", "approved", "assigned"].includes(d.status)) {
-      await notifyUsers(env, { key: "pln:" + id + ":" + d.status, title: d.status === "approved" ? "✅ اعتُمدت خطتك" : d.status === "returned" ? "↩️ أُعيدت خطتك للتعديل" : "🧩 مهمة جديدة مسندة إليك", body: String(d.title || d.kind || ""), url: d.kind === "review" ? "#rev" : "#tsk", kind: "task", imp: d.status === "returned" ? "high" : "normal", exp: addD(today, 30) }, { names: [d.teacher] });
+      await notifyUsers(env, { key: "pln:" + id + ":" + d.status + ":" + (d.updatedAt || ""), title: d.status === "approved" ? "✅ اعتُمدت خطتك" : d.status === "returned" ? "↩️ أُعيدت خطتك للتعديل" : "🧩 مهمة جديدة مسندة إليك", body: String(d.title || d.kind || ""), url: d.kind === "review" ? "#rev" : "#tsk", kind: "task", imp: d.status === "returned" ? "high" : "normal", exp: addD(today, 30) }, { names: [d.teacher] });
     }
   } catch (e) { }
 }
@@ -1896,6 +1898,50 @@ async function ssWptFor(env, u, col) {
   const rows = await sbRows(env, "col", [col], "id,data");
   return rows.filter(r => r.id === col + "/" + u.uid || ok.has((r.data || {}).tid)).map(r => ({ id: r.id, data: r.data }));
 }
+/* ===== subject supervisors for the review plan and the performance tasks: the same assignments as the weekly plan (wpss/main) ===== */
+async function plnScope(env, u) {
+  if (u.level >= LV.admin) return { admin: true, me: null, names: null };
+  const S0 = await ssOf(env, u); if (!S0) return null;
+  const ros = await ssRoster(env, false);
+  const names = S0.all ? null : ros.filter(t => S0.tids.has(t.id)).flatMap(t => [t.name, ...(t.aliases || [])]).filter(Boolean);
+  return { admin: false, me: { name: S0.name || (u.tok && u.tok.n) || "", subj: S0.subj, subjName: SS_SUBJ[S0.subj] || S0.subj || "", all: !!S0.all, canApprove: !!S0.canApprove }, names };
+}
+const plnInScope = (sc, teacher) => !!sc && (!sc.names || sc.names.some(n => nName(n) === nName(teacher)));
+async function plnSupsFor(env, teacher) {
+  const c = await ssCfg(env); const sups = Object.values(c.sups || {}).filter(x => x && x.active !== false && x.name); if (!sups.length) return [];
+  const ros = await ssRoster(env, false); const t = ros.find(x => nName(x.name) === nName(teacher) || (x.aliases || []).some(a => nName(a) === nName(teacher)));
+  return sups.filter(x => x.all || (t && (x.tids || []).includes(t.id))).map(x => x.name);
+}
+async function handlePln(req, env, ctx, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  if (u.level < LV.interact) return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({}));
+  const sc = await plnScope(env, u);
+  if (p === "/api/pln/ss") return json(sc ? { admin: sc.admin, me: sc.me, teachers: sc.names } : { admin: false, me: null });
+  if (p === "/api/pln/review") {           /* a note • return for editing • approve (only if allowed) — the supervisor's teachers only */
+    if (!sc) return bad("forbidden", 403);
+    const id = "pln/" + String(b.id || "").replace(/^pln\//, ""); if (!/^pln\/[A-Za-z0-9_-]{1,120}$/.test(id)) return bad("bad id");
+    const d = await getDoc(env, id).catch(() => null); if (!d || !PLN_KINDS.includes(d.kind) || d.status === "deleted") return bad("not found", 404);
+    if (!plnInScope(sc, d.teacher)) return bad("not your teacher", 403);
+    const act = b.act; if (!["note", "revise", "approve"].includes(act)) return bad("bad act");
+    if (act === "approve" && !sc.admin && !sc.me.canApprove) return bad("approval not allowed", 403);
+    if (act !== "note" && !["review", "returned", "draft"].includes(d.status || "draft")) return bad("bad state", 409);
+    const note = String(b.note || "").trim().slice(0, 1500); if (act !== "approve" && note.length < 3) return bad("note required");
+    const at = new Date().toISOString(), by = (u.tok && u.tok.n) || "الإدارة", role = sc.admin ? "الإدارة" : "المشرف التخصصي";
+    const res = { note: "ملاحظة", revise: "أُعيدت للتعديل", approve: "اعتماد" }[act];
+    const up = [[["ssNotes"], [...(Array.isArray(d.ssNotes) ? d.ssNotes : []), { at, by, role, act, note }].slice(-60)],
+      [["hist"], [...(Array.isArray(d.hist) ? d.hist : []), { at, by: role + ": " + by, from: d.status || "draft", to: act === "note" ? (d.status || "draft") : act === "revise" ? "returned" : "approved", note: note || res }].slice(-60)], [["updatedAt"], at]];
+    if (act === "revise") up.push([["status"], "returned"], [["note"], note]);
+    if (act === "approve") up.push([["status"], "approved"], [["approvedAt"], at], [["approvedBy"], role + ": " + by], [["note"], ""], [["hold"], null]);
+    const r = await patchDoc(env, id, "pln", up); if (r && r.busy) return bad("busy, retry", 409);
+    if (act === "approve") await plnAfter(env, id).catch(() => {});
+    const doc = await getDoc(env, id);
+    if (act === "note") ctx && ctx.waitUntil(notifyUsers(env, { key: "plnnote:" + id + ":" + at, title: "📝 ملاحظة على " + plnTitle(d.kind), body: `${role} (${by}): ${note}`.slice(0, 220), url: "#" + plnRoute(d.kind) + "-my", kind: "plan", exp: addD(todayKSA(), 14) }, { names: [d.teacher] }).catch(() => {}));
+    else ctx && ctx.waitUntil(autoNotify(env, id, doc, u));
+    return json({ ok: true, doc });
+  }
+  return bad("not found", 404);
+}
 async function handleSS(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   if (u.level < LV.interact) return bad("forbidden", 403);
@@ -2218,6 +2264,7 @@ export default {
         if (p.startsWith("/api/cv/")) return await handleCV(req, env, ctx, p);
         if (p.startsWith("/api/ex/")) return await handleEX(req, env, ctx, p);
         if (p.startsWith("/api/ss/")) return await handleSS(req, env, ctx, p);
+        if (p.startsWith("/api/pln/")) return await handlePln(req, env, ctx, p);
         if (p === "/api/login") return await handleLogin(req, env);
         if (p === "/api/import") return await handleImport(req, env);
         if (p === "/api/acct") return await handleAcct(req, env);
