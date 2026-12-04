@@ -10,7 +10,7 @@ const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["mem
 /* official (external) registration reports: each family writes its own; reviews are admin-only (readable by status id) */
 /* family contact map: the public directory, and each family's own message thread (staff read and reply) */
 RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ntflog", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
-RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"]);
+RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"], ["pmsg", "admin", "admin"], ["pmcfg", "admin", "admin"]);
 RULES.push(["rtpl", "admin", "admin"], ["extreg", "admin", "admin"], ["extreg/{self}", "view", "view"], ["extrev", "view", "admin"]);
 RULES.push(...CHESS_RULES.map(([p, r, w]) => [p ? "chess/t/" + p : "chess", r, w]));
 /* each visitor may send and follow their own registration request / survey answer */
@@ -877,6 +877,126 @@ async function famMsgFor(env, u) {
     out.push({ id: r.id, data: { name: d.name || "", kids: d.kids || [], phone: d.phone || "", updatedAt: d.updatedAt || "", thread: mine } }); }
   return out;
 }
+/* ===================== teacher ⇄ parent messages (with the administration's approval) =====================
+   One record per message in the private collection "pmsg" (nobody reads it directly: /api/pm filters every answer).
+   teacher → parent: waits in the administration's box until approved; parent → teacher: delivered to the teacher and
+   the administration at once (or reviewed first if the administration switches that on). Every action is logged. */
+const PM_CATS = ["edu", "beh", "drop", "weak", "gen", "praise", "inq"];
+const PM_SUP = ["tamkeen", "extra", "plan", "follow", "contact"];
+const pmTkey = n => "t:" + nName(n);
+async function pmTT(env) {           // section → [{t, s}] and teacher key → Set(sections), from the in-person and the remote timetables
+  const rows = await sbRows(env, "col", ["wptt", "rwptt"], "id,data"); const bySec = new Map(), byT = new Map();
+  for (const r of rows) { const sec = r.id.split("/").pop(); const d = r.data || {};
+    (d.days || []).forEach(row => (row || []).forEach(c => { if (!c || !c.t) return; const k = pmTkey(c.t);
+      if (!bySec.has(sec)) bySec.set(sec, new Map()); const m = bySec.get(sec); if (!m.has(k)) m.set(k, { t: String(c.t), s: new Set() }); if (c.s) m.get(k).s.add(String(c.s));
+      if (!byT.has(k)) byT.set(k, new Set()); byT.get(k).add(sec); })); }
+  return { bySec, byT };
+}
+const pmSecLabel = s => { const g = gradeNo(s.grade); const c = (normDigits(s.cls || "").match(/\d+/g) || []).pop(); return g && c ? `${["", "الأول", "الثاني", "الثالث"][g] || g} متوسط – ${+c}` : (s.grade || ""); };
+const pmMask = ph => { const d = String(ph || "").replace(/\D/g, ""); return d.length > 4 ? "•••• " + d.slice(-4) : ""; };
+async function pmCtx(env, u) {
+  const role = u.level >= LV.admin ? "admin" : u.fam ? "fam" : u.level >= LV.interact ? "teacher" : "guest";
+  return { role, name: (u.tok && u.tok.n) || "", tkey: (u.tok && u.tok.n) ? pmTkey(u.tok.n) : "" };
+}
+async function pmVer(env) {          // "anything new?" for the messages collection (one row on D1)
+  if (await d1On(env)) { const v = (await d1ColVer(env, ["pmsg"])).get("pmsg"); return v ? v.n + "|" + v.mx : "0|"; }
+  const m = await sbRows(env, "col", ["pmsg"], "id,col,updated_at").catch(() => []); let mx = ""; m.forEach(r => { if (String(r.updated_at || "") > mx) mx = String(r.updated_at); }); return m.length + "|" + mx;
+}
+function pmVisible(m, c, u) {
+  if (!m || m.status === "deleted" && c.role !== "admin") return false;
+  if (c.role === "admin") return true;
+  if (c.role === "teacher") return m.tkey === c.tkey && (m.dir === "t2p" || m.status === "sent");
+  if (c.role === "fam") return (u.fam.sids || []).includes(m.sid) && (m.dir === "p2t" || m.status === "sent");
+  return false;
+}
+function pmOut(m, c) {               // what each side may see of a message
+  const o = { ...m }; delete o.famKeys;
+  if (c.role !== "admin") { delete o.hist; delete o.adminNote; if (o.by) o.by = { name: o.by.name, role: o.by.role }; }
+  if (c.role === "fam") { delete o.sup; delete o.rejectWhy; if (o.dir === "a2p" || (o.by && o.by.role === "admin")) o.by = { name: "إدارة المدرسة", role: "admin" }; }
+  return o;
+}
+async function pmNotify(env, m, kind) {
+  const base = { url: "#pm", kind: "msg", exp: addD(todayKSA(), 30) };
+  const stu = m.stu || "الطالب";
+  if (kind === "toParent") await notifyUsers(env, { ...base, key: "pm:p:" + m.id + ":" + (m.v || 1), title: m.dir === "a2p" ? "✉️ رسالة من إدارة المدرسة" : "✉️ رسالة من معلم " + stu, body: String(m.text || "").slice(0, 160) }, { keys: m.famKeys || [] }).catch(() => {});
+  if (kind === "toTeacher") await notifyUsers(env, { ...base, key: "pm:t:" + m.id + ":" + (m.v || 1), title: m.dir === "p2t" ? "✉️ رسالة من ولي أمر " + stu : "✉️ " + (m.status === "rejected" ? "رُفضت رسالتك" : "رسالة من الإدارة") + " – " + stu, body: String(m.dir === "t2p" && m.status === "rejected" ? (m.rejectWhy || "") : m.text || "").slice(0, 160) }, { names: [m.teacher] }).catch(() => {});
+  if (kind === "toAdmin") await notifyUsers(env, { ...base, url: "#pm-admin", key: "pm:a:" + m.id + ":" + (m.v || 1), title: m.dir === "t2p" ? "📥 رسالة معلم بانتظار الاعتماد" : "✉️ رسالة ولي أمر – " + stu, body: (m.teacher ? m.teacher + ": " : "") + String(m.text || "").slice(0, 140) }, { roles: ["adm"] }).catch(() => {});
+}
+async function handlePM(req, env, ctx) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  const c = await pmCtx(env, u); if (c.role === "guest") return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({})); const act = String(b.act || "me"); const now = new Date().toISOString();
+  const cfg = (await getDoc(env, "pmcfg/main").catch(() => null)) || {};
+  const allMsgs = async () => (await sbRows(env, "col", ["pmsg"], "id,data")).map(r => ({ ...(r.data || {}), id: r.id.split("/").pop() }));
+  const getMsg = async id => { const d = await getDoc(env, "pmsg/" + String(id || "").replace(/[^A-Za-z0-9_-]/g, "")); return d ? { ...d, id: String(id) } : null; };
+  const save = async m => { const { id, ...d } = m; d.updatedAt = now; await upsert(env, [{ id: "pmsg/" + id, col: "pmsg", data: d, updated_at: now }]); };
+  const studs = async () => (await sbRows(env, "col", ["students"], "id,data")).map(r => ({ ...(r.data || {}), id: r.id.split("/").pop() }));
+  const log = (m, act2, extra) => { m.hist = [...(m.hist || []), { at: now, by: c.name || (c.role === "fam" ? "ولي الأمر" : "إدارة المدرسة"), role: c.role, act: act2, ...(extra || {}) }].slice(-60); };
+  if (act === "me") {
+    const v = await pmVer(env); if (b.v && b.v === v && !b.full) return json({ ok: true, same: true, v });
+    const [tt, S, M] = await Promise.all([pmTT(env), studs(), allMsgs()]);
+    const out = { ok: true, v, role: c.role, name: c.name, famReview: !!cfg.famReview };
+    if (c.role === "teacher") { const secs = tt.byT.get(c.tkey) || new Set();
+      out.students = S.filter(s => secs.has(secOf(s))).map(s => ({ id: s.id, name: s.name || "", sec: secOf(s), secLabel: pmSecLabel(s), guardian: s.guardian || "", relation: s.relation || "", phone: pmMask(s.phone) }));
+      out.secs = [...secs]; }
+    if (c.role === "fam") { const mine = S.filter(s => (u.fam.sids || []).includes(s.id));
+      out.kids = mine.map(s => { const m = tt.bySec.get(secOf(s)) || new Map(); return { id: s.id, name: s.name || "", sec: secOf(s), secLabel: pmSecLabel(s), teachers: [...m.values()].map(x => ({ name: x.t, subj: [...x.s].join("، ") })) }; }); }
+    if (c.role === "admin") { out.students = S.map(s => ({ id: s.id, name: s.name || "", sec: secOf(s), secLabel: pmSecLabel(s), guardian: s.guardian || "", relation: s.relation || "", phone: pmMask(s.phone) }));
+      out.teachers = [...tt.byT.keys()].map(k => { const any = [...tt.bySec.values()].map(m => m.get(k)).find(Boolean); return { key: k, name: any ? any.t : k.slice(2), secs: [...tt.byT.get(k)] }; }); }
+    out.msgs = M.filter(m => pmVisible(m, c, u)).map(m => pmOut(m, c)).sort((a, z) => String(z.createdAt).localeCompare(String(a.createdAt)));
+    return json(out);
+  }
+  if (act === "send") {
+    const text = String(b.text || "").trim().slice(0, 2000); if (!text) return bad("empty");
+    const cat = PM_CATS.includes(b.cat) ? b.cat : (c.role === "fam" ? "inq" : "gen");
+    const att = (Array.isArray(b.att) ? b.att : []).slice(0, 5).filter(a => a && /^[A-Za-z0-9_-]{6,80}$/.test(String(a.id || ""))).map(a => ({ id: String(a.id), name: String(a.name || "ملف").slice(0, 120), type: String(a.type || "").slice(0, 80), size: +a.size || 0 }));
+    const sup = (Array.isArray(b.sup) ? b.sup : []).filter(x => PM_SUP.includes(x));
+    const S = await studs(); const st = S.find(s => s.id === String(b.sid || "")); if (!st) return bad("student", 404);
+    const sec = secOf(st); const tt = await pmTT(env); let teacher = "", dir;
+    if (c.role === "teacher") { if (!(tt.byT.get(c.tkey) || new Set()).has(sec)) return bad("not-your-student", 403); teacher = c.name; dir = "t2p"; }
+    else if (c.role === "fam") { if (!(u.fam.sids || []).includes(st.id)) return bad("not-your-child", 403);
+      const tk = pmTkey(b.teacher || ""); const m = tt.bySec.get(sec); if (!b.teacher || !m || !m.has(tk)) return bad("teacher", 403); teacher = m.get(tk).t; dir = "p2t"; }
+    else { teacher = String(b.teacher || "").slice(0, 80); dir = b.to === "t" ? "a2t" : "a2p"; }
+    const famKeys = [...new Set(await Promise.all([st.phone, st.phone2].filter(Boolean).map(famKey)))];
+    const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const pending = dir === "t2p" || (dir === "p2t" && cfg.famReview);
+    const m = { id, dir, sid: st.id, stu: st.name || "", sec, secLabel: pmSecLabel(st), teacher, tkey: teacher ? pmTkey(teacher) : "", famKeys, cat, text, att, sup: dir === "t2p" ? sup : [],
+      status: pending ? "pending" : "sent", createdAt: now, by: { name: c.name || (c.role === "fam" ? (st.guardian || "ولي الأمر") : "إدارة المدرسة"), role: c.role, pid: u.pid || "" },
+      replyTo: String(b.replyTo || "").slice(0, 40), ...(pending ? {} : { sentAt: now }), v: 1 };
+    log(m, pending ? "إنشاء – بانتظار الاعتماد" : "إرسال"); await save(m);
+    if (ctx) ctx.waitUntil((async () => { if (pending) await pmNotify(env, m, "toAdmin");
+      else if (dir === "p2t") { await pmNotify(env, m, "toTeacher"); await pmNotify(env, m, "toAdmin"); }
+      else if (dir === "a2p") { await pmNotify(env, m, "toParent"); if (teacher) await pmNotify(env, m, "toTeacher"); }
+      else if (dir === "a2t") await pmNotify(env, m, "toTeacher"); })());
+    return json({ ok: true, id, status: m.status });
+  }
+  if (act === "read") {
+    const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 200).map(String); let n = 0; const fld = c.role === "fam" ? "readP" : c.role === "teacher" ? "readT" : "readA";
+    for (const id of ids) { const m = await getMsg(id); if (!m || !pmVisible(m, c, u) || m[fld]) continue;
+      if (c.role === "fam" && m.dir === "p2t") continue; if (c.role === "teacher" && m.dir === "t2p") continue;
+      m[fld] = now; await save(m); n++; }
+    return json({ ok: true, n });
+  }
+  /* ---- the administration ---- */
+  if (c.role !== "admin") return bad("forbidden", 403);
+  if (act === "cfg") { const nc = { ...cfg, famReview: !!b.famReview, updatedAt: now, by: c.name }; await upsert(env, [{ id: "pmcfg/main", col: "pmcfg", data: nc, updated_at: now }]); return json({ ok: true }); }
+  const m = await getMsg(b.id); if (!m) return bad("not found", 404);
+  if (act === "approve") {
+    if (!["pending", "rejected"].includes(m.status)) return bad("state", 409);
+    if (typeof b.text === "string" && b.text.trim() && b.text.trim() !== m.text) { log(m, "تعديل قبل الاعتماد", { old: m.text }); m.text = b.text.trim().slice(0, 2000); }
+    m.status = "sent"; m.approvedAt = now; m.approvedBy = c.name || "إدارة المدرسة"; m.sentAt = now; m.v = (m.v || 1) + 1; log(m, "اعتماد وإرسال"); await save(m);
+    if (ctx) ctx.waitUntil((async () => { if (m.dir === "t2p") { await pmNotify(env, m, "toParent"); } else if (m.dir === "p2t") await pmNotify(env, m, "toTeacher"); })());
+    return json({ ok: true });
+  }
+  if (act === "reject") { if (m.status !== "pending") return bad("state", 409); m.status = "rejected"; m.rejectedAt = now; m.rejectedBy = c.name; m.rejectWhy = String(b.why || "").slice(0, 500); m.v = (m.v || 1) + 1; log(m, "رفض", { why: m.rejectWhy }); await save(m);
+    if (ctx && m.dir === "t2p") ctx.waitUntil(pmNotify(env, m, "toTeacher")); return json({ ok: true }); }
+  if (act === "edit") { const t = String(b.text || "").trim().slice(0, 2000); if (!t) return bad("empty"); log(m, "تعديل", { old: m.text, oldCat: m.cat }); m.text = t; if (PM_CATS.includes(b.cat)) m.cat = b.cat; m.editedAt = now; await save(m); return json({ ok: true }); }
+  if (act === "delete") { if (m.status === "deleted") return json({ ok: true }); log(m, "حذف", { why: String(b.why || "").slice(0, 300), was: m.status }); m.prevStatus = m.status; m.status = "deleted"; m.deletedAt = now; m.deletedBy = c.name; await save(m); return json({ ok: true }); }
+  if (act === "restore") { if (m.status !== "deleted") return bad("state", 409); m.status = m.prevStatus || "pending"; log(m, "استعادة"); await save(m); return json({ ok: true }); }
+  if (act === "note") { m.adminNote = String(b.note || "").slice(0, 800); log(m, "ملاحظة إدارية"); await save(m); return json({ ok: true }); }
+  return bad("act");
+}
+
 /* replies are appended on the server, so a reply can never overwrite or reveal the rest of a thread */
 async function handleFamReply(req, env, ctx) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
@@ -1073,6 +1193,8 @@ async function autoNotify(env, id, d, u) {
       const aud = (d.aud || []).map(a => AUD_ROLE[a]).filter(Boolean);
       await notifyUsers(env, { key: "cal:" + id + ":" + d.start, title: "📆 موعد في الأجندة: " + d.title, body: (d.start || "") + (d.time ? " • " + d.time : ""), url: "#cal", kind: "cal", exp: day(d.end || d.start) || addD(today, 7) }, { roles: aud.length ? aud : ["par", "stu", "tea"], grades: d.grades || [] });
     }
+    /* a plan scheduled for later is announced at its publishing time (by the 5-minute job), not when it is scheduled */
+    if ((t === "wppub" || t === "rwppub") && d.publishAt && Date.parse(d.publishAt) > Date.now() + 6e4) return;
     if ((t === "wppub" || t === "rwppub") && !d.hidden && d.sec) {
       await notifyUsers(env, { key: "wp:" + id, title: "📅 نُشرت الخطة الأسبوعية", body: "خطة الأسبوع " + (d.wk || "") + " لفصل ابنك متاحة الآن، مع الواجبات والاختبارات.", url: "#wp", kind: "plan", exp: addD(today, 7) }, { secs: [d.sec] });
     }
@@ -1103,12 +1225,25 @@ async function calendarDigest(env) {
     if (!groups.has(k)) groups.set(k, { roles: aud.length ? aud : ["par", "stu", "tea"], grades: g, list: [] }); groups.get(k).list.push(e.title + (e.time ? " (" + e.time + ")" : "")); }
   for (const [k, g] of groups) await notifyUsers(env, { key: "calday:" + tom + ":" + k, title: g.list.length > 1 ? `📆 مواعيد الغد (${g.list.length})` : "📆 موعد الغد: " + g.list[0], body: g.list.slice(0, 6).join(" • "), url: "#cal", kind: "cal", exp: tom }, { roles: g.roles, grades: g.grades });
 }
+/* scheduled plans whose time has come: each class's families get their notice (once — the key de-duplicates),
+   and the administration gets ONE notice per week: "the plans are ready to send to the WhatsApp groups" */
+async function wpPubDue(env) {
+  const now = new Date(), from = new Date(now.getTime() - 6 * 3600e3).toISOString(), to = now.toISOString();
+  for (const col of ["wppub", "rwppub"]) {
+    const rows = JSON.parse(await exRaw(env, `col=eq.${col}&data->>publishAt=gte.${encodeURIComponent(from)}&data->>publishAt=lte.${encodeURIComponent(to)}&select=id,data`));
+    const wks = new Set();
+    for (const r of rows) { const d = r.data || {}; if (d.hidden || !d.sec || !d.publishAt || Date.parse(d.publishAt) > Date.now()) continue;
+      await autoNotify(env, r.id, d, null).catch(() => {}); wks.add(d.wk); }
+    for (const wk of wks) await notifyUsers(env, { key: "wpwa:" + col + ":" + wk, title: "📲 خطط الأسبوع " + wk + " نُشرت — جاهزة لجروبات واتساب", body: "رسائل جاهزة لكل فصل؛ اضغط لفتحها وإرسال كل رسالة لجروب الفصل.", url: "#wp-admin-wa", kind: "admin", exp: addD(todayKSA(), 7) }, { roles: ["adm"] }).catch(() => {});
+  }
+}
 async function runQueue(env) {
   await calendarDigest(env).catch(() => {});
   await cvDaily(env).catch(() => {});
   await exDaily(env).catch(() => {});
   await exArchDaily(env).catch(() => {});
   await ssLateDaily(env).catch(() => {});
+  await wpPubDue(env).catch(() => {});
   const rows = JSON.parse(await exRaw(env, "col=eq.ntflog&data->>state=eq.scheduled&select=id,data"));
   for (const r of rows) { const d = r.data || {}; if (d.state !== "scheduled" || !d.at || Date.parse(d.at) > Date.now()) continue;
     await upsert(env, [{ id: r.id, col: "ntflog", data: { ...d, state: "sending" }, updated_at: new Date().toISOString() }]);
@@ -1959,11 +2094,12 @@ async function handleUpload(req, env) {
   const u0 = await who(req, env); const u = await forChess(env, "chess", u0);
   /* administrators upload anything; teachers (e.g. evidence attached to a class-visit report) only
      pictures, PDF and office documents up to 10 MB */
-  if (u.level < LV.interact) return bad("forbidden", 403);
+  if (u.level < LV.interact && !u0.fam) return bad("forbidden", 403);
   const type = (req.headers.get("content-type") || "application/octet-stream").slice(0, 100);
+  if (u.level < LV.interact && !/^(image\/(png|jpe?g|webp|heic)|application\/pdf)$/i.test(type)) return bad("type", 415);
   if (u.level < LV.admin && !/^(image\/(png|jpe?g|webp|gif|heic)|application\/(pdf|msword|vnd\.openxmlformats-officedocument\.[\w.]+|vnd\.ms-(excel|powerpoint)))$/i.test(type)) return bad("type", 415);
   const buf = await req.arrayBuffer();
-  if (buf.byteLength > (u.level < LV.admin ? 10 : 15) * 1024 * 1024) return bad("too_large", 413);
+  if (buf.byteLength > (u.level < LV.interact ? 5 : u.level < LV.admin ? 10 : 15) * 1024 * 1024) return bad("too_large", 413);
   const u8 = new Uint8Array(buf); let s = "";
   for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -2016,6 +2152,7 @@ export default {
         if (p === "/api/chess/register") return await handleChessRegister(req, env);
         if (p === "/api/chess/card") return await handleChessCard(req, env);
         if (p === "/api/extproof") return await handleExtProof(req, env);
+        if (p === "/api/pm") return await handlePM(req, env, ctx);
         if (p === "/api/upload") return await handleUpload(req, env);
         return bad("not found", 404);
       }
