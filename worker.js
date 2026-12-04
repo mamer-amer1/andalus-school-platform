@@ -707,6 +707,8 @@ async function plnGuard(env, id, b, u) {
   if (!PLN_TEACHER_STATUS.includes(d.status)) return bad("forbidden", 403);
   const g = ((await getDoc(env, "pcfg/gate").catch(() => null)) || {})[kind];
   if (plnLocked(g)) return json({ error: "gate-locked", kind }, 423);
+  /* «السماح للمعلم بالتعديل بعد الإرسال» off: once sent, the plan changes only if the admin / supervisor returns it */
+  if (g && g.noEdit && old && ["review", "approved", "published"].includes(old.status)) return json({ error: "sent-locked", kind }, 423);
   /* approval and publishing fields belong to the admin: keep the stored values, whatever the teacher's copy says */
   for (const f of PLN_ADMIN_FIELDS) { if (old && old[f] !== undefined) d[f] = old[f]; else delete d[f]; }
   return null;
@@ -737,13 +739,14 @@ async function plnDue(env) {
 async function plnLateDaily(env) {
   const now = new Date(Date.now() + 3 * 36e5); if (now.getUTCHours() < 9) return;
   const today = now.toISOString().slice(0, 10);
-  const [due, per] = await Promise.all([getDoc(env, "pcfg/due").catch(() => null), getDoc(env, "pcfg/periods").catch(() => null)]);
+  const [due, per, exc] = await Promise.all([getDoc(env, "pcfg/due").catch(() => null), getDoc(env, "pcfg/periods").catch(() => null), getDoc(env, "pcfg/excl").catch(() => null)]);
   for (const k of PLN_KINDS) {
     const dd = String((due || {})[k] || "").slice(0, 10); if (!dd || today <= dd) continue;
     const cur = ((per || {}).cur || {})[k]; if (!cur) continue;
     if (!(await claimOnce(env, "srv/plnlate/" + k + "/" + cur + "/" + today))) continue;
     const late = (await sbRows(env, "col", ["pln"], "id,data")).map(r => r.data || {})
-      .filter(x => x.kind === k && x.period === cur && x.teacher && (!x.status || x.status === "draft" || x.status === "returned"));
+      .filter(x => x.kind === k && x.period === cur && x.teacher && (!x.status || x.status === "draft" || x.status === "returned"))
+      .filter(x => !(((exc || {})[k] || {}).teachers || []).some(t => nName(t) === nName(x.teacher)));   /* excluded teachers get no reminder */
     if (!late.length) continue;
     for (const x of late) await notifyUsers(env, { key: "plnlate:" + k + ":" + cur + ":" + nName(x.teacher) + ":" + today, title: "⏰ " + plnTitle(k) + " متأخرة", body: "لم تُرسل " + plnTitle(k) + " بعد موعد " + dd + ". أرسلها للمراجعة من صفحتك.", url: "#" + plnRoute(k) + "-my", kind: "plan", imp: "high", exp: addD(today, 3) }, { names: [x.teacher] });
     await notifyUsers(env, { key: "plnlate-adm:" + k + ":" + cur + ":" + today, title: "⏰ " + plnTitle(k) + ": متأخرات", body: `${late.length} معلم لم يرسل بعد: ${late.slice(0, 6).map(x => x.teacher).join("، ")}${late.length > 6 ? "…" : ""}`, url: "#" + plnRoute(k) + "-admin-dash", kind: "plan", exp: addD(today, 3) }, { roles: ["adm"] });
