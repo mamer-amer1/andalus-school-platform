@@ -706,9 +706,10 @@ async function plnGuard(env, id, b, u) {
   if (!mine || nName(d.teacher) !== mine || (old && nName(old.teacher) !== mine)) return bad("forbidden", 403);
   if (!PLN_TEACHER_STATUS.includes(d.status)) return bad("forbidden", 403);
   const g = ((await getDoc(env, "pcfg/gate").catch(() => null)) || {})[kind];
-  if (plnLocked(g)) return json({ error: "gate-locked", kind }, 423);
-  /* «السماح للمعلم بالتعديل بعد الإرسال» off: once sent, the plan changes only if the admin / supervisor returns it */
-  if (g && g.noEdit && old && ["review", "approved", "published"].includes(old.status)) return json({ error: "sent-locked", kind }, 423);
+  const reop = !!(g && g.reopen && Object.keys(g.reopen).some(x => nName(x) === mine));   /* reopened for this teacher only (from «المراجعة والنشر») */
+  if (plnLocked(g) && !reop) return json({ error: "gate-locked", kind }, 423);
+  /* «السماح للمعلم بالتعديل بعد الإرسال» off: once sent, the plan changes only if the admin / supervisor returns it or reopens it for him */
+  if (g && g.noEdit && !reop && old && ["review", "approved", "published"].includes(old.status)) return json({ error: "sent-locked", kind }, 423);
   /* approval and publishing fields belong to the admin: keep the stored values, whatever the teacher's copy says */
   for (const f of PLN_ADMIN_FIELDS) { if (old && old[f] !== undefined) d[f] = old[f]; else delete d[f]; }
   return null;
