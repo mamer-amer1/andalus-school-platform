@@ -1646,9 +1646,11 @@ async function exLive(env, force) {
   const comp = (from, to) => exComp(cfg, T, rows, secs, from, to, end, W, K);
   const DOM = ["lesson", "line", "prayer", "clean", "behav"];
   const r1 = v => Math.round(v * 10) / 10; const all = comp(start, end);
-  const row = x => ({ sec: x.sec, label: x.label, grade: x.grade, rank: x.rank, score: r1(x.final), cov: Math.round(x.cov * 100), dom: Object.fromEntries(DOM.map(k => [k, x.dom[k].n ? r1(x.dom[k].adj) : null])) });
-  const bests = {}; for (const dom of DOM) { const c = Object.values(all.out).filter(x => x.dom[dom].n > 0).sort((a, b) => b.dom[dom].adj - a.dom[dom].adj)[0]; if (c) bests[dom] = { sec: c.sec, label: c.label, score: r1(c.dom[dom].adj) }; }
   const ws = exAddD(end, -exDayIdx(end) % 7); const pw = exAddD(ws, -7); const a = comp(ws, exAddD(ws, 4)), b = comp(pw, exAddD(pw, 4)); let improved = null;
+  /* the ranking as it stood at the end of last week: the board's ▲▼ indicator (places gained or lost since then) */
+  const prevR = {}; if (ws > start) { try { comp(start, exAddD(ws, -1)).L.forEach(x => { if (x.rank) prevR[x.sec] = x.rank; }); } catch (e) {} }
+  const row = x => ({ sec: x.sec, label: x.label, grade: x.grade, rank: x.rank, prev: prevR[x.sec] || null, chg: prevR[x.sec] && x.rank ? prevR[x.sec] - x.rank : 0, score: r1(x.final), cov: Math.round(x.cov * 100), dom: Object.fromEntries(DOM.map(k => [k, x.dom[k].n ? r1(x.dom[k].adj) : null])) });
+  const bests = {}; for (const dom of DOM) { const c = Object.values(all.out).filter(x => x.dom[dom].n > 0).sort((a, b) => b.dom[dom].adj - a.dom[dom].adj)[0]; if (c) bests[dom] = { sec: c.sec, label: c.label, score: r1(c.dom[dom].adj) }; }
   for (const x of Object.values(a.out)) { const p0 = b.out[x.sec]; if (x.final == null || !p0 || p0.final == null) continue; const g = x.final - p0.final; if (g > 0 && (!improved || g > improved.gain)) improved = { sec: x.sec, label: x.label, gain: r1(g) }; }
   const data = { ranks: all.L.map(row), bests, improved, weights: W, days: all.days, n: rows.length, src: stamp, calcAt: new Date().toISOString(), at: new Date().toISOString() };
   await upsert(env, [{ id: "expub/live", col: "expub", data, updated_at: data.at }]).catch(() => {});
@@ -1921,26 +1923,35 @@ async function handlePln(req, env, ctx, p) {
   if (u.level < LV.interact) return bad("forbidden", 403);
   const b = await req.json().catch(() => ({}));
   const sc = await plnScope(env, u);
-  if (p === "/api/pln/ss") return json(sc ? { admin: sc.admin, me: sc.me, teachers: sc.names } : { admin: false, me: null });
+  if (p === "/api/pln/ss") {
+    if (!sc) return json({ admin: false, me: null });
+    if (!sc.admin) return json({ admin: false, me: sc.me, teachers: sc.names });
+    /* the admin: every supervisor with his teachers — for «عرض كمشرف» and «إدارة المشرفين» (same assignments as the weekly plan) */
+    const c = await ssCfg(env), ros = await ssRoster(env, false);
+    const sups = Object.entries(c.sups || {}).map(([aid, x]) => ({ aid, name: x.name || "", subj: x.subj || "", subjName: SS_SUBJ[x.subj] || x.subj || "", canApprove: !!x.canApprove, all: !!x.all, active: x.active !== false,
+      teachers: x.all ? null : ros.filter(t => (x.tids || []).includes(t.id)).flatMap(t => [t.name, ...(t.aliases || [])]).filter(Boolean) }));
+    const linked = new Set(Object.values(c.sups || {}).filter(x => x && x.active !== false).flatMap(x => x.tids || []));
+    return json({ admin: true, me: null, teachers: null, sups, unlinked: ros.filter(t => t.active !== false && !linked.has(t.id)).map(t => t.name) });
+  }
   if (p === "/api/pln/review") {           /* a note • return for editing • approve (only if allowed) — the supervisor's teachers only */
     if (!sc) return bad("forbidden", 403);
     const id = "pln/" + String(b.id || "").replace(/^pln\//, ""); if (!/^pln\/[A-Za-z0-9_-]{1,120}$/.test(id)) return bad("bad id");
     const d = await getDoc(env, id).catch(() => null); if (!d || !PLN_KINDS.includes(d.kind) || d.status === "deleted") return bad("not found", 404);
     if (!plnInScope(sc, d.teacher)) return bad("not your teacher", 403);
-    const act = b.act; if (!["note", "revise", "approve"].includes(act)) return bad("bad act");
+    const act = b.act; if (!["note", "reviewed", "revise", "approve"].includes(act)) return bad("bad act");
     if (act === "approve" && !sc.admin && !sc.me.canApprove) return bad("approval not allowed", 403);
-    if (act !== "note" && !["review", "returned", "draft"].includes(d.status || "draft")) return bad("bad state", 409);
-    const note = String(b.note || "").trim().slice(0, 1500); if (act !== "approve" && note.length < 3) return bad("note required");
+    if ((act === "revise" || act === "approve") && !["review", "returned", "draft"].includes(d.status || "draft")) return bad("bad state", 409);
+    const note = String(b.note || "").trim().slice(0, 1500); if ((act === "note" || act === "revise") && note.length < 3) return bad("note required");
     const at = new Date().toISOString(), by = (u.tok && u.tok.n) || "الإدارة", role = sc.admin ? "الإدارة" : "المشرف التخصصي";
-    const res = { note: "ملاحظة", revise: "أُعيدت للتعديل", approve: "اعتماد" }[act];
+    const res = { note: "ملاحظة", reviewed: "تمت المراجعة", revise: "أُعيدت للتعديل", approve: "اعتماد" }[act];
     const up = [[["ssNotes"], [...(Array.isArray(d.ssNotes) ? d.ssNotes : []), { at, by, role, act, note }].slice(-60)],
-      [["hist"], [...(Array.isArray(d.hist) ? d.hist : []), { at, by: role + ": " + by, from: d.status || "draft", to: act === "note" ? (d.status || "draft") : act === "revise" ? "returned" : "approved", note: note || res }].slice(-60)], [["updatedAt"], at]];
+      [["hist"], [...(Array.isArray(d.hist) ? d.hist : []), { at, by: role + ": " + by, from: d.status || "draft", to: act === "note" || act === "reviewed" ? (d.status || "draft") : act === "revise" ? "returned" : "approved", note: note || res }].slice(-60)], [["updatedAt"], at]];
     if (act === "revise") up.push([["status"], "returned"], [["note"], note]);
     if (act === "approve") up.push([["status"], "approved"], [["approvedAt"], at], [["approvedBy"], role + ": " + by], [["note"], ""], [["hold"], null]);
     const r = await patchDoc(env, id, "pln", up); if (r && r.busy) return bad("busy, retry", 409);
     if (act === "approve") await plnAfter(env, id).catch(() => {});
     const doc = await getDoc(env, id);
-    if (act === "note") ctx && ctx.waitUntil(notifyUsers(env, { key: "plnnote:" + id + ":" + at, title: "📝 ملاحظة على " + plnTitle(d.kind), body: `${role} (${by}): ${note}`.slice(0, 220), url: "#" + plnRoute(d.kind) + "-my", kind: "plan", exp: addD(todayKSA(), 14) }, { names: [d.teacher] }).catch(() => {}));
+    if (act === "note" || act === "reviewed") ctx && ctx.waitUntil(notifyUsers(env, { key: "plnnote:" + id + ":" + at, title: (act === "reviewed" ? "✅ تمت مراجعة " : "📝 ملاحظة على ") + plnTitle(d.kind), body: `${role} (${by}): ${note || res}`.slice(0, 220), url: "#" + plnRoute(d.kind) + "-my", kind: "plan", exp: addD(todayKSA(), 14) }, { names: [d.teacher] }).catch(() => {}));
     else ctx && ctx.waitUntil(autoNotify(env, id, doc, u));
     return json({ ok: true, doc });
   }
