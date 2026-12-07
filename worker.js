@@ -1463,13 +1463,14 @@ const CV_OBJ = ["domains", "ev", "applied", "card"];
 /* «بطاقة الملاحظة الصفية 1448هـ»: the score and the grade are recomputed here from the paragraph levels (1–4), never trusted from the page */
 /* paragraph thresholds (observations checked → level 1–4); paragraphs 6, 14, 16 have 4 observations: 1/2/3/4
    (they had inherited the 5–6-observation thresholds of their indicator, so they could never reach the top levels) */
-const CV_TH = { p1: [3, 5, 6], p2: [3, 5, 6], p3: [3, 5, 6], p4: "pick", p5: [3, 5, 6], p6: [2, 3, 4], p7: [3, 4, 5], p8: [3, 5, 6], p9: [2, 3, 4], p10: [2, 3, 4], p11: [3, 5, 6], p12: [3, 4, 5], p13: [3, 5, 6], p14: [2, 3, 4], p15: [3, 4, 5], p16: [2, 3, 4], p17: [3, 5, 6] };
+const CV_TH = { p1: [3, 5, 6], p2: [3, 5, 6], p3: [3, 5, 6], p4: "pick", p5: [3, 5, 6], p6: [2, 3, 4], p7: [3, 4, 5], p8: [3, 5, 6], p9: [1, 1, 1], p10: [2, 3, 4], p11: [3, 5, 6], p12: [3, 4, 5], p13: [3, 5, 6], p14: [2, 3, 4], p15: [3, 4, 5], p16: [2, 3, 4], p17: [3, 5, 6] };
 const cvLvOf = (k, o) => { const t = CV_TH[k]; if (!t || !Array.isArray(o)) return 0; if (t === "pick") return o.length ? Math.min(4, (+o[0] || 0) + 1) : 0; const n = o.length; return n >= t[2] ? 4 : n >= t[1] ? 3 : n >= t[0] ? 2 : n > 0 ? 1 : 0; };
 const cvGradeOf = pct => pct == null || pct === "" ? "" : pct >= 90 ? "متميز" : pct >= 75 ? "متقدم" : pct >= 60 ? "متمكن" : pct >= 45 ? "مبتدئ" : "غير مرضٍ";
 /* «بطاقة الملاحظة الصفية 1448هـ»: the levels follow the checked observations (unless the evaluator set the level by hand),
    and the score / grade are recomputed here, never trusted from the page. Total = sum of the 17 levels out of 68. */
 function cvCardFix(rep) { if (!rep || rep.rubric !== "c1448") return rep; const d = rep.domains && typeof rep.domains === "object" ? rep.domains : {}; const card = rep.card && typeof rep.card === "object" ? rep.card : {}; const lv = {}; let sum = 0, n = 0;
   for (let i = 1; i <= 17; i++) { const k = "p" + i; const c = card[k]; let v = Math.round(+d[k] || 0);
+    if (c && c.na) continue;
     if (c && Array.isArray(c.o) && !c.m) { const a = cvLvOf(k, c.o); if (a) v = a; }
     if (v >= 1 && v <= 4) { lv[k] = v; sum += v; n++; } }
   const pct = n ? Math.round(sum / (4 * n) * 100) : null;
@@ -1493,6 +1494,7 @@ function cvUnify(v) {
     const pct = sc.length ? Math.round(sc.reduce((a, x) => a + x, 0) / sc.length) : "";
     rep.rubric = "c1448"; rep.domains = dom; rep.score = pct; rep.rating = cvGradeOf(pct === "" ? null : pct);
     rep.card = L.length === 1 ? (L[0].card || {}) : {};
+    rep.na = []; for (let i = 1; i <= 17; i++) { const k = "p" + i; if (!dom[k] && L.some(e => ((e.card || {})[k] || {}).na)) rep.na.push(k); }
   }
   for (const k of CV_EV_TEXT) { const vals = [...new Set(L.map(e => String(e[k] || "").trim()).filter(Boolean))]; if (vals.length) rep[k] = vals.join("\n"); else if (L.length) delete rep[k]; }
   rep.evN = L.length; rep.evT = all.length;
