@@ -1935,6 +1935,19 @@ async function handlePln(req, env, ctx, p) {
     const linked = new Set(Object.values(c.sups || {}).filter(x => x && x.active !== false).flatMap(x => x.tids || []));
     return json({ admin: true, me: null, teachers: null, sups, unlinked: ros.filter(t => t.active !== false && !linked.has(t.id)).map(t => t.name) });
   }
+  if (p === "/api/pln/cover") {            /* a teacher entered a shared subject+grade: tell the colleagues who share it (text built here from his saved rows) */
+    const id = "pln/" + String(b.id || "").replace(/^pln\//, ""); if (!/^pln\/[A-Za-z0-9_-]{1,120}$/.test(id)) return bad("bad id");
+    const d = await getDoc(env, id).catch(() => null); if (!d || !PLN_KINDS.includes(d.kind) || d.status === "deleted") return bad("not found", 404);
+    if (nName(d.teacher) !== nName((u.tok && u.tok.n) || "") && u.level < LV.admin) return bad("not your plan", 403);
+    const have = new Set((Array.isArray(d.rows) ? d.rows : []).filter(r => r && r.g && r.s && Object.entries(r).some(([k, v]) => !["g", "s"].includes(k) && String(v || "").trim())).map(r => r.g + "|" + r.s));
+    const today = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10); let sent = 0;
+    for (const x of (Array.isArray(b.pairs) ? b.pairs : []).slice(0, 30)) {
+      const g = String((x && x.g) || "").slice(0, 60), s = String((x && x.s) || "").slice(0, 80); if (!have.has(g + "|" + s)) continue;
+      const names = [...new Set((Array.isArray(x.to) ? x.to : []).map(n => String(n || "").slice(0, 60)).filter(n => n && nName(n) !== nName(d.teacher)))].slice(0, 10);
+      for (const n of names) { await notifyUsers(env, { key: "plncov:" + d.kind + ":" + (d.period || "") + ":" + nName(n) + ":" + g + ":" + s, title: "🤝 " + plnTitle(d.kind) + ": أدخلها زميلك", body: `تم إدخال ${plnTitle(d.kind)} لمادة ${s} – ${g} من قبل زميلك أ. ${d.teacher}. لا يلزمك إدخالها، ولا يمكن إدخالها مرة أخرى.`, url: "#" + plnRoute(d.kind) + "-my", kind: "plan", exp: addD(today, 21) }, { names: [n] }); sent++; }
+    }
+    return json({ ok: true, sent });
+  }
   if (p === "/api/pln/review") {           /* a note • return for editing • approve (only if allowed) — the supervisor's teachers only */
     if (!sc) return bad("forbidden", 403);
     const id = "pln/" + String(b.id || "").replace(/^pln\//, ""); if (!/^pln\/[A-Za-z0-9_-]{1,120}$/.test(id)) return bad("bad id");
