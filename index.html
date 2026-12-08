@@ -3728,14 +3728,14 @@ const ppVisNote=k=>{ const t=ppVisT(k), p=ppVisP(k); const ac=ppAccNo(k);
   const accN=ac.length?`<div class="note warn small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>🔒 ${ac.length} ${ac.length>2&&ac.length<11?"حسابات":"حساب"} لا تشمل خدماتها ${esc(PK[k].title)}:</b><span>${esc(ac.map(a=>a.name||a.phone||"").join("، "))} — يظهر لهم «هذا القسم غير مفعّل لحسابك».</span><button class="btn sm primary" data-vis="a">➕ إضافتها لخدمات حساباتهم</button></div>`:"";
   if(t&&p) return accN; return `<div class="note bad small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>⚠️ ${esc(PK[k].title)} ${!t&&!p?"مخفية عن المعلمين وعن أولياء الأمور":!t?"مخفية عن المعلمين":"غير منشورة لأولياء الأمور"}.</b><span>${!t?"لا تظهر للمعلمين في «خدماتي» ولا تُفتح لهم. ":""}${!p?"أولياء الأمور يرون «هذا القسم غير متاح حالياً» حتى لو نُشرت الخطط.":""}</span>${!t?`<button class="btn sm primary" data-vis="t">👨‍🏫 إظهارها للمعلمين</button>`:""}${!p?`<button class="btn sm primary" data-vis="p">👪 نشرها لأولياء الأمور</button>`:""}</div>${accN}`; };
 function ppAdmin(el,k,tab){ const M=PK[k]; if(!PP_ADM_TABS.some(t=>t[0]===tab)) tab="dash";
-  const F=S["ppM_"+k]=S["ppM_"+k]||{}; if(!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k); const per=F.per; const P=pPeriods(k).find(p=>p.id===per)||{};
+  const F=S["ppM_"+k]=S["ppM_"+k]||{}; if(!F.perU||!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k); const per=F.per; const P=pPeriods(k).find(p=>p.id===per)||{};
   el.innerHTML=`<div class="stack"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 class="h2">بوابة الإدارة</h2><div class="small muted">${esc(cmWho()||"إدارة المدرسة")} • مدير</div></div>
       <div class="row"><input class="in" id="ppAq" placeholder="🔍 بحث: معلم، مادة، صف" value="${esc(F.q||"")}" style="width:min(320px,70vw)"><label class="small" for="ppAper">${k==="tasks"?"الفصل الدراسي":"الفترة"}</label><select class="in" id="ppAper" style="width:auto">${pPeriods(k).map(p=>`<option value="${esc(p.id)}" ${p.id===per?"selected":""}>${esc(p.name)}${p.id===pCur(k)?" (الحالية)":""}${p.archived?" (مؤرشفة)":""}</option>`).join("")}</select><button class="btn sm ghost" id="ppAgate" title="التحكم في فتح الخطة وإغلاقها للمعلمين" style="padding:2px 4px">${ppGatePill(k)}</button><button class="btn sm ghost" id="ppAparts" title="تقسيم مادة إلى أقسام لنفس المعلمين (مثل: إسلامية 1 / إسلامية 2)">🧩 تقسيم المواد${Object.keys(ppPartsMap(k)).filter(x=>ppParts(k,x).length>1).length?` <span class="pill">${Object.keys(ppPartsMap(k)).filter(x=>ppParts(k,x).length>1).length}</span>`:""}</button><button class="btn sm ghost" id="ppAex" title="معلمون ومواد لا تُطلب منهم هذه الخطة">🚫 الاستثناءات${ppExcl(k).t.length+ppExcl(k).s.length?` <span class="pill">${ppExcl(k).t.length+ppExcl(k).s.length}</span>`:""}</button></div></div>
     <div class="subtabs" role="tablist">${PP_ADM_TABS.map(([t,l])=>`<button role="tab" aria-selected="${t===tab}" class="${t===tab?"on":""}" data-pat="${t}">${l}</button>`).join("")}</div>
     ${ppVisNote(k)}${P.archived?`<div class="note warn small">🗄 «${esc(P.name)}» مؤرشفة: لا تظهر لأولياء الأمور. يمكن استعادتها من «الفترات والمواعيد والأرشيف».</div>`:""}<div id="ppAdm" class="stack"></div></div>`;
   const q=x=>el.querySelector(x); const re=()=>ppAdmin(el,k,tab);
   el.querySelectorAll("[data-pat]").forEach(b=>b.onclick=()=>{ location.hash="#"+M.route+"-admin-"+b.dataset.pat; });
-  q("#ppAper").onchange=e=>{ F.per=e.target.value; F.sel=new Set(); re(); };
+  q("#ppAper").onchange=e=>{ F.per=e.target.value; F.perU=1; F.sel=new Set(); re(); };
   q("#ppAgate").onclick=()=>ppGateWin(k,re);
   q("#ppAex").onclick=()=>ppExclModal(k,re); q("#ppAparts").onclick=()=>ppPartsModal(k,re);
   el.querySelectorAll("[data-vis]").forEach(b=>b.onclick=async()=>{ try{ if(b.dataset.vis==="a"){ const L=ppAccNo(k); for(const a of L){ await accSave({...JSON.parse(JSON.stringify(a)),services:[...a.services,PK[k].route]},"إضافة «"+PK[k].title+"» لخدمات الحساب"); } toast(`أُضيفت ${PK[k].title} لـ ${L.length} حساب — تظهر لهم بعد تحديث الصفحة`); } else if(b.dataset.vis==="t"){ await ppShowT(k); toast(PK[k].title+" ظاهرة الآن للمعلمين في «خدماتي»"); } else { await ppShowP(k); toast(PK[k].title+" منشورة الآن لأولياء الأمور"); } re(); }catch(e){ toast("تعذّر الحفظ","bad"); } });
@@ -3898,7 +3898,7 @@ function ppPerTab(el,k){ const M=PK[k], U=ppPU(k); const re=()=>renderPlans(k,"a
     const G=pT(pcf("gate")||{}); G[k]={...(G[k]||{}),mode:"auto"}; await ppCfgSave("gate",G);
     try{ await window.andalusApi("/api/push/send",{title:"📚 فُتح إدخال "+M.title+": "+name,body:"أدخل خطتك وأرسلها للمراجعة قبل "+fmtDT(D.dueAt)+".",url:"#"+M.route+"-my",imp:"high",kind:"plan",to:{roles:["tea"]},at:Date.parse(D.openAt)>Date.now()+6e4?D.openAt:""}); }catch(e){}
     try{ if(await ppShowT(k)) toast(M.title+" أصبحت ظاهرة للمعلمين في «خدماتي»"); }catch(e){}
-    S["ppM_"+k].per=id; toast(`فُتحت «${name}» — ${Date.parse(D.openAt)>Date.now()?"يُبلَّغ المعلمون "+fmtDT(D.openAt):"وأُبلغ المعلمون"}`); re(); };
+    S["ppM_"+k].per=id; S["ppM_"+k].perU=1; toast(`فُتحت «${name}» — ${Date.parse(D.openAt)>Date.now()?"يُبلَّغ المعلمون "+fmtDT(D.openAt):"وأُبلغ المعلمون"}`); re(); };
   el.querySelectorAll("[data-dt]").forEach(b=>b.onclick=()=>ppPerDates(k,b.dataset.dt,re));
   el.querySelector("#ppPers2").onclick=()=>ppPeriodsModal(k,re);
   el.querySelectorAll("[data-cur]").forEach(b=>b.onclick=async()=>{ const P=pT(pcf("periods")||{}); P.cur={...(P.cur||{}),[k]:b.dataset.cur}; const LL=pT(pPeriods(k)); const it=LL.find(x=>x.id===b.dataset.cur); if(it) it.archived=false; P[k]=LL; await ppCfgSave("periods",P); if(it&&(it.openAt||it.dueAt)) await ppApplyPeriod(k,it); toast("أصبحت «"+pPerName(k,b.dataset.cur)+"» الحالية"); re(); });
@@ -3952,7 +3952,7 @@ function ppLog(el,k){ const M=PK[k]; const F=S["ppL_"+k]=S["ppL_"+k]||{per:"",q:
   el.innerHTML=`<section class="panel stack" style="gap:10px"><div class="row" style="justify-content:space-between"><b>🕘 سجل ${esc(M.title)} (${L.length})</b><div class="row" style="gap:6px"><select class="in" id="lgP" style="width:auto"><option value="">كل الفترات</option>${pPeriods(k).map(p=>`<option value="${esc(p.id)}" ${F.per===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select><input class="in" id="lgQ" placeholder="بحث في السجل…" value="${esc(F.q)}" style="max-width:220px"><button class="btn sm" id="lgX">⬇️ Excel</button></div></div>
     <div class="small muted">كل تغيير على الخطط يُسجَّل: الإنشاء والإرسال والتعديل والاعتماد والإعادة والنشر وإلغاؤه والجدولة والحذف والاستعادة وملاحظات المشرفين.</div>
     ${rows.length?`<div class="tbl-wrap"><table class="pp-tbl"><thead><tr>${H.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.slice(0,300).map(r=>`<tr>${r.map(c=>`<td class="small">${esc(String(c))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${rows.length>300?`<div class="small muted">يُعرض أحدث 300 سجل؛ ملف Excel يضم الكل.</div>`:""}`:'<div class="empty small">لا توجد سجلات.</div>'}</section>`;
-  el.querySelector("#lgP").onchange=e=>{ F.per=e.target.value; ppLog(el,k); };
+  el.querySelector("#lgP").onchange=e=>{ F.per=e.target.value; F.perU=1; ppLog(el,k); };
   el.querySelector("#lgQ").oninput=e=>{ F.q=e.target.value; clearTimeout(S.lgT); S.lgT=setTimeout(()=>{ ppLog(el,k); const i=el.querySelector("#lgQ"); i.focus(); i.setSelectionRange(i.value.length,i.value.length); },300); };
   el.querySelector("#lgX").onclick=()=>xlsxOut(`سجل ${M.title}.xlsx`,[{name:"السجل",rows:[H,...rows]}]).catch(()=>toast("تعذّر تجهيز ملف Excel","bad")); }
 /* subject supervisors: their teachers' plans — notes, return for editing, approval when allowed */
@@ -3970,7 +3970,7 @@ function ppSS(el,k){ const M=PK[k]; const R=S.ppSSme;
   if(R===undefined){ el.innerHTML='<div class="empty">جارٍ التحقق من الصلاحيات…</div>'; return; }
   if(!R){ el.innerHTML=`<section class="panel"><div class="note warn small">هذا الحساب غير مرتبط بأي تخصص بعد. تحدّد الإدارة المشرفين ومعلميهم من «الخطة الأسبوعية ← المشرفون التخصصيون»، ويُطبَّق الإسناد نفسه هنا.</div></section>`; return; }
   const sc=ppSSscope(R); const adm=sc.admin&&!sc.as; const tab=S.ppSStab&&!(S.ppSStab==="adm"&&!adm)?S.ppSStab:(adm?"adm":"dash");
-  const F=S["ppSS_"+k]=S["ppSS_"+k]||{}; if(!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k);
+  const F=S["ppSS_"+k]=S["ppSS_"+k]||{}; if(!F.perU||!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k);
   el.innerHTML=`<div class="stack ssx" style="gap:12px"><section class="panel ss-hero"><div><small>${esc(S.site.schoolName||"مدارس الأندلس الأهلية")}</small><h2>🎓 ${adm?"المشرفون التخصصيون":"لوحة المشرف التخصصي"}</h2><p>${sc.me?`${esc(sc.me.name)} • مشرف ${esc(sc.me.subjName||"")} • ${sc.teachers?ppSSrows(k,F.per,sc).length+" معلم":"جميع المعلمين"} • ${sc.me.canApprove?"يملك صلاحية الاعتماد":"بدون صلاحية اعتماد"}`:"متابعة مركزية لجميع التخصصات والمعلمين والخطط"}</p></div>
       ${R.admin?`<label class="small">عرض كمشرف<select class="in" id="pxAs" style="width:auto"><option value="">— الإدارة (كل التخصصات) —</option>${(R.sups||[]).map(x=>`<option value="${esc(x.aid)}" ${S.ppSSas===x.aid?"selected":""}>${esc(x.name)} – ${esc(x.subjName||"")}</option>`).join("")}</select></label>`:""}</section>
     <nav class="chips">${[...(adm?[["adm","⚙️ إدارة المشرفين"]]:[]),["dash","📊 لوحة المتابعة"],["hist","📈 سجل المعلمين"],["rep","📑 التقارير"]].map(([t,l])=>`<button class="chip ${tab===t?"on":""}" data-pxt="${t}">${l}</button>`).join("")}</nav><div id="pxB"></div></div>`;
@@ -3999,7 +3999,7 @@ function ppSSdash(el,k,sc,re){ const F=S["ppSS_"+k]; const per=F.per; const all=
       <div class="ss-pr"><div class="ss-bar sm"><span style="width:${r.pr.pairs.length?Math.round(r.pr.done/r.pr.pairs.length*100):0}%"></span></div><small>${r.pr.done}/${r.pr.pairs.length} ${k==="tasks"?"مادة/صف":"مادة/صف"}</small></div>
       <div class="ss-rv">${lr?`<span class="pill ${(PP_SS_RES[lr.act]||PP_SS_RES.note)[1]}">${(PP_SS_RES[lr.act]||PP_SS_RES.note)[0]}</span><small>${esc(lr.by||"")} • ${esc(fmtDT(lr.at))}</small>`:'<small class="muted">لم تُراجع</small>'}</div>
       <div class="ss-act">${r.d?`<button class="btn sm" data-pxo="${esc(r.d.id)}">📄 فتح الخطة</button><button class="btn sm primary" data-pxr="${esc(r.d.id)}">📝 مراجعة</button>`:'<span class="small muted">لم يُنشئ خطته بعد</span>'}</div></div>`; }).join("")||'<div class="empty">لا توجد خطط مطابقة.</div>'}</div>`;
-  el.querySelector("#pxP").onchange=e=>{ F.per=e.target.value; re(); };
+  el.querySelector("#pxP").onchange=e=>{ F.per=e.target.value; F.perU=1; re(); };
   el.querySelectorAll("[data-pxf]").forEach(s=>{ const h=()=>{ F[s.dataset.pxf]=s.value; if(s.tagName==="INPUT"){ clearTimeout(S.pxT); S.pxT=setTimeout(()=>{ ppSSdash(el,k,sc,re); const i=el.querySelector('[data-pxf="q"]'); i.focus(); i.setSelectionRange(i.value.length,i.value.length); },300); } else ppSSdash(el,k,sc,re); }; s.tagName==="INPUT"?s.oninput=h:s.onchange=h; });
   const byId=id=>all.find(r=>r.d&&r.d.id===id);
   el.querySelectorAll("[data-pxo]").forEach(b=>b.onclick=()=>{ const r=byId(b.dataset.pxo); ppPreview(k,per,[r.d],"خطة أ. "+r.n+" – عرض للمراجعة فقط"); });
@@ -4042,29 +4042,29 @@ function ppWirePick(el,F,re){ el.querySelectorAll("[data-pg]").forEach(b=>b.oncl
 function ppSavePick(F){ if(!F.g) return; try{ const wp=JSON.parse(localStorage.getItem("wpPick")||"{}")||{}; wp.g=GRADES.indexOf(F.g)+1; if(F.sec) wp.s=F.sec; else if(wp.s&&!String(wp.s).startsWith(wp.g+"-")) delete wp.s; wp.w=null; localStorage.setItem("wpPick",JSON.stringify(wp)); }catch(e){} }
 function ppPublic(el,k){ const pubs=per=>plnOf(k,per).filter(x=>(x.pubRows||[]).length&&x.hidden!==true&&x.status!=="deleted");
   const F=S["ppF_"+k]=S["ppF_"+k]||{}; const withData=pPeriods(k).filter(p=>!p.archived&&pubs(p.id).length);
-  if(!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pubs(pCur(k)).length?pCur(k):((withData[withData.length-1]||{}).id||pCur(k));
+  if(!F.perU||!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pubs(pCur(k)).length?pCur(k):((withData[withData.length-1]||{}).id||pCur(k));
   ppPick(F); const docs=pubs(F.per); const D=dz(k); const other=k==="tasks"?"review":"tasks";
   const bar=`<div class="row pp-pick-foot"><b>${k==="tasks"?"الفصل الدراسي":"الاختبار"}</b><select class="in" id="ppPer" style="width:auto" aria-label="الفترة">${pPeriods(k).map(p=>`<option value="${esc(p.id)}" ${p.id===F.per?"selected":""}>${esc(p.name)}${pubs(p.id).length?"":" (لم تُنشر)"}</option>`).join("")}</select><span style="flex:1"></span>${docs.length?`<button class="btn sm ghost" id="ppPdf">⬇️ تنزيل PDF</button>`:""}</div>
     <nav class="pp-jump" aria-label="خطط هذا الفصل"><a href="#wp">📅 الخطة الأسبوعية</a><a href="#${PK.review.route}" class="${k==="review"?"on":""}">📚 خطة المراجعة</a><a href="#${PK.tasks.route}" class="${k==="tasks"?"on":""}">🧩 المهام الأدائية</a></nav>`;
   el.innerHTML=`${ppPickBar(F,k,bar)}<section class="panel stack" style="gap:12px">${ppDoc(k,F.per,docs,D,{pub:true,grade:F.g,sec:F.sec,emptyMsg:"لم تُنشر "+PK[k].title+" لهذه الفترة بعد."})}</section>`;
   const re=()=>ppPublic(el,k); ppWirePick(el,F,re);
-  el.querySelector("#ppPer").onchange=e=>{ F.per=e.target.value; re(); };
+  el.querySelector("#ppPer").onchange=e=>{ F.per=e.target.value; F.perU=1; re(); };
   el.querySelector("#ppPdf")?.addEventListener("click",()=>ppPdf(k,F.per,docs,D,{pub:true,grade:F.g,sec:F.sec},`${PK[k].title} - ${pPerName(k,F.per)}${F.g?" - "+F.g:""}${F.sec?" - "+ppSecLabel(F.sec):""}.pdf`));
   if((S.plans||[]).some(x=>x.kind===k&&x.published!==false)){ const d=document.createElement("div"); el.append(d); plPublic(d,k); } }
 /* ---- admin: all plans of all teachers (every status), for follow-up ---- */
-function ppAll(el,k){ const F=S["ppA_"+k]=S["ppA_"+k]||{st:""}; if(!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k); ppPick(F);
+function ppAll(el,k){ const F=S["ppA_"+k]=S["ppA_"+k]||{st:""}; if(!F.perU||!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k); ppPick(F);
   const all=plnOf(k,F.per).filter(d=>(d.rows||[]).some(r=>ppFilled(k,r))); const docs=all.filter(d=>!F.st||(d.status||"draft")===F.st);
   const bar=`<div class="row pp-pick-foot"><b>الفترة</b><select class="in" id="ppPer" style="width:auto">${pPeriods(k).map(p=>`<option value="${esc(p.id)}" ${p.id===F.per?"selected":""}>${esc(p.name)}</option>`).join("")}</select><div class="chips"><button class="chip sm ${!F.st?"on":""}" data-ast="">كل الحالات (${all.length})</button>${Object.entries(PST).map(([s,[l,,ic]])=>`<button class="chip sm ${F.st===s?"on":""}" data-ast="${s}">${ic} ${l} (${all.filter(d=>(d.status||"draft")===s).length})</button>`).join("")}</div><span style="flex:1"></span><button class="btn sm ghost" id="ppPdf">⬇️ PDF</button></div>`;
   el.innerHTML=`${ppPickBar(F,k,bar)}<div class="note info small">🗂️ عرض الإدارة: جميع خطط المعلمين بكل حالاتها (مسودة، قيد المراجعة، معتمدة، منشورة) كما ستظهر لأولياء الأمور، مع حالة كل معلم بجوار اسمه. للاعتماد والنشر استخدم «المتابعة والاعتماد».</div><section class="panel stack" style="gap:12px">${ppDoc(k,F.per,docs,dz(k),{grade:F.g,sec:F.sec,stat:true,emptyMsg:"لا توجد خطط مُدخلة مطابقة."})}</section>`;
-  const re=()=>ppAll(el,k); ppWirePick(el,F,re); el.querySelector("#ppPer").onchange=e=>{ F.per=e.target.value; re(); };
+  const re=()=>ppAll(el,k); ppWirePick(el,F,re); el.querySelector("#ppPer").onchange=e=>{ F.per=e.target.value; F.perU=1; re(); };
   el.querySelectorAll("[data-ast]").forEach(b=>b.onclick=()=>{ F.st=b.dataset.ast; re(); });
   el.querySelector("#ppPdf").onclick=()=>ppPdf(k,F.per,docs,dz(k),{grade:F.g,sec:F.sec},`${PK[k].title} (الإدارة) - ${pPerName(k,F.per)}.pdf`); }
 
 /* ---- teacher: my plan ---- */
 function ppMy(el,k){ const me=staffProf(); const act=S.ppAct&&S.ppAct.k===k?S.ppAct.name:""; const name=act||(me&&me.name)||"";
-  if(!name){ el.innerHTML=`<section class="panel stack" style="gap:10px"><h2 class="sec-title" style="margin:0">✍️ خطتي</h2><div class="note info">ادخل بحسابك الموحّد (رقم الجوال ورمز الدخول) لإدخال خطتك ومتابعة اعتمادها. الحساب نفسه يعمل في الخطة الأسبوعية وخطة المراجعة والمهام الأدائية.</div><div><a class="btn primary" href="#login" id="ppLog">🔐 دخول المعلمين</a></div></section>`; el.querySelector("#ppLog").onclick=()=>{ try{ sessionStorage.setItem("afterLogin","#"+PK[k].route+"-my"); }catch(e){} }; return; }
+  if(!name){ el.innerHTML=`<section class="panel stack" style="gap:10px"><h2 class="sec-title" style="margin:0">✍️ خطتي</h2><div class="note info">ادخل بحسابك الموحّد (رقم الجوال ورمز الدخول) لإدخال خطتك ومتابعة اعتمادها. الحساب نفسه يعمل في الخطة الأسبوعية وخطة المراجعة والمهام الأدائية.</div><div><a class="btn primary" href="#login" id="ppLog">🔐 دخول المعلمين</a></div></section>`; el.querySelector("#ppLog").onclick=()=>{ try{ sessionStorage.setItem("afterLogin","#"+PK[k].route+"-my"); localStorage.setItem("lgTab","staff"); }catch(e){} }; return; }
   if(!act&&!ppSvc(k)){ el.innerHTML='<div class="empty">هذه الخدمة غير مفعّلة لحسابك. تواصل مع الإدارة لتفعيلها.</div>'; return; }
-  const F=S["ppMy_"+k]=S["ppMy_"+k]||{}; if(!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k); const per=F.per; const id=`${k}-${per}-${tKey(name)}`;
+  const F=S["ppMy_"+k]=S["ppMy_"+k]||{}; if(!F.perU||!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k); const per=F.per; const id=`${k}-${per}-${tKey(name)}`;
   const saved=(S.pln||[]).find(x=>x.id===id); S.ppW=S.ppW||{}; let W=S.ppW[id];
   if(!W||(!W.dirty&&(!saved||W.base!==saved.updatedAt))) W=S.ppW[id]={rows:pT((saved&&saved.rows)||[]),base:saved&&saved.updatedAt,dirty:false};
   const A=pAllowed(k,name); const st=(saved&&saved.status)||"draft"; const C=PK[k].cols;
@@ -4075,7 +4075,7 @@ function ppMy(el,k){ const me=staffProf(); const act=S.ppAct&&S.ppAct.k===k?S.pp
       <div class="note warn"><b>🔒 ${plnLockedC(k)?esc(G.t):"أُرسلت الخطة، والتعديل بعد الإرسال غير مسموح"}</b><br>الخطة للعرض فقط؛ لا يمكن إدخالها أو تعديلها أو إرسالها الآن. ${G.k==="soon"?"تُفتح للإدخال في الموعد المحدد.":"إذا احتجت إلى تعديل فتواصل مع الإدارة لتعيد فتحها لك."}</div>
       ${saved&&st==="returned"&&saved.note?`<div class="note bad small"><b>↩️ ملاحظة الإعادة:</b> ${esc(saved.note)}</div>`:""}
       ${has?ppDoc(k,per,[saved],dz(k),{emptyMsg:""})+`<div class="row"><button class="btn sm ghost" id="ppRoPdf">⬇️ تحميل خطتي PDF</button></div>`:'<div class="empty small">لا توجد خطة مُدخلة لهذه الفترة.</div>'}</section>`;
-    el.querySelector("#ppRoPer")?.addEventListener("change",e=>{ F.per=e.target.value; ppMy(el,k); });
+    el.querySelector("#ppRoPer")?.addEventListener("change",e=>{ F.per=e.target.value; F.perU=1; ppMy(el,k); });
     el.querySelector("#ppRoPdf")?.addEventListener("click",()=>ppPdf(k,per,[saved],dz(k),{},`${PK[k].title} - ${name}.pdf`));
     return; }
   if(!W.rows.length&&!saved){ const a=asgOf(name); if(a) ppProg(k,a,{period:per,rows:[]}).miss.forEach(([g,s])=>W.rows.push({g,s})); if(!W.rows.length) W.rows.push({g:A.grades[0],s:A.subs[0]}); }
@@ -4109,7 +4109,7 @@ function ppMy(el,k){ const me=staffProf(); const act=S.ppAct&&S.ppAct.k===k?S.pp
   el.querySelectorAll("[data-pla]").forEach(b=>b.onclick=()=>{ const r=R[+b.dataset.pla]; (r.links=r.links||[]).push({t:"",u:""}); dirty(); re(); setTimeout(()=>{ const x=el.querySelector(`[data-plt="${b.dataset.pla}|${r.links.length-1}"]`); x&&x.focus(); },30); });
   el.querySelectorAll("[data-pld]").forEach(b=>b.onclick=()=>{ const [a,j]=b.dataset.pld.split("|").map(Number); R[a].links.splice(j,1); dirty(); re(); });
   el.querySelectorAll("[data-plf]").forEach(inp=>inp.onchange=async e=>{ const f=e.target.files[0]; if(!f||!S.assets) return; q("#ppMsg").textContent="جارٍ رفع الملف…"; try{ const x=await S.assets.upload(f); const r=R[+inp.dataset.plf]; (r.links=r.links||[]).push({t:f.name,u:x.url||blob(x.id)}); dirty(); re(); }catch(err){ q("#ppMsg").textContent="تعذّر رفع الملف"; } });
-  q("#ppPer").onchange=e=>{ F.per=e.target.value; re(); };
+  q("#ppPer").onchange=e=>{ F.per=e.target.value; F.perU=1; re(); };
   q("#ppActX")?.addEventListener("click",()=>{ S.ppAct=null; location.hash="#"+PK[k].route+"-manage"; });
   el.querySelectorAll("[data-gs]").forEach(b=>b.onclick=()=>{ F.gs=b.dataset.gs; re(); });
   q("#ppAdd").onclick=()=>{ const g=GR.length>1?GS:((R[R.length-1]||{}).g||A.grades[0]); const l=[...R].reverse().find(r=>r.g===g)||{}; const s=(l.s&&!LK[g+"|"+l.s]?l.s:"")||subsFor(g).find(x=>!LK[g+"|"+x]);
@@ -4172,7 +4172,7 @@ function ppPasteModal(k,teacher,done){ const m=document.createElement("div"); m.
   q("#pgT").oninput=prev; q("#pgG").onchange=prev; q("#pgWT")?.addEventListener("change",prev); q("#pgGo").onclick=()=>{ m.remove(); done(rows); }; }
 
 /* ---- manage: follow-up dashboard, bulk approval ---- */
-function ppManage(el,k){ /* inside «بوابة الإدارة»: the period selector, gate and archive live in the portal header / periods tab */ const F=S["ppM_"+k]=S["ppM_"+k]||{}; if(!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k); const per=F.per; F.sel=F.sel||new Set();
+function ppManage(el,k){ /* inside «بوابة الإدارة»: the period selector, gate and archive live in the portal header / periods tab */ const F=S["ppM_"+k]=S["ppM_"+k]||{}; if(!F.perU||!F.per||!pPeriods(k).some(p=>p.id===F.per)) F.per=pCur(k); const per=F.per; F.sel=F.sel||new Set();
   const perArch=!!((pPeriods(k).find(p=>p.id===per)||{}).archived); const docs=plnOf(k,per); const asg=pAssign().filter(a=>ppProg(k,a,null).pairs.length);
   const T=[]; asg.forEach(a=>{ const d=docs.find(x=>sameName(x.teacher,a.name)); T.push({name:a.name,a,d,pr:ppProg(k,a,d)}); });
   docs.filter(d=>!T.some(t=>t.d===d)).forEach(d=>T.push({name:d.teacher,a:null,d,pr:{...ppProg(k,{subjects:[]},d),st:"na"}}));
@@ -4197,7 +4197,7 @@ function ppManage(el,k){ /* inside «بوابة الإدارة»: the period sel
     ${subs.length?`<details class="pp-mx" ${F.mx?"open":""} id="ppMxD"><summary><b>حالة الإدخال لكل مادة حسب الصف</b></summary><div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>المادة</th>${GRADES.map(g=>`<th>${esc(g)}</th>`).join("")}</tr></thead><tbody>${subs.map(s=>`<tr><td><b>${esc(s.name)}</b></td>${GRADES.map(g=>{ const who=asg.filter(a=>ppProg(k,a,null).pairs.some(p=>p[0]===g&&p[1]===s.name)); const extra=docs.filter(d=>!who.some(a=>sameName(a.name,d.teacher))&&(d.rows||[]).some(r=>r.s===s.name&&r.g===g&&ppFilled(k,r))).map(d=>({name:d.teacher}));
       return `<td class="small">${[...who,...extra].map(a=>{ const d=docs.find(x=>sameName(x.teacher,a.name)); const ok=d&&(d.rows||[]).some(r=>r.s===s.name&&r.g===g&&ppFilled(k,r)); return `<div>${ok?"✅":"❌"} ${esc(a.name)}${d?" "+(PST[d.status||"draft"]||PST.draft)[2]:""}</div>`; }).join("")||'<span class="muted">غير مُسند</span>'}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div></details>`:""}</section>`;
   const q=s=>el.querySelector(s); const re=()=>ppManage(el,k); const byId=id=>docs.find(d=>d.id===id);
-  q("#ppPer")&&(q("#ppPer").onchange=e=>{ F.per=e.target.value; F.sel=new Set(); re(); });
+  q("#ppPer")&&(q("#ppPer").onchange=e=>{ F.per=e.target.value; F.perU=1; F.sel=new Set(); re(); });
   q("#ppCur")?.addEventListener("click",async()=>{ const P=pT(pcf("periods")||{}); P.cur={...(P.cur||{}),[k]:per}; await ppCfgSave("periods",P); toast("أصبحت «"+pPerName(k,per)+"» الفترة الحالية"); re(); });
   q("#ppPers")?.addEventListener("click",()=>ppPeriodsModal(k,re));
   q("#ppGate")?.addEventListener("click",()=>ppGateModal(k,re));
@@ -8455,7 +8455,7 @@ function credMsg(name,phone,parent){ return `السلام عليكم ورحمة 
 function renderAcctLogin(){
   if(S.session){ location.hash="#me"; return; }
   let back0=""; try{ back0=sessionStorage.getItem("afterLogin")||""; }catch(e){}
-  let tab=/^#(wp-teacher|wp-admin|rl-teacher|cv|subs)/.test(back0)?"staff":(()=>{ try{ return localStorage.getItem("lgTab")||"fam"; }catch(e){ return "fam"; } })();
+  let tab=/^#(wp-teacher|wp-admin|rl-teacher|cv|subs|tp|rev-my|tsk-my|rev-admin|tsk-admin|rev-ss|tsk-ss|ex-|exb)/.test(back0)?"staff":(()=>{ try{ return localStorage.getItem("lgTab")||"fam"; }catch(e){ return "fam"; } })();
   $("#app").innerHTML=`<div class="regbox" style="max-width:480px"><div class="surface login-card">
     <div class="login-head">${loginLogo("🔐")}<h2>الدخول إلى المنصة</h2></div>${S.sessionStale?'<div class="note warn small" style="margin:0 28px">انتهت جلسة دخولك على هذا الجهاز أو تغيّر الحساب المستخدم فيه. سجّل الدخول مرة أخرى.</div>':""}
     <div class="lg-tabs" role="tablist" style="display:flex;gap:6px;padding:0 28px"><button type="button" role="tab" class="btn" data-lt="fam" style="flex:1;white-space:nowrap;padding-inline:8px">ولي أمر / طالب</button><button type="button" role="tab" class="btn" data-lt="staff" style="flex:1;white-space:nowrap;padding-inline:8px">معلم / إدارة</button></div>
@@ -13361,7 +13361,7 @@ function dupOf(t,wk,x,c){ if(!filled(c)) return ""; const v=c.l.trim(); for(cons
 
 async function teacherLogin(){ const app=$("#wpApp"); const st=typeof window.platStaff==="function"?window.platStaff():null;
   if(!st){ app.innerHTML=`<div class="login panel stack"><h2 class="h2">دخول المعلمين</h2><p class="muted small" style="margin:0">الدخول موحّد لكل أقسام المنصة: ادخل برقم جوالك ورمز الدخول من زر «دخول»، وتفتح خطتك هنا تلقائياً.</p><div><a class="btn primary" href="#login" id="tlGo">🔐 الدخول بالحساب الموحّد</a></div></div>`;
-    $("#tlGo").onclick=()=>{ try{ sessionStorage.setItem("afterLogin",location.hash||"#wp-teacher"); }catch(e){} }; return; }
+    $("#tlGo").onclick=()=>{ try{ sessionStorage.setItem("afterLogin",location.hash||"#wp-teacher"); localStorage.setItem("lgTab","staff"); }catch(e){} }; return; }
   const ph=intlPhone(st.phone||""); const T=(S.teachers||[]).filter(x=>x.active!==false);
   const t=teacherFor(T,st.phone,st.name);
   if(!t){ app.innerHTML=`<div class="login panel stack"><h2 class="h2">دخول المعلمين</h2><div class="note warn small">لم نجد «${esc(st.name)}» ضمن معلمي الجداول الدراسية، لذلك لا توجد حصص لتخطيطها. تواصل مع الإدارة لإضافتك في «إدارة الجداول الدراسية».</div></div>`; return; }
