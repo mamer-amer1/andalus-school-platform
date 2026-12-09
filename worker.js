@@ -2063,12 +2063,12 @@ async function handleCV(req, env, ctx, p) {
       evals[key] = { ...Object.fromEntries(CV_EV_FIELDS.filter(k => rep[k] !== undefined && b.report && b.report[k] !== undefined).map(k => [k, rep[k]])), rubric: "c1448", name: nm, aid: (u.tok && u.tok.aid) || "", state: b.submit ? "submitted" : "draft", at: now };
       data = cvUnify({ ...data, evals });
     }
-    /* several visitors: the report is complete — and approved, shown to the visited teacher at once — when ALL of them have submitted */
+    /* several visitors: the report is complete when ALL of them have submitted — then it waits for the school's approval (unless the visit needs none) */
     if (b.submit) { const R = { ...data.report }; const E = Object.values(data.evals || {}); const names = (v.visitors || []).map(x => x.name).filter(Boolean);
       const pend = E.length && names.length > 1 ? names.filter(n => !E.some(e => e.state === "submitted" && nName(e.name) === nName(n))) : [];
-      if (pend.length) { R.state = "submitted"; R.pend = pend; delete R.approvedAt; } else { R.state = "approved"; R.approvedAt = now; delete R.pend; }
+      if (pend.length) { R.state = "submitted"; R.pend = pend; delete R.approvedAt; } else { R.state = v.needApproval === false ? "approved" : "submitted"; if (R.state === "approved") R.approvedAt = now; else delete R.approvedAt; delete R.pend; }
       data = { ...data, report: R }; }
-    note = b.submit ? { title: data.report.state === "approved" ? "✅ اكتمل تقرير زيارة صفية (اعتمده كل الزائرين)" : "📝 رُفع تقرير زيارة صفية", body: `${v.teacher} • ${v.subj || ""} • ${v.date}${data.report.pend ? " • بانتظار: " + data.report.pend.join("، ") : ""}`, to: { roles: ["adm"] } } : null;
+    note = b.submit ? { title: data.report.pend ? "📝 رُفع تقرير زيارة صفية" : data.report.state === "approved" ? "✅ اكتمل تقرير زيارة صفية" : "📝 اكتمل تقرير زيارة صفية — بانتظار اعتمادك", body: `${v.teacher} • ${v.subj || ""} • ${v.date}${data.report.pend ? " • بانتظار: " + data.report.pend.join("، ") : ""}`, to: { roles: ["adm"] } } : null;
   } else if (p === "/api/cv/seen" || p === "/api/cv/sign") {
     if (!me.t && !me.adm) return bad("forbidden", 403);
     if (!cvRepVisible(v)) return bad("not visible", 403);
@@ -2128,7 +2128,8 @@ async function cvNotify(env, id, d) {
   if (d.status === "cancelled") await notifyUsers(env, { key: `cvx:${id}`, title: "🚫 أُلغيت زيارة صفية", body: when + (d.cancelReason ? " • " + d.cancelReason : ""), url: "#cv", kind: "task", exp: addD(today, 3) }, { keys: [...tk, ...vk], names: [d.teacher, ...(d.visitors || []).map(x => x.name)] });
   if (d.bankReq && !d.consent) await notifyUsers(env, { key: `cvbank:${id}`, title: "🌟 ممارستك المتميزة مرشحة لبنك الممارسات", body: "وافق على نشرها للزملاء من «زياراتي الصفية».", url: "#cv", kind: "task", exp: addD(today, 14) }, { keys: tk, names: tk.length ? [] : [d.teacher] });
   if (d.meet && d.meet.at && !d.meet.docAt) await notifyUsers(env, { key: `cvmeet:${id}:${d.meet.at}`, title: "🗣️ لقاء ما بعد الزيارة", body: `${d.meet.at} • ${d.meet.place || ""}`, url: "#cv", kind: "task", exp: addD(today, 14) }, { keys: [...tk, ...vk], names: [d.teacher, ...(d.visitors || []).map(x => x.name)] });
-  if (d.signReq !== false && cvRepVisible(d) && !(d.sign && d.sign.at))
+  /* the visited teacher is told only once the school has APPROVED the report */
+  if (d.signReq !== false && cvRepVisible(d) && (d.report || {}).state === "approved" && !(d.sign && d.sign.at))
     await notifyUsers(env, { key: `cvsign:${id}`, title: "✍️ تقرير زيارتك الصفية بانتظار اطلاعك وتوقيعك", body: when, url: "#cv", kind: "task", imp: "high", exp: addD(today, 14) }, { keys: tk, names: tk.length ? [] : [d.teacher] });
 }
 /* daily (afternoon): remind tomorrow's visits, ask today's visitors for their report, flag late reports */

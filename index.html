@@ -12007,7 +12007,7 @@ function cvOpen(id){ const v=(S.cvVisits||[]).find(x=>cvVid(x)===id); if(!v) ret
     if(a==="mdel"){ if(!(await qzAsk(`حذف الزيارة اليدوية للمعلم ${v.teacher} (${v.date} • ${v.pName||""})؟`,"حذف"))) return; act(()=>S.db.doc("cvisit/"+cvVid(v)).delete(),"✓ حُذفت الزيارة"); return; }
     if(a==="cancel"){ const why=prompt("سبب الإلغاء:"); if(!why) return; act(()=>cvSaveVisit({...v,status:"cancelled",cancelReason:why},"إلغاء الزيارة",why),"أُلغيت الزيارة"); }
     if(a==="restore") act(()=>cvSaveVisit({...v,status:"scheduled"},"استعادة الزيارة"),"✓ استُعيدت");
-    if(a==="approve") act(()=>cvSaveVisit({...v,report:{...v.report,state:"approved",approvedAt:new Date().toISOString(),approvedBy:cvWho()}},"اعتماد التقرير"),"✓ اعتُمد التقرير"+(v.privacy!=="never"&&v.signReq!==false?" وأُشعر المعلم للتوقيع":""));
+    if(a==="approve") act(()=>cvSaveVisit({...v,report:{...v.report,state:"approved",pend:[],approvedAt:new Date().toISOString(),approvedBy:cvWho()}},"اعتماد التقرير"),"✓ اعتُمد التقرير"+(v.privacy!=="never"&&v.signReq!==false?" وأُشعر المعلم للتوقيع":""));
     if(a==="return"){ const why=prompt("ما المطلوب تعديله؟"); if(!why) return; act(()=>cvSaveVisit({...v,report:{...v.report,state:"returned",returnNote:why}},"إعادة التقرير للزائر",why),"أُعيد للزائر"); }
     if(a==="move"){ m.remove(); cvMove(v); } if(a==="rdel"){ m.remove(); cvRepDelete(v); } if(a==="rep"){ m.remove(); cvReport(v); } if(a==="sign"){ m.remove(); cvSign(v); } if(a==="print") cvRepPdf(v); }); }
 function cvMove(v){ const T=cvTT(); const ppl=cvPeople();
