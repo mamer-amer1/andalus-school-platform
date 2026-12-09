@@ -3641,6 +3641,7 @@ const pSubjects=k=>pSubjAll().filter(x=>x.active!==false&&(!k||(x.plans||[]).inc
 const ppPartsMap=k=>{ const P=(pcf("parts")||{})[k]; return P&&typeof P==="object"?P:{}; };
 const ppParts=(k,s)=>{ const L=(Array.isArray(ppPartsMap(k)[s])?ppPartsMap(k)[s]:[]).map(x=>String(x||"").trim()).filter(Boolean); return L.length>=2?L:[s]; };
 const ppPartsAll=k=>pSubjects(k).flatMap(x=>ppParts(k,x.name));
+const ppSOf=(k,s)=>{ const P=ppParts(k,s); return P.length>1&&!P.includes(s)?P[0]:s; };
 const ppParOf=(k,p)=>{ for(const s of Object.keys(ppPartsMap(k))) if(ppParts(k,s).includes(p)&&p!==s) return s; return p; };
 const ppSubjMap=x=>{ const n=arNorm(x); if(!n) return null; const L=pSubjAll(); const h=L.find(o=>arNorm(o.name)===n)||L.find(o=>nameToks(o.name).join(" ")===nameToks(x).join(" "))||L.find(o=>arNorm(o.name).startsWith(n+" ")||n.startsWith(arNorm(o.name)+" ")); return h?h.name:null; };
 const ppSecLabel=id=>{ const x=ppTT().secs.find(s=>s.id===id); return x?x.label:id; };
@@ -3668,7 +3669,7 @@ function pAllowed(k,name){ const a=asgOf(name); const subs=ppPartsAll(k); if(!a)
 const ppSvc=k=>{ const p=staffProf(); return !!p&&(!Array.isArray(p.svc)||p.svc.includes(PK[k].route)); };
 const ppFilled=(k,r)=>!!String((r||{})[PK[k].need]||"").trim();
 function ppProg(k,a,doc){ const sb=a&&a.name&&ppTEx(k,a.name)?[]:pSubjects(k); const pairs=[]; if(a.pairs) a.pairs.forEach(([g,s])=>{ const so=sb.find(x=>x.name===s); if(so&&(!(so.grades||[]).length||so.grades.includes(g))) ppParts(k,s).forEach(p=>pairs.push([g,p])); }); else (a.subjects||[]).forEach(s=>{ const so=sb.find(x=>x.name===s); if(!so) return; ((a.grades||[]).length?a.grades:GRADES).filter(g=>!(so.grades||[]).length||so.grades.includes(g)).forEach(g=>ppParts(k,s).forEach(p=>pairs.push([g,p]))); });
-  const rows=((doc&&doc.rows)||[]).filter(r=>ppFilled(k,r)); const has=(g,s)=>rows.some(r=>r.g===g&&r.s===s);
+  const rows=((doc&&doc.rows)||[]).filter(r=>ppFilled(k,r)); const has=(g,s)=>rows.some(r=>r.g===g&&ppSOf(k,r.s)===s);
   /* teachers sharing a subject in a grade: what one of them entered counts for all of them */
   const per=(doc&&doc.period)||(S["ppM_"+k]||{}).per||pCur(k); const by=ppCoverBy(k,per,a&&a.name);
   const col=(g,s)=>!has(g,s)&&!!by[g+"|"+s]; const done=pairs.filter(([g,s])=>has(g,s)||col(g,s)).length; const cov=pairs.filter(([g,s])=>col(g,s)).map(([g,s])=>[g,s,by[g+"|"+s]]);
@@ -3698,7 +3699,7 @@ function ppCell(k,f,r){ let h=ppTx(r[f]);
   return h; }
 function ppTeach(lab,o){ return String(lab||"").split("، ").filter(Boolean).map(n=>{ const ph=o&&o.noPh?"":ppPhone(n); if(o&&o.print) return `<span class="pd-tn">${esc(n)}${ph?` <span class="num" dir="ltr">📞 ${esc(ph)}</span>`:""}</span>`; return `<span class="pd-tn">${esc(n)}${ph?`<span class="pd-ph"><a href="tel:${esc(ph)}" class="num" dir="ltr">📞 ${esc(ph)}</a><a href="${esc(waLink(ph,"السلام عليكم أ. "+n+"، "))}" target="_blank" rel="noopener" aria-label="واتساب ${esc(n)}">💬</a></span>`:""}</span>`; }).join(""); }
 function ppDoc(k,per,docs,D,o){ o=o||{}; const sb=ppPartsAll(k); const ord=s=>{ const i=sb.indexOf(s); return i<0?99:i; }; const C=PK[k].cols; const tt=ppTT();
-  let all=[]; docs.forEach(x=>((o.pub?x.pubRows:x.rows)||[]).forEach((r,i)=>{ if(ppFilled(k,r)&&(!o.grade||r.g===o.grade)) all.push({...r,_t:x.teacher,_i:i,_st:x.status||"draft"}); }));
+  let all=[]; docs.forEach(x=>((o.pub?x.pubRows:x.rows)||[]).forEach((r,i)=>{ if(ppFilled(k,r)&&(!o.grade||r.g===o.grade)) all.push({...r,s:ppSOf(k,r.s),_t:x.teacher,_i:i,_st:x.status||"draft"}); }));
   if(PK[k].one&&!o.dup){ const at={}; docs.forEach(d=>{ at[d.teacher]=ppDocAt(d); }); const keep=new Map();
     all.slice().sort((a,b)=>(at[a._t]||"9").localeCompare(at[b._t]||"9")||a._i-b._i).forEach(r=>{ const key=ppTaskKey(k,r); const x=keep.get(key); if(!x) keep.set(key,r); else if(!String(x._t).split("، ").some(n=>sameName(n,r._t))) x._t+="، "+r._t; });
     const kept=new Set(keep.values()); all=all.filter(r=>kept.has(r)); }
@@ -4123,6 +4124,8 @@ function ppMy(el,k){ const me=staffProf(); const act=S.ppAct&&S.ppAct.k===k?S.pp
     return; }
   if(!W.rows.length&&!saved){ const a=asgOf(name); if(a) ppProg(k,a,{period:per,rows:[]}).miss.forEach(([g,s])=>W.rows.push({g,s})); if(!W.rows.length) W.rows.push({g:A.grades[0],s:A.subs[0]}); }
   /* review plan: a shared subject+grade already entered by a colleague is closed for me (unless I had entered it myself before) */
+  /* a split subject: what was entered under the original name moves into its first part; empty leftovers go */
+  if(W.rows.some(r=>ppSOf(k,r.s)!==r.s)) W.rows=W.rows.filter(r=>ppSOf(k,r.s)===r.s||ppFilled(k,r)).map(r=>({...r,s:ppSOf(k,r.s)}));
   const LK=ppLocks(k,per,name,saved); if(Object.keys(LK).length) W.rows=W.rows.filter(r=>!LK[r.g+"|"+r.s]||ppFilled(k,r));
   /* grades as tabs on top, like the weekly plan */
   const asg0=asgOf(name); const GR=[...new Set([...A.grades,...W.rows.map(r=>r.g)].filter(Boolean))]; if(!GR.includes(F.gs)) F.gs=(W.rows.find(r=>!LK[r.g+"|"+r.s])||{}).g||GR[0]; const GS=F.gs;
@@ -11994,7 +11997,7 @@ function cvOpen(id){ const v=(S.cvVisits||[]).find(x=>cvVid(x)===id); if(!v) ret
       <div class="grid2"><label class="f">نشر التقرير للمعلم<select class="in" id="cvPv"><option value="approved" ${v.privacy==="approved"?"selected":""}>بعد اعتماد الإدارة</option><option value="always" ${v.privacy==="always"?"selected":""}>فور رفعه</option><option value="never" ${v.privacy==="never"?"selected":""}>لا يُنشر (خاص بالإدارة)</option></select></label><label class="check"><input type="checkbox" id="cvSg" ${v.signReq!==false?"checked":""}> يتطلب توقيع المعلم</label></div>
       <label class="f">ملاحظات الإدارة (لا تظهر للمعلم)<input class="in" id="cvNt" value="${esc(v.notes||"")}"></label><div><button class="btn sm" id="cvSv">حفظ الإعدادات</button></div></section>`:""}
     <section class="stack" style="gap:6px"><div class="row" style="justify-content:space-between"><b>📝 تقرير الزيارة</b><span class="pill ${CV_RS[r][1]}">${CV_RS[r][0]}</span></div>${cvRepView(v)}
-      <div class="row" style="gap:6px">${isVis&&v.status!=="cancelled"&&(adm||r!=="approved")?`<button class="btn sm primary" data-a="rep">${r==="none"?"كتابة التقرير":"تعديل التقرير"}</button>`:""}${adm&&r==="submitted"?'<button class="btn sm primary" data-a="approve">✅ اعتماد التقرير</button><button class="btn sm" data-a="return">↩️ إعادة للزائر</button>':""}${adm&&r!=="none"?'<button class="btn sm ghost" data-a="print">🖨️ PDF التقرير</button><button class="btn sm ghost" data-a="rdel" style="color:#b91c1c">🗑 حذف التقرير</button>':""}</div></section>
+      <div class="row" style="gap:6px">${isVis&&v.status!=="cancelled"&&(adm||r!=="approved")?`<button class="btn sm primary" data-a="rep">${cvMulti(v)?(()=>{ const e=cvMyEv(v); return !e?"كتابة التقرير":e.state==="submitted"?"تعديل تقريري":"إكمال تقريري (مسودة)"; })():r==="none"?"كتابة التقرير":"تعديل التقرير"}</button>${(v.report||{}).pend&&(v.report||{}).pend.length?`<span class="small muted">بانتظار تقرير: ${esc(v.report.pend.join("، "))}</span>`:""}`:""}${adm&&r==="submitted"?'<button class="btn sm primary" data-a="approve">✅ اعتماد التقرير</button><button class="btn sm" data-a="return">↩️ إعادة للزائر</button>':""}${adm&&r!=="none"?'<button class="btn sm ghost" data-a="print">🖨️ PDF التقرير</button><button class="btn sm ghost" data-a="rdel" style="color:#b91c1c">🗑 حذف التقرير</button>':""}</div></section>
     ${v.privacy!=="never"&&(adm||me.teacher)?`<section class="stack" style="gap:6px"><b>✍️ اطلاع المعلم وتوقيعه</b>${cvSignView(v)}${me.teacher&&!adm&&["submitted","approved"].includes(r)&&!(v.sign&&v.sign.at)?'<button class="btn sm primary" data-a="sign">الاطلاع والتوقيع</button>':""}</section>`:""}
     ${adm&&(v.log||[]).length?`<details><summary class="small">🕘 السجل الزمني (${v.log.length})</summary><ol class="cv-log">${v.log.slice().reverse().map(l=>`<li><span class="num small">${esc(fmtTime(l.at))}</span> <b>${esc(l.act)}</b> — ${esc(l.by||"")}${l.note?` <span class="small muted">(${esc(l.note)})</span>`:""}</li>`).join("")}</ol></details>`:""}</div>`,true);
   const act=async(fn,ok)=>{ try{ await fn(); toast(ok); m.remove(); }catch(e){ toast(e&&e.message==="session"?"انتهت الجلسة":"تعذّر الحفظ","bad"); } };
@@ -12046,7 +12049,11 @@ async function cvRenumber(L,done){ const srt=a=>a.slice().sort((x,y)=>x.date.loc
   if(!ch.length){ toast("الأرقام مرتبة بالفعل"); return; } if(!confirm(`إعادة ترقيم كل الزيارات (${R.length}) بالتسلسل حسب التاريخ والحصة — الملغاة في آخر القائمة — سيتغير رقم ${ch.length} زيارة. متابعة؟`)) return;
   let okN=0; for(const [v,n] of ch){ try{ await cvSaveVisit({...v,no:n},`إعادة الترقيم (${v.no||"—"} ← ${n})`); okN++; }catch(e){} }
   toast(okN===ch.length?`✓ أُعيد ترقيم ${okN} زيارة`:`أُعيد ترقيم ${okN} من ${ch.length}`,okN===ch.length?"":"bad"); done&&done(); }
-function cvReport(v){ const r={...(v.report||{})}; const files=[...(r.files||[])]; const adm=!!S.admin;
+/* several visitors: each one writes his OWN evaluation (the report shown is their average) */
+function cvMyEv(v){ const E=v.evals&&typeof v.evals==="object"?Object.values(v.evals):null; if(!E) return undefined; const me=(staffProf()||{}).name||""; return E.find(e=>e&&sameName(e.name,me))||null; }
+const cvMulti=v=>!S.admin&&(v.visitors||[]).length>1&&!!(v.me||{}).visitor;
+function cvReport(v){ if(cvMulti(v)){ const mine=cvMyEv(v); const base=v.report||{}; v={...v,report:mine?{...mine,goal:mine.goal||base.goal||"",state:mine.state==="submitted"?"submitted":"draft",returnNote:base.returnNote}:{rubric:base.rubric,goal:base.goal||"",state:"none"}}; }
+  const r={...(v.report||{})}; const files=[...(r.files||[])]; const adm=!!S.admin;
   const ta=(k,l,ph)=>`<label class="f">${l}<textarea class="in" rows="3" data-rk="${k}" placeholder="${ph||""}">${esc(r[k]||"")}</textarea></label>`;
   const m=cvModal(`<div class="mh"><h3>📝 تقرير زيارة صفية</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:10px">${cvInfo(v)}${r.returnNote?`<div class="note warn small">ملاحظة الإدارة: ${esc(r.returnNote)}</div>`:""}
     ${ta("goal","هدف الزيارة","مثال: متابعة تفعيل استراتيجيات التعلم النشط")}${ta("strengths","نقاط القوة والتميز")}${ta("practices","الممارسات التعليمية المتميزة")}${ta("dev","الملاحظات التطويرية")}${ta("recs","التوصيات والمقترحات")}${ta("plan","خطة التحسين (إن وجدت)")}

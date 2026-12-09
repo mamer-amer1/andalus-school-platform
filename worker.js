@@ -1508,7 +1508,7 @@ const cvIsMe = (p, u) => {   /* p = {aid, key, name} stored on the visit */
 };
 const cvMeIs = (v, u) => ({ t: cvIsMe({ aid: v.teacherAid, key: v.teacherKey, name: v.teacher }, u), vis: (v.visitors || []).some(x => cvIsMe({ aid: x.aid, key: x.key, name: x.name }, u)) });
 const cvRepVisible = v => { const r = v.report || {}; const pv = v.privacy || "approved";
-  if (pv === "never") return false; if (pv === "always") return r.state === "submitted" || r.state === "approved"; return r.state === "approved"; };
+  if (pv === "never") return false; if (Array.isArray(r.pend) && r.pend.length) return false;   /* some visitors have not submitted yet */ if (pv === "always") return r.state === "submitted" || r.state === "approved"; return r.state === "approved"; };
 async function cvFor(env, u) {
   const rows = await sbRows(env, "col", ["cvisit"], "id,data"); const out = [];
   for (const r of rows) { const v = r.data || {}; if (!v.pub) continue; const me = cvMeIs(v, u); if (!me.t && !me.vis) continue;
@@ -2063,7 +2063,12 @@ async function handleCV(req, env, ctx, p) {
       evals[key] = { ...Object.fromEntries(CV_EV_FIELDS.filter(k => rep[k] !== undefined && b.report && b.report[k] !== undefined).map(k => [k, rep[k]])), rubric: "c1448", name: nm, aid: (u.tok && u.tok.aid) || "", state: b.submit ? "submitted" : "draft", at: now };
       data = cvUnify({ ...data, evals });
     }
-    note = b.submit ? { title: "📝 رُفع تقرير زيارة صفية", body: `${v.teacher} • ${v.subj || ""} • ${v.date}`, to: { roles: ["adm"] } } : null;
+    /* several visitors: the report is complete — and approved, shown to the visited teacher at once — when ALL of them have submitted */
+    if (b.submit) { const R = { ...data.report }; const E = Object.values(data.evals || {}); const names = (v.visitors || []).map(x => x.name).filter(Boolean);
+      const pend = E.length && names.length > 1 ? names.filter(n => !E.some(e => e.state === "submitted" && nName(e.name) === nName(n))) : [];
+      if (pend.length) { R.state = "submitted"; R.pend = pend; delete R.approvedAt; } else { R.state = "approved"; R.approvedAt = now; delete R.pend; }
+      data = { ...data, report: R }; }
+    note = b.submit ? { title: data.report.state === "approved" ? "✅ اكتمل تقرير زيارة صفية (اعتمده كل الزائرين)" : "📝 رُفع تقرير زيارة صفية", body: `${v.teacher} • ${v.subj || ""} • ${v.date}${data.report.pend ? " • بانتظار: " + data.report.pend.join("، ") : ""}`, to: { roles: ["adm"] } } : null;
   } else if (p === "/api/cv/seen" || p === "/api/cv/sign") {
     if (!me.t && !me.adm) return bad("forbidden", 403);
     if (!cvRepVisible(v)) return bad("not visible", 403);
@@ -2102,6 +2107,8 @@ async function handleCV(req, env, ctx, p) {
   } else return bad("not found", 404);
   await upsert(env, [{ id, col: "cvisit", data, updated_at: now }]);
   if (note && ctx) ctx.waitUntil(notifyUsers(env, { key: "cvn:" + id + ":" + note.title + ":" + now, ...note, url: "#cv", kind: "task", exp: addD(todayKSA(), 14), log: false }, note.to).catch(() => {}));
+  /* the visited teacher hears about the report as soon as it is visible to him (no waiting for another save) */
+  if (ctx && data && cvRepVisible(data)) ctx.waitUntil(cvNotify(env, id, data).catch(() => {}));
   return json({ ok: true });
 }
 /* notices for a visit, sent once each: scheduled / cancelled / report waiting for the teacher's signature */
@@ -2134,8 +2141,9 @@ async function cvDaily(env) {
   const V = (await sbRows(env, "col", ["cvisit"], "id,data")).map(r => ({ id: r.id, ...(r.data || {}) })).filter(v => v.pub && v.status !== "cancelled");
   for (const v of V.filter(v => v.date === tom)) { const ks = await cvKeys(env, [{ aid: v.teacherAid, key: v.teacherKey }, ...(v.visitors || []).map(x => ({ aid: x.aid, key: x.key }))]);
     await send({ key: "cvrem:" + v.id + ":" + v.date, title: "⏰ تذكير: زيارة صفية غداً", body: `${v.dayName || ""} ${v.date} • الحصة ${v.pName || ""} • ${v.teacher} • ${v.subj || ""}`, url: "#cv", kind: "task", exp: v.date }, { keys: ks, names: ks.length ? [] : [v.teacher, ...(v.visitors || []).map(x => x.name)] }); }
-  for (const v of V.filter(v => v.date === today && !(v.report && ["submitted", "approved"].includes(v.report.state)))) { const ks = await cvKeys(env, (v.visitors || []).map(x => ({ aid: x.aid, key: x.key })));
-    await send({ key: "cvdone:" + v.id, title: "📝 ارفع تقرير زيارة اليوم", body: `${v.teacher} • ${v.subj || ""} • الحصة ${v.pName || ""}`, url: "#cv", kind: "task", imp: "high", exp: addD(today, 7) }, { keys: ks, names: ks.length ? [] : (v.visitors || []).map(x => x.name) }); }
+  const pendOf = v => { const r = v.report || {}; if (r.state === "approved") return []; if (r.state === "submitted") return Array.isArray(r.pend) ? r.pend : []; return (v.visitors || []).map(x => x.name); };
+  for (const v of V.filter(v => v.date === today && pendOf(v).length)) { const P = pendOf(v); const who = (v.visitors || []).filter(x => P.some(n => nName(n) === nName(x.name))); const ks = await cvKeys(env, who.map(x => ({ aid: x.aid, key: x.key })));
+    await send({ key: "cvdone:" + v.id + ":" + P.map(nName).sort().join(","), title: "📝 ارفع تقرير زيارة اليوم", body: `${v.teacher} • ${v.subj || ""} • الحصة ${v.pName || ""}`, url: "#cv", kind: "task", imp: "high", exp: addD(today, 7) }, { keys: ks, names: ks.length ? [] : who.map(x => x.name) }); }
   const late = V.filter(v => v.date < today && !(v.report && ["submitted", "approved"].includes(v.report.state)));
   if (late.length) await send({ key: "cvlate:" + today, title: `⚠️ تقارير زيارات صفية متأخرة (${late.length})`, body: late.slice(0, 5).map(v => `${v.teacher} (${v.date})`).join(" • "), url: "#cv-track", kind: "task", exp: addD(today, 1) }, { roles: ["adm"] });
 }
