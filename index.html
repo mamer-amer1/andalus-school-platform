@@ -2,6 +2,35 @@
 /* phones: nothing may push the page wider than the screen (rows wrap, grids shrink) */
 @media (max-width:760px){html,body{overflow-x:hidden}#app .tabs,#app .subtabs,#app .chips,#app .row{flex-wrap:wrap}#app .stack>*,#app .grid2>*,#app .kpis>*{min-width:0}#app .kpis{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))!important}#app .tabs>button,#app .subtabs>button{flex:1 1 auto}#app .admin .rail{flex-wrap:nowrap}}
 @media (max-width:900px){.adm-pick{display:block;margin:0 0 10px}.adm-pick select{width:100%;font-weight:700;min-height:46px}}
+
+/* أكاديمية تمكين — جدول الجلسات */
+.tmk{max-width:1080px;margin:0 auto;background:#f4f8fd;border-radius:22px;overflow:hidden;box-shadow:0 2px 14px rgba(15,40,90,.07);color:#1b2f57}
+.tmk-hd{display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:14px;align-items:center;padding:26px 26px 14px;background:linear-gradient(180deg,#eef5fd,#f4f8fd)}
+.tmk-lg{background:#fff;border:1px solid #dbe7f5;border-radius:16px;height:86px;display:flex;align-items:center;justify-content:center;padding:8px}.tmk-lg img{max-height:64px;max-width:100%;object-fit:contain}
+.tmk-mono{font-weight:900;font-size:1.6rem;color:#7b3f98}
+.tmk-mid{text-align:center;display:grid;gap:6px;justify-items:center}.tmk-mid h1{margin:0;font-size:2rem;font-weight:900;color:#13285a}
+.tmk-br{background:#e4effb;color:#1f4f8f;border-radius:999px;padding:4px 14px;font-weight:700;font-size:.85rem}.tmk-sl{margin:0;color:#7b3f98;font-weight:700}
+.tmk-card{margin:6px 26px 16px;background:#fff;border:1px solid #d6e6f5;border-radius:16px;padding:14px 18px}.tmk-card h2{margin:0 0 6px;color:#1f4f8f;font-size:1.25rem}.tmk-card p{margin:0;color:#41557c;font-weight:600}
+.tmk-body{background:#fff;padding:18px 22px 24px;display:grid;gap:16px}
+.tmk-ttl{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}.tmk-ttl h2{margin:0;font-size:1.35rem;color:#13285a}
+.tmk-pill{background:#e4effb;color:#1f4f8f;border-radius:999px;padding:4px 12px;font-weight:700;font-size:.85rem}
+.tmk-prog{background:#f3f8fe;border:1px solid #d6e6f5;border-radius:16px;padding:14px 16px;display:grid;gap:8px}.tmk-prog h3{margin:0;color:#13285a}.tmk-prog p{margin:0;color:#41557c;font-size:.9rem}
+.tmk-pg{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.tmk-pc{background:#fff;border:1px solid #dbe7f5;border-radius:12px;padding:10px 12px;display:grid;gap:6px}.tmk-pc span{color:#41557c;font-weight:600}.tmk-pc b{color:#1f4f8f}
+.tmk-tools{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:10px;align-items:end}.tmk-st{color:#1f4f8f;text-align:center}
+.tmk-vis{background:#fffaeb;border:1px solid #f3e2a7;border-radius:16px;padding:12px 16px;display:grid;gap:8px}.tmk-vis h3{margin:0;color:#13285a}
+.tmk-vg{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tmk-vg label{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center}.tmk-vg small{grid-column:2;color:#64748b}
+.tmk-wk{border:1px solid #d6e6f5;border-radius:18px;overflow:hidden}.tmk-wh{display:flex;align-items:center;gap:10px;background:#244a85;color:#fff;padding:12px 18px}.tmk-wh b{font-size:1.05rem}
+.tmk-ok{background:#fbefc8;color:#3b2f06;border-radius:999px;padding:2px 10px;font-weight:800;font-size:.85rem}.tmk-cnt{margin-inline-start:auto;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:3px 12px;font-weight:700;font-size:.85rem}
+.tmk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;padding:14px}
+.tmk-day{background:#f6faff;border:1px solid #d6e6f5;border-radius:16px;padding:12px;display:grid;gap:10px;align-content:start}
+.tmk-done{display:flex;justify-content:space-between;align-items:center;background:#fdf3d6;border:1px solid #f1dc9b;border-radius:12px;padding:8px 12px;color:#2c2306}.tmk-done span{font-weight:700}
+.tmk-dh{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tmk-dn{background:#e8f1fb;border-radius:10px;padding:8px 12px;font-weight:800;color:#13285a}.tmk-dt{background:#fff;border:1px solid #dbe7f5;border-radius:10px;padding:8px 12px;font-weight:700;color:#13285a}
+.tmk-sb{display:flex;align-items:center;gap:8px;background:#e8f1fb;border-radius:12px;padding:6px 8px}.tmk-sb b{flex:1;background:#fff;border:1px solid #dbe7f5;border-radius:10px;padding:6px 12px;color:#1f4f8f}.tmk-sb select{flex:1}
+.tmk-tl{list-style:none;margin:0;padding:0;display:grid}.tmk-tl li{display:grid;grid-template-columns:82px 26px 1fr;gap:6px;align-items:center;padding:8px 2px;border-bottom:1px solid #e3ecf7}.tmk-tl li:last-child{border-bottom:0}
+.tmk-tl .t{color:#1f4f8f;font-weight:700;font-size:.88rem;direction:ltr;unicode-bidi:isolate;text-align:right}.tmk-pc b{direction:ltr;unicode-bidi:isolate;text-align:right}.tmk-day.tmk-fin{border-color:#f1dc9b}.tmk-tl .l{font-weight:600;color:#13285a}.tmk-actv{background:#eef5fd;border:1px solid #d6e6f5;border-radius:10px;padding:5px 10px;color:#1f4f8f!important}
+.tmk-in{background:#fff;border-color:#dbe7f5}.tmk-ab{gap:8px}.tmk-del{color:#b91c1c;border-color:#f3c4c4}
+.tmk-ft{background:#13285a;color:#fff;text-align:center;padding:18px 16px;display:grid;gap:6px}.tmk-ft p{margin:0;opacity:.9}
+@media (max-width:760px){.tmk-pg{grid-template-columns:1fr 1fr}.tmk-hd{grid-template-columns:1fr 1fr}.tmk-mid{grid-column:1/-1;order:-1}.tmk-tools,.tmk-vg{grid-template-columns:1fr}.tmk-grid{grid-template-columns:1fr;padding:10px}.tmk-body{padding:14px}.tmk-mid h1{font-size:1.6rem}}
 </style></head><body><script>
 (function(){
   /* Andalus platform data layer: everything goes through this site's own /api (Cloudflare Worker).
@@ -1628,6 +1657,7 @@ function render0(){
   else if(r==="pres") renderPres();
   else if(/^rl(-|$)/.test(r)) renderRL(r.split("-")[1]||"");
   else if(r==="exams"||r==="exams-manage") renderExams(r==="exams-manage"?"manage":"");
+  else if(r==="tmk") renderTmk();
   else if(/^(rev|tsk)(-|$)/.test(r)) renderPlans(r.startsWith("rev")?"review":"tasks",r.split("-")[1]||"");
   else if(r==="pm"||r.startsWith("pm-")) renderPM(r.slice(3));
   else if(r==="cmap"||r.startsWith("cmap-")||r==="admin-commap"){ const k=r.slice(5); if([...CM_SHEETS.map(x=>x[0]),"dir"].includes(k)&&S.cmSheet!==k){ S.cmSheet=k; S.cmF={st:"",m:"",q:""}; } renderCmapPage(); }
@@ -8780,7 +8810,7 @@ function studentBlock(s){
       return `<article class="me-comp"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(c.name||x.name)}</b><div class="row" style="gap:4px">${q?'<span class="pill new">متأهل ★</span>':""}<span class="pill ${statusClass(x.status||"مقبول")}">${esc(x.status||"مسجّل")}</span></div></div>
         ${x.track?`<span class="small">المسار: <b>${esc(x.track)}</b></span>`:""}${x.exam&&x.exam.date?`<div class="note ${examState(x.exam)==="تم"?"ok":"info"} small" style="padding:8px 10px"><b>موعد الاختبار: ${esc(examWhen(x.exam))}</b><br>${esc(String(x.exam.test||""))}<br>${esc(examPlace(x.exam))}${x.exam.payment?` • ${esc(x.exam.payment)}`:""}${examState(x.exam)==="قادم"?"<br>أحضر الهوية الوطنية أو جواز السفر أو نموذج التحقق المختوم من المدرسة.":""}</div>`:""}${c.compDate?`<span class="small muted num">موعد المسابقة: ${esc(fmtDate(c.compDate))}</span>`:""}
         ${ns.length?`<ul class="me-list">${ns.map(sessLine).join("")}</ul>`:""}
-        <div class="row" style="gap:6px;margin-top:auto;padding-top:4px"><a class="btn sm" href="#c-${esc(x.id)}">التفاصيل</a>${qzCourseOf(x.id).length||(QZ.sheets||[]).some(w=>w.academy===x.id)?`<a class="btn sm primary" href="#qz-${esc(x.id)}">🎮 كويزات وأوراق عمل الأكاديمية</a>`:""}${trainable(c)?`<a class="btn sm primary" href="#t-${esc(x.id)}">تدرّب الآن</a>`:""}</div></article>`; }).join("")}</div>`:'<div class="empty" style="padding:16px">لا توجد مسابقات مسجّلة بعد.</div>'}
+        <div class="row" style="gap:6px;margin-top:auto;padding-top:4px"><a class="btn sm" href="#c-${esc(x.id)}">التفاصيل</a>${x.id==="c-tamkeen"?`<a class="btn sm" href="#tmk">📅 جدول جلسات الأكاديمية</a>`:""}${qzCourseOf(x.id).length||(QZ.sheets||[]).some(w=>w.academy===x.id)?`<a class="btn sm primary" href="#qz-${esc(x.id)}">🎮 كويزات وأوراق عمل الأكاديمية</a>`:""}${trainable(c)?`<a class="btn sm primary" href="#t-${esc(x.id)}">تدرّب الآن</a>`:""}</div></article>`; }).join("")}</div>`:'<div class="empty" style="padding:16px">لا توجد مسابقات مسجّلة بعد.</div>'}
     ${wins.length?`<div class="stack" style="gap:8px"><b class="small">الإنجازات</b>${honorGrid(wins)}</div>`:""}
   </section>`;
 }
@@ -9159,7 +9189,7 @@ function qzBlock(c){ const cs=qzCourseOf(c.id); if(!cs.length&&!qzAdmin()) retur
   const total=cs.reduce((n,co)=>n+co.chapters.reduce((m,ch)=>m+ch.lessons.length,0),0);
   return `<section class="qz-promo"><div class="qz-promo-tx"><span class="eyebrow" style="color:#fde68a">جديد في ${esc(c.name)}</span><h3>🎮 كويزات تفاعلية: تحدَّ نفسك وزملاءك</h3>
     <p>${cs.length?esc(cs.map(co=>co.title+" – "+co.grade).join(" • "))+` • <b class="num">${ready}</b> من <b class="num">${total}</b> درساً جاهز`:"لا توجد مقررات بعد."}</p>
-    <div class="row" style="gap:8px"><a class="btn primary" href="#qz-${esc(c.id)}">${acadMember(c.id)?"ادخل ساحة الكويزات ←":"🔒 دخول أولياء أمور المشاركين"}</a><a class="btn ghost" href="#qzr" style="background:#fff">🔑 انضم لمنافسة برمز</a>${qzAdmin()?`<a class="btn ghost" href="#qzm-c-tamkeen" style="background:#fff">⚙️ إدارة الكويزات</a>`:""}</div></div>
+    <div class="row" style="gap:8px"><a class="btn primary" href="#qz-${esc(c.id)}">${acadMember(c.id)?"ادخل ساحة الكويزات ←":"🔒 دخول أولياء أمور المشاركين"}</a>${c.id==="c-tamkeen"?`<a class="btn ghost" href="#tmk" style="background:#fff">📅 جدول جلسات الأكاديمية</a>`:""}<a class="btn ghost" href="#qzr" style="background:#fff">🔑 انضم لمنافسة برمز</a>${qzAdmin()?`<a class="btn ghost" href="#qzm-c-tamkeen" style="background:#fff">⚙️ إدارة الكويزات</a>`:""}</div></div>
     <div class="qz-promo-art" aria-hidden="true"><span>⚽</span><span>🔬</span><span>🏆</span><span>🚀</span></div></section>`; }
 
 /* ---------- hub ---------- */
@@ -9208,6 +9238,81 @@ function qzOpenSetup(){ const m=document.createElement("div"); m.className="moda
   document.body.append(m); const close=()=>{ m.remove(); render(); }; m.querySelector("[data-x]").onclick=close; m.addEventListener("keydown",e=>{ if(e.key==="Escape"){ e.stopPropagation(); close(); } });
   qzWireSetup(m,close); m.querySelector("#qzName").focus(); }
 
+/* ================= أكاديمية تمكين: جلسات الأكاديمية بحسب الأسابيع الدراسية (#tmk) ================= */
+const TMK_MON=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+const TMK_DEF={title:"أكاديمية تَمْكِين",branch:"فرع جدة — حي الزهراء (بنين) • 1448هـ",slogan:"«تَعَلَّمْ ... تَقَدَّمْ»",subjTitle:"المواد الأساسية",
+  subjects:["الرياضيات","اللغة العربية","العلوم","اللغة الإنجليزية"],acts:["كرة القدم + كرة الطائرة","سباحة"],
+  prog:[{k:"study",n:"التقوية",a:"1:40",b:"2:30"},{k:"lunch",n:"الغداء",a:"2:30",b:"2:45",l:"وجبة الغداء"},{k:"act",n:"النشاط",a:"2:45",b:"3:45"},{k:"pray",n:"الصلاة + كلمة تربوية",a:"3:45",b:"3:55",l:"صلاة العصر + كلمة تربوية"},{k:"out",n:"الانصراف",a:"4:00",b:"",l:"الانصراف"}],
+  progNote:"تظهر أوقات البداية والنهاية في كل بطاقة؛ تبدأ الصلاة الساعة 3:45 والانصراف الساعة 4:00.",waitNote:"من 3:55 إلى 4:00: انتظار الانصراف بعد الصلاة والكلمة التربوية.",
+  foot1:"مدارس الأندلس الأهلية • أكاديمية تمكين • جدة — حي الزهراء (بنين)",foot2:"الخطة قابلة للتعديل والتغيير حسب ما يطرأ، وسيُبلّغ بأي تغيير عبر مجموعة الواتساب.",hideDay:false,hideWeek:false,logo:""};
+const tmkSet=d=>({...TMK_DEF,...((d||S.tmk||{}).set||{})});
+const tmkFmt=iso=>{ const d=parseD(iso); return d?`${dayName(iso)} ${d.getDate()} ${TMK_MON[d.getMonth()]} ${d.getFullYear()}`:""; };
+const tmkIso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function tmkWeek(iso){ const cw=calWeek(iso); if(cw&&cw.n) return {k:(cw.term||"")+"#"+String(cw.n).padStart(3,"0"),n:"الأسبوع "+(AR_ORD_W[cw.n]||cw.n)}; const d=parseD(iso); if(!d) return {k:"~",n:"بدون تاريخ"}; d.setDate(d.getDate()-d.getDay()); const s=tmkIso(d); return {k:"~"+s,n:"أسبوع "+d.getDate()+" "+TMK_MON[d.getMonth()]}; }
+/* the session timeline of one day, from the unified programme */
+function tmkRows(st,d){ const P=st.prog||[]; const R=[]; const o=P.find(x=>x.k==="out");
+  P.forEach(p=>{ const t=p.b?`${p.a} – ${p.b}`:p.a;
+    if(p.k==="study") R.push({t,ic:"📘",l:"تقوية مادة "+(d.subj||"…")});
+    else if(p.k==="act") R.push({t,ic:"⚽",l:d.act||(st.acts||[])[0]||p.n,act:1});
+    else if(p.k==="pray"){ R.push({t,ic:"🌙",l:p.l||p.n}); if(o&&p.b&&o.a&&p.b!==o.a) R.push({t:`${p.b} – ${o.a}`,ic:"⏳",l:"انتظار الانصراف"}); }
+    else R.push({t,ic:{lunch:"🍽️",out:"🚪"}[p.k]||"•",l:p.l||p.n}); }); return R; }
+function renderTmk(){ const app=$("#app"); const adm=qzAdmin(); const today=tmkIso(new Date());
+  if(!S.loaded&&!S.tmk){ app.innerHTML='<div class="empty">جارٍ التحميل…</div>'; return; }
+  if(adm&&(!S.tmkW||(!S.tmkDirty&&S.tmkW._v!==((S.tmk||{}).updatedAt||"")))) S.tmkW={_v:(S.tmk||{}).updatedAt||"",set:pT(tmkSet()),days:pT((S.tmk||{}).days||[])};
+  const W=adm?S.tmkW:{set:tmkSet(),days:(S.tmk||{}).days||[]}; const st=W.set; const F=S.tmkF=S.tmkF||{q:"",wk:"",dy:""};
+  const tlogo=st.logo?blob(st.logo):((compById("c-tamkeen")||{}).cover?blob(compById("c-tamkeen").cover):"");
+  let days=W.days.slice().sort((a,b)=>String(a.date||"~").localeCompare(String(b.date||"~")));
+  const wkOf=d=>tmkWeek(d.date); const wkDone=L=>L.length&&L.every(d=>d.done); const wkEnded=L=>L.length&&L.every(d=>d.date&&d.date<today);
+  const groups=[]; days.forEach(d=>{ const w=wkOf(d); let g=groups.find(x=>x.k===w.k); if(!g){ g={k:w.k,n:w.n,days:[]}; groups.push(g); } g.days.push(d); }); groups.sort((a,b)=>a.k.localeCompare(b.k));
+  let G=groups.map(g=>({...g,show:g.days.filter(d=>(adm||!st.hideDay||!d.done)&&(!adm||((!F.dy||dayName(d.date)===F.dy)&&(!F.q||[d.subj,d.act,tmkFmt(d.date)].join(" ").includes(F.q)))))})).filter(g=>g.show.length&&(adm||!st.hideWeek||!wkEnded(g.days))&&(!adm||!F.wk||g.k===F.wk));
+  const shown=G.reduce((a,g)=>a+g.show.length,0);
+  const opt=(L,v)=>[...new Set([...L,v].filter(Boolean))].map(x=>`<option ${x===v?"selected":""}>${esc(x)}</option>`).join("");
+  const card=d=>{ const R=tmkRows(st,d); return `<article class="tmk-day ${d.done?"tmk-fin":""}">${d.done?`<div class="tmk-done"><b>تم ✓</b><span>اكتمل هذا اليوم</span></div>`:""}
+      <div class="tmk-dh"><span class="tmk-dn">${esc(dayName(d.date)||"—")}</span>${adm?`<input class="in tmk-in" type="date" data-tdd="${esc(d.id)}" value="${esc(d.date||"")}" aria-label="التاريخ">`:`<span class="tmk-dt">${esc(tmkFmt(d.date))}</span>`}</div>
+      <div class="tmk-sb"><span aria-hidden="true">📘</span>${adm?`<select class="in tmk-in" data-tds="${esc(d.id)}" aria-label="المادة">${opt(st.subjects,d.subj)}</select>`:`<b>${esc(d.subj||"")}</b>`}</div>
+      <ul class="tmk-tl">${R.map(r=>`<li><span class="t num">${esc(r.t)}</span><span class="ic" aria-hidden="true">${r.ic}</span>${r.act&&adm?`<select class="in tmk-in tmk-act" data-tda="${esc(d.id)}" aria-label="النشاط">${opt(st.acts,d.act||st.acts[0])}</select>`:`<span class="l ${r.act?"tmk-actv":""}">${esc(r.l)}</span>`}</li>`).join("")}</ul>
+      ${adm?`<div class="row tmk-ab"><button type="button" class="btn sm ${d.done?"":"primary"}" data-tdone="${esc(d.id)}">${d.done?"إزالة علامة الإنجاز":"تحديد اليوم مكتملًا"}</button><button type="button" class="btn sm ghost tmk-del" data-tdel="${esc(d.id)}">حذف اليوم</button></div>`:""}</article>`; };
+  app.innerHTML=`<div class="tmk">
+    <header class="tmk-hd"><div class="tmk-lg"><img src="${logoSrc("h")}" alt="مدارس الأندلس الأهلية"></div><div class="tmk-mid">${st.branch?`<span class="tmk-br">${esc(st.branch)}</span>`:""}<h1>${esc(st.title)}</h1>${st.slogan?`<p class="tmk-sl">${esc(st.slogan)}</p>`:""}</div><div class="tmk-lg">${tlogo?`<img src="${tlogo}" alt="أكاديمية تمكين">`:`<span class="tmk-mono">تمكين</span>`}</div></header>
+    <section class="tmk-card"><h2>${esc(st.subjTitle)}</h2><p>${(st.subjects||[]).map(esc).join(" - ")}</p></section>
+    <section class="tmk-body"><div class="tmk-ttl"><h2>جلسات الأكاديمية بحسب الأسابيع الدراسية</h2><span class="tmk-pill num">${shown} جلسة معروضة</span>${adm?`<button type="button" class="btn sm ghost" id="tmkSetB">⚙️ إعدادات الصفحة</button>`:""}</div>
+      <div class="tmk-prog"><h3>البرنامج الزمني الموحد لكل لقاء</h3>${st.progNote?`<p>${esc(st.progNote)}</p>`:""}<div class="tmk-pg">${(st.prog||[]).map((p,i)=>adm?`<div class="tmk-pc"><input class="in tmk-in" data-tpn="${i}" value="${esc(p.n)}" aria-label="اسم الفقرة"><div class="row" style="gap:4px"><input class="in tmk-in num" data-tpa="${i}" value="${esc(p.a)}" aria-label="من" style="width:64px"><span>–</span><input class="in tmk-in num" data-tpb="${i}" value="${esc(p.b||"")}" aria-label="إلى" placeholder="—" style="width:64px"></div></div>`:`<div class="tmk-pc"><span>${esc(p.n)}</span><b class="num">${esc(p.b?p.a+" – "+p.b:p.a)}</b></div>`).join("")}</div>${st.waitNote?`<p>${esc(st.waitNote)}</p>`:""}</div>
+      ${adm?`<div class="tmk-tools"><label class="f">بحث<input class="in" id="tmkQ" value="${esc(F.q)}"></label><label class="f">دليل الأسبوع — WeekGuide<select class="in" id="tmkWk"><option value="">كل الأسابيع</option>${groups.map(g=>`<option value="${esc(g.k)}" ${F.wk===g.k?"selected":""}>${esc(g.n)}</option>`).join("")}</select></label><label class="f">اليوم<select class="in" id="tmkDy"><option value="">كل الأيام</option>${["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس"].map(x=>`<option ${F.dy===x?"selected":""}>${x}</option>`).join("")}</select></label>
+        <div class="stack" style="gap:6px"><button type="button" class="btn" id="tmkAdd">إضافة بطاقة جديدة</button><button type="button" class="btn primary" id="tmkSave">حفظ التعديلات</button><small class="tmk-st" id="tmkM">${S.tmkDirty?"تعديلات غير محفوظة":"تم تحميل آخر نسخة محفوظة"}</small></div></div>
+      <div class="tmk-vis"><h3>إعدادات ظهور المحتوى لأولياء الأمور</h3><div class="tmk-vg"><label><input type="checkbox" id="tmkHd" ${st.hideDay?"checked":""}> <b>إخفاء اليوم المكتمل عن أولياء الأمور</b><small>يؤثر على أولياء الأمور والطلاب فقط، ولا يغيّر لوحة الأدمن.</small></label><label><input type="checkbox" id="tmkHw" ${st.hideWeek?"checked":""}> <b>إخفاء الأسبوع المنتهي عن أولياء الأمور</b><small>يؤثر على أولياء الأمور والطلاب فقط، ولا يغيّر لوحة الأدمن.</small></label></div></div>`:""}
+      ${G.length?G.map(g=>`<section class="tmk-wk"><div class="tmk-wh"><b>${esc(g.n)}</b>${wkDone(g.days)?`<span class="tmk-ok">تم ✓</span>`:""}<span class="tmk-cnt num">${g.days.length} ${g.days.length===1?"جلسة فعلية":"جلسات فعلية"}</span></div><div class="tmk-grid">${g.show.map(card).join("")}</div></section>`).join(""):`<div class="empty">${adm?"لا توجد بطاقات بعد — اضغط «إضافة بطاقة جديدة».":"لا توجد جلسات معروضة حالياً."}</div>`}
+    </section>
+    <footer class="tmk-ft"><b>${esc(st.foot1)}</b>${st.foot2?`<p>${esc(st.foot2)}</p>`:""}</footer></div>`;
+  if(!adm) return;
+  const q=s=>app.querySelector(s); const byId=id=>W.days.find(d=>d.id===id); const dirty=()=>{ S.tmkDirty=true; const m=q("#tmkM"); if(m) m.textContent="تعديلات غير محفوظة"; };
+  const re=()=>{ if(location.hash!=="#tmk") return; const y=scrollY; renderTmk(); scrollTo(0,y); };
+  app.querySelectorAll("[data-tdd]").forEach(i=>i.onchange=()=>{ byId(i.dataset.tdd).date=i.value; dirty(); setTimeout(re,0); });
+  app.querySelectorAll("[data-tds]").forEach(i=>i.onchange=()=>{ byId(i.dataset.tds).subj=i.value; dirty(); setTimeout(re,0); });
+  app.querySelectorAll("[data-tda]").forEach(i=>i.onchange=()=>{ byId(i.dataset.tda).act=i.value; dirty(); });
+  app.querySelectorAll("[data-tdone]").forEach(b=>b.onclick=()=>{ const d=byId(b.dataset.tdone); d.done=!d.done; dirty(); re(); });
+  app.querySelectorAll("[data-tdel]").forEach(b=>b.onclick=async()=>{ const d=byId(b.dataset.tdel); if(!await qzAsk(`حذف يوم ${tmkFmt(d.date)||""}؟`,"حذف")) return; W.days=W.days.filter(x=>x!==d); dirty(); re(); });
+  app.querySelectorAll("[data-tpn],[data-tpa],[data-tpb]").forEach(i=>i.oninput=()=>{ const [f,n]=i.dataset.tpn!=null?["n",i.dataset.tpn]:i.dataset.tpa!=null?["a",i.dataset.tpa]:["b",i.dataset.tpb]; st.prog[+n][f]=i.value.trim(); dirty(); });
+  app.querySelectorAll("[data-tpn],[data-tpa],[data-tpb]").forEach(i=>i.onchange=()=>setTimeout(re,0));
+  q("#tmkQ").oninput=e=>{ F.q=e.target.value.trim(); clearTimeout(S.tmkQt); S.tmkQt=setTimeout(()=>{ re(); const x=q("#tmkQ"); if(x){ x.focus(); x.setSelectionRange(x.value.length,x.value.length); } },350); };
+  q("#tmkWk").onchange=e=>{ F.wk=e.target.value; re(); }; q("#tmkDy").onchange=e=>{ F.dy=e.target.value; re(); };
+  q("#tmkHd").onchange=e=>{ st.hideDay=e.target.checked; dirty(); }; q("#tmkHw").onchange=e=>{ st.hideWeek=e.target.checked; dirty(); };
+  q("#tmkAdd").onclick=()=>{ const last=days.filter(d=>d.date).pop(); let dt=last?addDays(last.date,1):tmkIso(new Date()); for(let k=0;k<3&&dt&&[5,6].includes(parseD(dt).getDay());k++) dt=addDays(dt,1);
+    W.days.push({id:uid("tk-"),date:dt,subj:(st.subjects||[])[0]||"",act:(st.acts||[])[0]||"",done:false}); F.wk=""; F.dy=""; F.q=""; dirty(); re(); setTimeout(()=>{ const c=[...app.querySelectorAll(".tmk-day")].find(x=>x.querySelector(`[data-tdd]`)&&x.querySelector(`[data-tdd]`).value===dt); c&&c.scrollIntoView({block:"center"}); },50); };
+  q("#tmkSave").onclick=async()=>{ if(W.days.some(d=>!d.date)){ q("#tmkM").textContent="حدّد تاريخ كل بطاقة"; return; } const now=new Date().toISOString(); const doc={set:st,days:W.days,updatedAt:now,by:cmWho()};
+    try{ await S.db.doc("tmk/main").set(doc); S.tmk=doc; S.tmkW._v=now; S.tmkDirty=false; toast("حُفظ جدول الأكاديمية"); re(); }catch(e){ q("#tmkM").textContent="تعذّر الحفظ – تأكد من تسجيل دخول الإدارة"; } };
+  q("#tmkSetB").onclick=()=>tmkSettings(W,re); }
+function tmkSettings(W,after){ const st=W.set; const m=document.createElement("div"); m.className="modal"; m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true");
+  const F=[["title","عنوان الصفحة"],["branch","سطر الفرع والسنة"],["slogan","الشعار النصي"],["subjTitle","عنوان قسم المواد"],["progNote","ملاحظة البرنامج الزمني (أعلى)"],["waitNote","ملاحظة البرنامج الزمني (أسفل)"],["foot1","سطر التذييل الأول"],["foot2","سطر التذييل الثاني"]];
+  m.innerHTML=`<div class="box" style="max-width:720px"><div class="mh"><h3>⚙️ إعدادات صفحة أكاديمية تمكين</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:10px">
+    <div class="grid2">${F.map(([k,l])=>`<label class="f">${l}<input class="in" data-ts="${k}" value="${esc(st[k]||"")}"></label>`).join("")}</div>
+    <label class="f">المواد (مادة في كل سطر) — تظهر في قسم المواد وفي قائمة اختيار المادة بالبطاقات<textarea class="in" rows="4" id="tsSub">${esc((st.subjects||[]).join("\n"))}</textarea></label>
+    <label class="f">الأنشطة (نشاط في كل سطر) — تظهر في قائمة اختيار النشاط بالبطاقات<textarea class="in" rows="3" id="tsAct">${esc((st.acts||[]).join("\n"))}</textarea></label>
+    <div class="f"><span>شعار أكاديمية تمكين</span><div class="row" style="gap:8px;align-items:center">${st.logo?`<img src="${blob(st.logo)}" alt="" style="height:54px;border:1px solid var(--line);border-radius:8px;padding:4px;background:#fff">`:`<span class="small muted">لم يُرفع شعار — تظهر صورة الأكاديمية أو كلمة «تمكين».</span>`}<label class="btn sm">رفع شعار<input type="file" accept="image/*" id="tsLogo" hidden></label>${st.logo?`<button type="button" class="btn sm ghost" id="tsLogoX">إزالة</button>`:""}</div></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" id="tsOk">تطبيق</button></div><p class="small muted" style="margin:0">بعد «تطبيق» اضغط «حفظ التعديلات» في الصفحة.</p></div></div>`;
+  document.body.append(m); const g=s=>m.querySelector(s); g("[data-x]").onclick=()=>m.remove();
+  g("#tsLogo").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ const r=await S.assets.upload(f,{type:f.type||"image/png"}); st.logo=r.id; S.tmkDirty=true; m.remove(); tmkSettings(W,after); after(); }catch(err){ toast("تعذّر رفع الشعار","bad"); } };
+  g("#tsLogoX")?.addEventListener("click",()=>{ st.logo=""; S.tmkDirty=true; m.remove(); tmkSettings(W,after); after(); });
+  g("#tsOk").onclick=()=>{ m.querySelectorAll("[data-ts]").forEach(i=>{ st[i.dataset.ts]=i.value.trim(); }); const L=id=>g(id).value.split("\n").map(x=>x.trim()).filter(Boolean); st.subjects=L("#tsSub"); st.acts=L("#tsAct"); S.tmkDirty=true; m.remove(); after(); }; }
 /* ---------- lesson page ---------- */
 function renderQzLesson(id){
   const L=qzLesson(id); if(!L||(!L.published&&!qzAdmin())){ $("#app").innerHTML=`<div class="empty">${S.loaded?'الدرس غير متاح. <a href="#qz-c-tamkeen">العودة</a>':"جارٍ التحميل…"}</div>`; return; }
@@ -12299,6 +12404,7 @@ function sub(path,cb){ return S.db.collection(path).onSnapshot(snap=>cb(snap.doc
   sub("rlcfg",a=>{ S.rlc=(a.find(x=>x._id==="main")||null); rerender(); });
   sub("rllog",a=>{ S.rllog=a; });
   sub("exams",a=>{ S.exams=a.map(x=>({...x,id:x.id||x._id})); rerender(); });
+  sub("tmk",a=>{ S.tmk=a.find(x=>x._id==="main")||null; rerender(); });
   sub("pln",a=>{ S.pln=a.map(x=>({...x,id:x.id||x._id})); rerender(); });
   sub("pcfg",a=>{ S.pcfg=Object.fromEntries(a.map(x=>[x._id,x])); S.pcfgReady=true; rerender(); });
   ppTTBoot(db); pubBoot(db); m30Boot(db);
