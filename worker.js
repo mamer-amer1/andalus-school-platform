@@ -2040,6 +2040,19 @@ async function handleCV(req, env, ctx, p) {
   if (u.level < LV.interact) return bad("forbidden", 403);
   const b = await req.json().catch(() => ({})); const [X, err] = await cvLoad(env, b, u); if (err) return err;
   const { id, v, me } = X; const now = new Date().toISOString(); let data = null, note = null;
+  if (p === "/api/cv/timing") {          /* live visit bar: the first time the report was opened, and the approved period time (any change is documented) */
+    if (!me.vis && !me.adm) return bad("forbidden", 403);
+    const hm = x => /^\d{1,2}:\d{2}$/.test(String(x || "")) ? String(x) : "";
+    const T = { ...(v.timing || {}) }; const log = [...(v.log || [])]; let ch = false; const who0 = (u.tok && u.tok.n) || "";
+    if (!T.openedAt) { T.openedAt = now; T.openedBy = who0; ch = true; log.push({ at: now, by: who0, act: "فتح تقرير الزيارة", note: "" }); }
+    const st = hm(b.start), en = hm(b.end);
+    if (st && en && (T.start !== st || T.end !== en)) {
+      const was = T.start ? T.start + " – " + T.end : String(v.time || "");
+      if (T.start || (was && was.replace(/\s/g, "") !== (st + "–" + en))) log.push({ at: now, by: "النظام", act: "اعتماد موعد الحصة من الجدول المعدَّل", note: `كان ${was || "—"} وأصبح ${st} – ${en}` });
+      T.start = st; T.end = en; T.at = now; ch = true; }
+    if (ch) await upsert(env, [{ id, col: "cvisit", data: { ...v, timing: T, log: log.slice(-200) }, updated_at: now }]);
+    return json({ ok: true, now: Date.now(), timing: T });
+  }
   if (p === "/api/cv/report") {
     if (!me.vis && !me.adm) return bad("forbidden", 403);
     if (v.status === "cancelled") return bad("cancelled", 409);
@@ -2256,8 +2269,9 @@ async function handleUpload(req, env) {
      pictures, PDF and office documents up to 10 MB */
   if (u.level < LV.interact && !u0.fam) return bad("forbidden", 403);
   const type = (req.headers.get("content-type") || "application/octet-stream").slice(0, 100);
-  if (u.level < LV.interact && !/^(image\/(png|jpe?g|webp|heic)|application\/pdf)$/i.test(type)) return bad("type", 415);
-  if (u.level < LV.admin && !/^(image\/(png|jpe?g|webp|gif|heic)|application\/(pdf|msword|vnd\.openxmlformats-officedocument\.[\w.]+|vnd\.ms-(excel|powerpoint)))$/i.test(type)) return bad("type", 415);
+  const audio = /^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|m4a)(;.*)?$/i.test(type);   /* recitations for «ورتّل القرآن ترتيلاً» */
+  if (u.level < LV.interact && !audio && !/^(image\/(png|jpe?g|webp|heic)|application\/pdf)$/i.test(type)) return bad("type", 415);
+  if (u.level < LV.admin && !audio && !/^(image\/(png|jpe?g|webp|gif|heic)|application\/(pdf|msword|vnd\.openxmlformats-officedocument\.[\w.]+|vnd\.ms-(excel|powerpoint)))$/i.test(type)) return bad("type", 415);
   const buf = await req.arrayBuffer();
   if (buf.byteLength > (u.level < LV.interact ? 5 : u.level < LV.admin ? 10 : 15) * 1024 * 1024) return bad("too_large", 413);
   const u8 = new Uint8Array(buf); let s = "";
@@ -2279,6 +2293,413 @@ async function handleBlob(req, env, ctx, id) {
   const res = new Response(bytes, { headers: { "content-type": rows[0].type, "cache-control": "public, max-age=31536000, immutable" } });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
+}
+
+/* =====================================================================================================
+   «وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا» – منظومة الأندلس القرآنية. Every permission is decided HERE, never in the page.
+   collections (closed to the generic API – everything goes through /api/qn/*):
+     qncfg/main settings • qnev/<id> evaluations • qnlog/<id> memorisation & review log • qnplan/<sid>_<w|m> plans
+     qnnom/<id> nominations (Quran stars / competition) • qncrs/<id> courses • qnenr/<id> enrolments & payments
+     qnrec/<id> recitations sent from the interactive mushaf • qnaud/<id> audit trail of every change
+   ===================================================================================================== */
+const QN_COLS = ["qncfg", "qnev", "qnlog", "qnplan", "qnnom", "qncrs", "qnenr", "qnrec", "qnaud"];
+RULES.push(...QN_COLS.map(c => [c, "admin", "admin"]));
+const QN_AX = (id, name, w, items) => ({ id, name, w, items: items.map(([i, n]) => ({ id: i, name: n, max: 5 })) });
+const QN_DEF_AXES = [
+  QN_AX("hifz", "الحفظ والإتقان", 30, [["new", "مقدار الحفظ الجديد"], ["fluent", "الإتقان دون تردد"], ["recall", "استحضار الآيات"], ["mutash", "عدم الخلط بين المتشابهات"], ["plan", "الالتزام بالخطة"], ["old", "ثبات المحفوظ السابق"]]),
+  QN_AX("tajweed", "أحكام التجويد", 25, [["makharij", "مخارج الحروف"], ["sifat", "صفات الحروف"], ["noon", "أحكام النون الساكنة والتنوين"], ["meem", "أحكام الميم الساكنة"], ["mudud", "المدود"], ["tafkheem", "التفخيم والترقيق"], ["apply", "التطبيق أثناء التلاوة"]]),
+  QN_AX("tilawa", "جودة التلاوة", 20, [["nutq", "سلامة النطق"], ["fluency", "الطلاقة"], ["waqf", "الوقف والابتداء"], ["tartil", "الالتزام بالترتيل"], ["voice", "حسن الأداء الصوتي"], ["conf", "الثقة أثناء القراءة"]]),
+  QN_AX("review", "المراجعة والاستمرارية", 15, [["daily", "المراجعة اليومية"], ["prev", "مراجعة المحفوظ السابق"], ["stable", "ثبات الحفظ"], ["regular", "الانتظام في التسميع"], ["growth", "التطور مقارنة بالتقييم السابق"]]),
+  QN_AX("adab", "الانضباط والسلوك القرآني", 10, [["care", "الاهتمام بكتاب الله"], ["time", "الالتزام بمواعيد التسميع"], ["part", "التفاعل والمشاركة"], ["ready", "الاستعداد للتعلم والتحسن"]])
+];
+const QN_DEF_LEVELS = [[90, "متميز"], [80, "متقدم"], [70, "متقن"], [60, "جيد"], [0, "يحتاج إلى تحسين"]];
+const QN_DEF_TITLES = [["reader", "أفضل قارئ", "أعلى متوسط في جودة التلاوة والتجويد خلال الفترة"], ["voice", "أجمل صوت قرآني", "حسن الأداء الصوتي مع سلامة التلاوة (لا يكفي الصوت وحده)"], ["tajweed", "أفضل تطبيق للتجويد", "أعلى درجة في محور أحكام التجويد"],
+  ["hifz", "الأكثر إتقاناً للحفظ", "أعلى درجة في الحفظ والإتقان مع ثبات المحفوظ"], ["review", "أفضل طالب في المراجعة", "انتظام المراجعة وثبات الحفظ"], ["growth", "الطالب الأكثر تطوراً", "أكبر نسبة تطور مقارنة بالتقييم السابق"],
+  ["week", "نجم التلاوة للأسبوع", "أفضل أداء في تسميع الأسبوع"], ["month", "نجم القرآن للشهر", "أفضل حصيلة حفظ وتقييم خلال الشهر"], ["young", "أصغر موهبة قرآنية", "موهبة لافتة من الصف الأول"], ["steady", "جائزة الالتزام والاستمرارية", "لم ينقطع عن التسميع والمراجعة"]]
+  .map(([id, name, crit]) => ({ id, name, crit, on: true }));
+const QN_SNAMES = "الفاتحة،البقرة،آل عمران،النساء،المائدة،الأنعام،الأعراف،الأنفال،التوبة،يونس،هود،يوسف،الرعد،إبراهيم،الحجر،النحل،الإسراء،الكهف،مريم،طه،الأنبياء،الحج،المؤمنون،النور،الفرقان،الشعراء،النمل،القصص،العنكبوت،الروم،لقمان،السجدة،الأحزاب،سبأ،فاطر،يس،الصافات،ص،الزمر،غافر،فصلت،الشورى،الزخرف،الدخان،الجاثية،الأحقاف،محمد،الفتح،الحجرات،ق،الذاريات،الطور،النجم،القمر،الرحمن،الواقعة،الحديد،المجادلة،الحشر،الممتحنة،الصف،الجمعة،المنافقون،التغابن،الطلاق،التحريم،الملك،القلم،الحاقة،المعارج،نوح،الجن،المزمل،المدثر،القيامة،الإنسان،المرسلات،النبأ،النازعات،عبس،التكوير،الانفطار،المطففين،الانشقاق،البروج،الطارق،الأعلى،الغاشية،الفجر،البلد،الشمس،الليل،الضحى،الشرح،التين،العلق،القدر،البينة،الزلزلة،العاديات،القارعة،التكاثر،العصر،الهمزة،الفيل،قريش،الماعون،الكوثر،الكافرون،النصر،المسد،الإخلاص،الفلق،الناس".split("،");
+const QN_STAGES = ["الترشيح", "التصفيات الأولى", "التصفيات النهائية", "الفائزون"];
+const QN_SUBJ = "قرآن|القران|تجويد|اسلام|إسلام|توحيد|فقه|حديث|تفسير|تلاوه|تلاوة";
+async function qnCfg(env) {
+  const c = (await getDoc(env, "qncfg/main").catch(() => null)) || {};
+  return { active: c.active !== false, title: c.title || "وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا", sub: c.sub || "منظومة الأندلس القرآنية", branch: c.branch || "مدارس الأندلس الأهلية – فرع حي الزهراء",
+    axes: Array.isArray(c.axes) && c.axes.length ? c.axes : QN_DEF_AXES, levels: Array.isArray(c.levels) && c.levels.length ? c.levels : QN_DEF_LEVELS,
+    titles: Array.isArray(c.titles) && c.titles.length ? c.titles : QN_DEF_TITLES, stages: Array.isArray(c.stages) && c.stages.length ? c.stages : QN_STAGES,
+    flow: c.flow === "sup" ? "sup" : "admin", autoPub: !!c.autoPub, supPub: !!c.supPub, teacherPub: Array.isArray(c.teacherPub) ? c.teacherPub : [], planApproval: c.planApproval !== false,
+    supervisors: Array.isArray(c.supervisors) ? c.supervisors : [], academy: Array.isArray(c.academy) ? c.academy : [], talent: Array.isArray(c.talent) ? c.talent : [],
+    extra: c.extra && typeof c.extra === "object" ? c.extra : {}, exclude: c.exclude && typeof c.exclude === "object" ? c.exclude : {}, subj: c.subj || QN_SUBJ,
+    logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: +c.remindDays || 14,
+    board: { on: true, names: "full", grade: true, ...(c.board || {}) }, periods: Array.isArray(c.periods) ? c.periods : [], comp: c.comp || { name: "المسابقة القرآنية السنوية", on: true },
+    tpl: c.tpl || "royal", updatedAt: c.updatedAt || "" };
+}
+const qnId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const qnS = (v, n) => String(v == null ? "" : v).slice(0, n || 300);
+const qnTk = n => "t:" + nName(n);
+/* who is calling, and which students they may see / evaluate (school records + the in-person timetable) */
+async function qnCtx(env, u) {
+  const cfg = await qnCfg(env); const name = (u.tok && u.tok.n) || ""; const aid = String((u.tok && u.tok.aid) || "");
+  const has = L => L.some(x => (aid && x.aid === aid) || (x.name && nName(x.name) === nName(name)));
+  const plat = u.level >= LV.admin, staff = u.level >= LV.interact && !u.fam;
+  const supRec = staff ? cfg.supervisors.find(x => (aid && x.aid === aid) || (x.name && nName(x.name) === nName(name))) : null;
+  const R = { plat, staff, sup: plat || !!supRec, acad: plat || (staff && has(cfg.academy)), talent: plat || (staff && has(cfg.talent)), fam: !!u.fam, name: plat && name === "staff" ? "الإدارة" : name || (plat ? "الإدارة" : ""), aid, tkey: qnTk(name) };
+  const studs = (await sbRows(env, "col", ["students"], "id,data")).map(r => { const d = r.data || {}; return { id: r.id.split("/").pop(), name: d.name || "", grade: d.grade || "", g: gradeNo(d.grade), sec: secOf(d), cls: d.cls || "", archived: !!d.archived }; }).filter(s => s.name && !s.archived);
+  const { bySec } = await pmTT(env); const rx = new RegExp(cfg.subj || QN_SUBJ);
+  const tOf = sec => [...((bySec.get(sec) || new Map()).values())].filter(x => [...x.s].some(s => rx.test(s))).map(x => x.t);
+  studs.forEach(s => { s.teachers = tOf(s.sec); });
+  let mine = new Set();
+  if (plat) studs.forEach(s => mine.add(s.id));
+  else if (staff) {
+    studs.forEach(s => { if (s.teachers.some(t => nName(t) === nName(name))) mine.add(s.id); });
+    (cfg.extra[R.tkey] || []).forEach(id => mine.add(id)); (cfg.exclude[R.tkey] || []).forEach(id => mine.delete(id));
+    if (supRec) { const G = (supRec.grades || []).map(Number), T = (supRec.teachers || []).map(nName);
+      studs.forEach(s => { if ((!G.length || G.includes(s.g)) && (!T.length || s.teachers.some(t => T.includes(nName(t))))) mine.add(s.id); }); }
+  }
+  const kids = u.fam ? new Set(u.fam.sids || []) : new Set();
+  R.supScope = supRec ? { grades: supRec.grades || [], teachers: supRec.teachers || [] } : null;
+  return { cfg, R, studs, byId: new Map(studs.map(s => [s.id, s])), mine, kids, tOf };
+}
+const qnCan = (X, sid) => X.mine.has(sid);
+async function qnAll(env, col) { return (await sbRows(env, "col", [col], "id,data")).map(r => ({ ...(r.data || {}), _id: r.id.split("/").pop() })); }
+async function qnPut(env, col, id, data) { const now = new Date().toISOString(); await upsert(env, [{ id: col + "/" + id, col, data: { ...data, updatedAt: now }, updated_at: now }]); }
+async function qnAudit(env, X, act, ref, sid, note) {
+  const id = new Date().toISOString().replace(/\D/g, "").slice(0, 14) + Math.random().toString(36).slice(2, 6);
+  await qnPut(env, "qnaud", id, { at: new Date().toISOString(), by: X.R.name, role: X.R.plat ? "الإدارة" : X.R.sup ? "مشرف" : X.R.staff ? "معلم" : X.R.fam ? "ولي أمر" : "", act, ref, sid: sid || "", note: qnS(note, 300) }).catch(() => {});
+}
+const qnLog = (d, X, act, note) => [...(d.log || []), { at: new Date().toISOString(), by: X.R.name, act, note: qnS(note, 400) }].slice(-120);
+/* the score: each axis = its items' sum / their max; the total = weighted average of the axes; then the level */
+function qnScore(cfg, scores) {
+  const ax = {}; let sw = 0, tot = 0;
+  for (const a of cfg.axes) { let s = 0, m = 0, n = 0; for (const it of a.items || []) { const v = scores && scores[it.id]; if (v === "na" || v == null || v === "") continue; const mx = +it.max || 5; s += Math.max(0, Math.min(mx, +v || 0)); m += mx; n++; }
+    if (n) { ax[a.id] = Math.round(s / m * 1000) / 10; sw += +a.w || 0; tot += (s / m) * (+a.w || 0); } }
+  const pct = sw ? Math.round(tot / sw * 1000) / 10 : 0;
+  const lv = (cfg.levels.slice().sort((a, b) => b[0] - a[0]).find(([m]) => pct >= m) || [0, ""])[1];
+  return { ax, pct, level: lv };
+}
+const QN_EV_VIS_PAR = d => d.state === "published" && !d.deleted;
+function qnEvVisible(X, d) {
+  if (d.deleted) return X.R.plat;
+  if (X.R.plat) return true;
+  if (X.R.fam) return X.kids.has(d.sid) && QN_EV_VIS_PAR(d);
+  if (!X.R.staff) return false;
+  if (d.tkey === X.R.tkey) return true;
+  return X.mine.has(d.sid) && d.state !== "draft";
+}
+const qnParName = (X, sid) => (X.byId.get(sid) || {}).name || "";
+async function qnNotify(env, msg, to) { try { await notifyUsers(env, { kind: "qn", url: "#qn", ...msg }, to); } catch (e) {} }
+const qnSupsFor = (X, sid) => { const s = X.byId.get(sid) || {}; return X.cfg.supervisors.filter(v => { const G = (v.grades || []).map(Number), T = (v.teachers || []).map(nName); return (!G.length || G.includes(s.g)) && (!T.length || (s.teachers || []).some(t => T.includes(nName(t)))); }).map(v => v.name).filter(Boolean); };
+function qnCourseFor(c, enr, R) {          /* what a family sees of a course: content only once enrolled (and paid, for a paid course) */
+  const open = enr && ["paid", "free", "waived"].includes(enr.payState);
+  const o = { ...c }; if (!R.plat && !R.acad && !(c.trainer && nName(c.trainer.name) === nName(R.name))) { delete o.log; if (!open) { o.materials = (c.materials || []).map(m => ({ t: m.t, type: m.type, locked: true })); o.sessions = (c.sessions || []).map(s => ({ at: s.at, title: s.title })); }
+    o.pre = (c.pre || []).map(q => ({ q: q.q, opts: q.opts })); o.post = (c.post || []).map(q => ({ q: q.q, opts: q.opts })); }
+  return o;
+}
+function qnEnrCalc(e, c) {
+  const paid = (e.payments || []).reduce((a, p) => a + (+p.amt || 0), 0); const fee = Math.max(0, +e.fee || 0);
+  e.paid = paid; e.payState = e.waived ? "waived" : fee <= 0 ? "free" : paid >= fee ? "paid" : paid > 0 ? "partial" : "unpaid";
+  const n = (c.sessions || []).length; const att = Object.values(e.att || {}).filter(Boolean).length; e.attPct = n ? Math.round(att / n * 100) : 100;
+  const C = c.cert || {}; e.certOk = e.attPct >= (+C.att || 0) && (!(c.post || []).length || (+e.post || 0) >= (+C.post || 0)) && ["paid", "free", "waived"].includes(e.payState);
+  return e;
+}
+async function handleQN(req, env, ctx, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  const b = await req.json().catch(() => ({})); const now = new Date().toISOString();
+  if (p === "/api/qn/board") {             /* the honour board: published stars only, names as the school decided */
+    const cfg = await qnCfg(env); if (!cfg.active || cfg.board.on === false) return json({ on: false, title: cfg.title });
+    const studs = new Map((await sbRows(env, "col", ["students"], "id,data")).map(r => [r.id.split("/").pop(), r.data || {}]));
+    const nm = n => cfg.board.names === "none" ? "طالب من الأندلس" : cfg.board.names === "first" ? String(n || "").split(" ").slice(0, 2).join(" ") : n;
+    const stars = (await qnAll(env, "qnnom")).filter(x => x.state === "published" && !x.deleted).map(x => { const s = studs.get(x.sid) || {}; return { id: x._id, name: nm(s.name || x.sname), grade: cfg.board.grade === false ? "" : s.grade || "", title: x.title, tname: x.tname, ach: x.ach || "", stage: x.stage || 0, at: x.publishedAt || x.updatedAt }; })
+      .sort((a, b2) => String(b2.at).localeCompare(String(a.at)));
+    return json({ on: true, title: cfg.title, stars, stages: cfg.stages, comp: cfg.comp });
+  }
+  if (!u.fam && u.level < LV.interact) return bad("forbidden", 403);
+  const X = await qnCtx(env, u); const R = X.R; const cfg = X.cfg;
+  if (!cfg.active && !R.plat) return bad("closed", 403);
+  const deny = () => bad("forbidden", 403);
+  const stu = sid => { const s = X.byId.get(sid); return s ? { id: s.id, name: s.name, grade: s.grade, g: s.g, sec: s.sec, teachers: s.teachers } : null; };
+  /* ----------------------------------------------------------------- everything the caller may see */
+  if (p === "/api/qn/me") {
+    const [evs, logs, plans, noms, crs, enr, recs] = await Promise.all(["qnev", "qnlog", "qnplan", "qnnom", "qncrs", "qnenr", "qnrec"].map(c => qnAll(env, c)));
+    const out = { role: { plat: R.plat, sup: R.sup, acad: R.acad, talent: R.talent, staff: R.staff, fam: R.fam, name: R.name, supScope: R.supScope, teacherPub: cfg.teacherPub.some(t => nName(t) === nName(R.name)) } };
+    out.cfg = R.plat ? cfg : { ...cfg, supervisors: undefined, academy: undefined, talent: undefined, extra: undefined, exclude: undefined, teacherPub: undefined };
+    if (R.fam) {
+      const K = [...X.kids].filter(id => X.byId.has(id));
+      out.students = K.map(stu);
+      out.evs = evs.filter(d => qnEvVisible(X, d)).map(d => { const o = { ...d }; delete o.log; delete o.retNote; return o; });
+      out.logs = cfg.logToParents ? logs.filter(d => K.includes(d.sid) && !d.deleted) : [];
+      out.plans = plans.filter(d => K.includes(d.sid) && d.state === "approved");
+      out.noms = noms.filter(d => K.includes(d.sid) && ["approved", "published"].includes(d.state) && !d.deleted).map(d => ({ _id: d._id, sid: d.sid, title: d.title, tname: d.tname, ach: d.ach, state: d.state, stage: d.stage || 0, publishedAt: d.publishedAt }));
+      const myEnr = enr.filter(e => K.includes(e.sid) && !e.deleted);
+      out.enr = myEnr.map(e => { const o = { ...e }; delete o.log; return o; });
+      out.crs = crs.filter(c => !c.deleted && ["open", "closed"].includes(c.status)).map(c => qnCourseFor(c, myEnr.find(e => e.cid === c._id), R));
+      out.recs = recs.filter(d => K.includes(d.sid) && !d.deleted);
+      return json(out);
+    }
+    const vis = sid => R.plat || X.mine.has(sid);
+    out.students = X.studs.filter(s => vis(s.id) || R.acad || R.talent).map(s => ({ ...stu(s.id), mine: X.mine.has(s.id) }));
+    out.evs = evs.filter(d => qnEvVisible(X, d));
+    out.logs = logs.filter(d => (vis(d.sid) && !d.deleted) || (R.plat && d.deleted));
+    out.plans = plans.filter(d => vis(d.sid));
+    out.noms = noms.filter(d => (R.plat || R.talent || vis(d.sid) || d.tkey === R.tkey) && (!d.deleted || R.plat));
+    out.crs = crs.filter(c => !c.deleted || R.plat).map(c => qnCourseFor(c, null, R));
+    out.enr = enr.filter(e => R.plat || R.acad || crs.some(c => c._id === e.cid && c.trainer && nName(c.trainer.name) === nName(R.name)));
+    out.recs = recs.filter(d => vis(d.sid) && !d.deleted);
+    if (R.plat) {
+      out.staff = (await sbRows(env, "col", ["accts"], "id,data")).filter(r => (r.data || {}).status === "active" && STAFF_ROLES.includes((r.data || {}).role)).map(r => ({ aid: r.id.split("/").pop(), name: r.data.name || "", role: r.data.role }));
+      out.ttTeachers = [...new Set(X.studs.flatMap(s => s.teachers))].sort((a, b2) => a.localeCompare(b2, "ar"));
+      out.audit = (await qnAll(env, "qnaud")).sort((a, b2) => String(b2.at).localeCompare(String(a.at))).slice(0, 400);
+    }
+    return json(out);
+  }
+  if (R.fam) {                                /* families: enrol a child in a course, answer its tests, send a recitation */
+    const sid = String(b.sid || "");
+    if (p === "/api/qn/enr/new") {
+      if (!X.kids.has(sid)) return deny(); const c = await getDoc(env, "qncrs/" + qnS(b.cid, 60)); if (!c || c.deleted || c.status !== "open") return bad("closed", 409);
+      const all = await qnAll(env, "qnenr"); if (all.some(e => e.cid === b.cid && e.sid === sid && !e.deleted && e.state !== "cancelled")) return bad("dup", 409);
+      if (c.seats && all.filter(e => e.cid === b.cid && !e.deleted && e.state !== "cancelled").length >= +c.seats) return bad("full", 409);
+      const id = qnId(); const fee = Math.max(0, (+c.price || 0) - (+c.disc || 0));
+      const e = qnEnrCalc({ cid: b.cid, cname: c.name, sid, sname: qnParName(X, sid), fee, payments: [], att: {}, state: "active", by: "ولي الأمر", at: now, log: [] }, c);
+      e.log = qnLog(e, X, "تسجيل من بوابة ولي الأمر"); await qnPut(env, "qnenr", id, e); await qnAudit(env, X, "تسجيل في دورة: " + c.name, "qnenr/" + id, sid);
+      await qnNotify(env, { title: "📚 تسجيل جديد في دورة قرآنية", body: `${e.sname} • ${c.name}${fee ? ` • الرسوم ${fee} ريال` : ""}` }, { roles: ["adm"], names: cfg.academy.map(x => x.name) });
+      return json({ ok: true, id });
+    }
+    if (p === "/api/qn/enr/test") {
+      const id = qnS(b.id, 60); const e = await getDoc(env, "qnenr/" + id); if (!e || !X.kids.has(e.sid)) return deny();
+      const c = await getDoc(env, "qncrs/" + e.cid); const kind = b.kind === "post" ? "post" : "pre"; const Q = (c && c[kind]) || []; if (!Q.length) return bad("no test");
+      if (kind === "post" && !["paid", "free", "waived"].includes(e.payState)) return bad("unpaid", 409);
+      const A = Array.isArray(b.answers) ? b.answers : []; const right = Q.filter((q, i) => +A[i] === +q.a).length; const sc = Math.round(right / Q.length * 100);
+      const d = qnEnrCalc({ ...e, [kind]: sc, [kind + "At"]: now }, c); d.log = qnLog(e, X, kind === "pre" ? "إجابة الاختبار القبلي" : "إجابة الاختبار البعدي", sc + "%");
+      await qnPut(env, "qnenr", id, d); return json({ ok: true, score: sc, right, n: Q.length });
+    }
+    if (p === "/api/qn/rec/save") {
+      if (!X.kids.has(sid)) return deny(); const a = b.audio || {}; if (!/^[a-f0-9]{16,64}$/.test(String(a.id || ""))) return bad("audio");
+      const id = qnId(); const s = X.byId.get(sid) || {};
+      await qnPut(env, "qnrec", id, { sid, sname: s.name, surah: +b.surah || 0, sname2: qnS(b.surahName, 40), from: +b.from || 1, to: +b.to || +b.from || 1, audio: { id: a.id, type: qnS(a.type, 60) }, note: qnS(b.note, 500), state: "new", by: "ولي الأمر / الطالب", at: now });
+      await qnAudit(env, X, "إرسال تلاوة للمعلم", "qnrec/" + id, sid);
+      await qnNotify(env, { title: "🎙️ تلاوة جديدة للتقييم", body: `${s.name} • ${qnS(b.surahName, 40)} ${b.from}-${b.to}` }, { names: s.teachers || [] });
+      return json({ ok: true, id });
+    }
+    return deny();
+  }
+  /* ----------------------------------------------------------------- staff */
+  if (p === "/api/qn/ev/save") {
+    const id = b.id ? qnS(b.id, 60) : qnId(); const cur = b.id ? await getDoc(env, "qnev/" + id) : null;
+    if (b.id && !cur) return bad("not found", 404);
+    const sid = cur ? cur.sid : String(b.sid || ""); if (!qnCan(X, sid)) return deny();
+    const own = !cur || cur.tkey === R.tkey;
+    if (cur && !own && !R.sup) return deny();
+    if (cur && !R.plat && own && !["draft", "returned"].includes(cur.state) && !R.sup) return bad("locked", 409);
+    if (cur && cur.deleted) return bad("deleted", 409);
+    const s = X.byId.get(sid); const e = b.ev || {};
+    const scores = {}; for (const a of cfg.axes) for (const it of a.items || []) { const v = (e.scores || {})[it.id]; if (v === "na") scores[it.id] = "na"; else if (v !== undefined && v !== "" && v !== null) scores[it.id] = Math.max(0, Math.min(+it.max || 5, +v || 0)); }
+    const SC = qnScore(cfg, scores);
+    const prevs = (await qnAll(env, "qnev")).filter(x => x.sid === sid && x._id !== id && !x.deleted && x.state !== "draft" && String(x.date || "") <= String(e.date || now.slice(0, 10))).sort((a, b2) => String(b2.date).localeCompare(String(a.date)));
+    const prev = prevs[0];
+    const d = { ...(cur || {}), sid, sname: s.name, grade: s.grade, sec: s.sec, kind: ["daily", "weekly", "monthly", "term", "re"].includes(e.kind) ? e.kind : "weekly", date: /^\d{4}-\d{2}-\d{2}$/.test(e.date || "") ? e.date : now.slice(0, 10), period: qnS(e.period, 60),
+      scores, ax: SC.ax, pct: SC.pct, level: SC.level, prevPct: prev ? prev.pct : null, prevId: prev ? prev._id : "", growth: prev ? Math.round((SC.pct - prev.pct) * 10) / 10 : null,
+      strengths: qnS(e.strengths, 1500), needs: qnS(e.needs, 1500), notes: qnS(e.notes, 2000), recs: qnS(e.recs, 1500), next: qnS(e.next, 800),
+      memo: { surah: qnS((e.memo || {}).surah, 60), from: +((e.memo || {}).from) || 0, to: +((e.memo || {}).to) || 0, pages: qnS((e.memo || {}).pages, 30) },
+      audio: Array.isArray(e.audio) ? e.audio.filter(a => /^[a-f0-9]{16,64}$/.test(String(a.id || ""))).slice(0, 6).map(a => ({ id: a.id, type: qnS(a.type, 60), name: qnS(a.name, 80) })) : (cur && cur.audio) || [] };
+    if (!cur) { d.teacher = R.name; d.tkey = R.tkey; d.createdBy = R.name; d.createdAt = now; d.state = "draft"; }
+    let act = cur ? (R.plat && !["draft", "returned"].includes(cur.state) ? "تعديل الإدارة بعد الاعتماد" : "تعديل التقييم") : "إنشاء التقييم";
+    let note = null;
+    if (b.submit && ["draft", "returned"].includes(d.state)) {
+      const tp = cfg.teacherPub.some(t => nName(t) === nName(R.name));
+      if (R.plat) { d.state = cfg.autoPub ? "published" : "approved"; d.approvedBy = R.name; d.approvedAt = now; if (d.state === "published") { d.publishedBy = R.name; d.publishedAt = now; } act = "اعتماد الإدارة"; }
+      else if (tp) { d.state = "published"; d.publishedBy = R.name; d.publishedAt = now; act = "نشر مباشر (صلاحية ممنوحة من الإدارة)"; }
+      else if (R.sup && R.supScope) { d.state = cfg.flow === "sup" ? (cfg.autoPub ? "published" : "approved") : "supok"; d.supBy = R.name; d.supAt = now; act = "اعتماد المشرف"; }
+      else { d.state = "submitted"; d.submittedAt = now; act = "إرسال للمشرف"; const sups = qnSupsFor(X, sid);
+        note = [{ title: "📖 تقييم قرآني بانتظار الاعتماد", body: `${s.name} • ${R.name}` }, sups.length ? { names: sups } : { roles: ["adm"] }]; }
+      if (d.state === "published") note = [{ title: "📖 تقرير ابنكم في «ورتّل القرآن ترتيلاً»", body: `${s.name}: ${d.level} (${d.pct}%)`, url: "#qn-s-" + sid }, { sids: [sid] }];
+    }
+    d.log = qnLog(cur || {}, X, act, b.note); await qnPut(env, "qnev", id, d); await qnAudit(env, X, act, "qnev/" + id, sid);
+    if (note) await qnNotify(env, note[0], note[1]);
+    return json({ ok: true, id, state: d.state, pct: d.pct, level: d.level });
+  }
+  if (p === "/api/qn/ev/act") {
+    const id = qnS(b.id, 60); const d = await getDoc(env, "qnev/" + id); if (!d) return bad("not found", 404);
+    const act = String(b.act || ""); const sname = d.sname; let st = d.state, lab = "", note = null;
+    const inScope = R.plat || (R.sup && X.mine.has(d.sid));
+    if (act === "approve") { if (!inScope) return deny();
+      if (R.plat) { if (!["submitted", "supok"].includes(d.state)) return bad("state", 409); st = cfg.autoPub ? "published" : "approved"; d.approvedBy = R.name; d.approvedAt = now; lab = "اعتماد الإدارة"; }
+      else { if (d.state !== "submitted") return bad("state", 409); st = cfg.flow === "sup" ? (cfg.autoPub ? "published" : "approved") : "supok"; d.supBy = R.name; d.supAt = now; lab = "اعتماد المشرف";
+        if (st === "supok") note = [{ title: "📖 تقييم قرآني ينتظر الاعتماد النهائي", body: `${sname} • ${d.teacher}` }, { roles: ["adm"] }]; }
+      if (st === "published") { d.publishedBy = R.name; d.publishedAt = now; }
+    } else if (act === "return") { if (!inScope || !["submitted", "supok", "approved"].includes(d.state)) return bad("state", 409); st = "returned"; d.retNote = qnS(b.note, 800); lab = "إعادة للمعلم";
+      note = [{ title: "↩️ أُعيد تقييم قرآني للتعديل", body: `${sname}: ${qnS(b.note, 120)}` }, { names: [d.teacher] }];
+    } else if (act === "publish") { if (!(R.plat || (R.sup && cfg.supPub && X.mine.has(d.sid)))) return deny(); if (!["approved", "hidden"].includes(d.state)) return bad("state", 409); st = "published"; d.publishedBy = R.name; d.publishedAt = now; lab = d.state === "hidden" ? "إعادة إظهار التقرير" : "نشر لولي الأمر";
+    } else if (act === "hide") { if (!R.plat || d.state !== "published") return bad("state", 409); st = "hidden"; lab = "إخفاء التقرير المنشور";
+    } else if (act === "reopen") { if (!R.plat || !["approved", "published", "hidden", "supok"].includes(d.state)) return bad("state", 409); st = "returned"; d.retNote = qnS(b.note, 800) || "أعادت الإدارة فتح التقييم للتعديل"; lab = "إعادة فتح للتعديل";
+      note = [{ title: "✏️ أُعيد فتح تقييم قرآني للتعديل", body: `${sname}` }, { names: [d.teacher] }];
+    } else if (act === "delete") { if (!(R.plat || (d.tkey === R.tkey && ["draft", "returned"].includes(d.state)))) return deny(); d.deleted = true; d.deletedBy = R.name; d.deletedAt = now; lab = "حذف (أرشفة)";
+    } else if (act === "restore") { if (!R.plat) return deny(); d.deleted = false; lab = "استرجاع من الأرشيف";
+    } else return bad("act");
+    if (st === "published" && d.state !== "published") note = [{ title: "📖 تقرير ابنكم في «ورتّل القرآن ترتيلاً»", body: `${sname}: ${d.level} (${d.pct}%)`, url: "#qn-s-" + d.sid }, { sids: [d.sid] }];
+    d.state = st; d.log = qnLog(d, X, lab, b.note); await qnPut(env, "qnev", id, d); await qnAudit(env, X, lab, "qnev/" + id, d.sid, b.note);
+    if (note) await qnNotify(env, note[0], note[1]);
+    return json({ ok: true, state: st });
+  }
+  if (p === "/api/qn/log/save") {
+    const id = b.id ? qnS(b.id, 60) : qnId(); const cur = b.id ? await getDoc(env, "qnlog/" + id) : null; const e = b.log || {};
+    const sid = cur ? cur.sid : String(b.sid || ""); if (!qnCan(X, sid)) return deny(); if (cur && cur.tkey !== R.tkey && !R.sup) return deny();
+    if (b.del) { if (!cur) return bad("not found", 404); const d = { ...cur, deleted: true, deletedBy: R.name, deletedAt: now, log: qnLog(cur, X, "حذف (أرشفة)") }; await qnPut(env, "qnlog", id, d); await qnAudit(env, X, "حذف سجل حفظ", "qnlog/" + id, sid); return json({ ok: true }); }
+    if (b.restore) { if (!R.plat || !cur) return deny(); await qnPut(env, "qnlog", id, { ...cur, deleted: false, log: qnLog(cur, X, "استرجاع") }); await qnAudit(env, X, "استرجاع سجل حفظ", "qnlog/" + id, sid); return json({ ok: true }); }
+    const s = X.byId.get(sid); const from = Math.max(1, +e.from || 1), to = Math.max(from, +e.to || from);
+    const d = { ...(cur || {}), sid, sname: s.name, sec: s.sec, date: /^\d{4}-\d{2}-\d{2}$/.test(e.date || "") ? e.date : now.slice(0, 10), type: e.type === "review" ? "review" : "new", surah: Math.max(1, Math.min(114, +e.surah || 1)), surahName: qnS(e.surahName, 40) || QN_SNAMES[Math.max(0, Math.min(113, (+e.surah || 1) - 1))], from, to, ayahs: Math.max(0, Math.min(400, +e.ayahs || (to - from + 1))),
+      mastery: Math.max(0, Math.min(100, +e.mastery || 0)), errors: Math.max(0, Math.min(99, +e.errors || 0)), errNote: qnS(e.errNote, 500), notes: qnS(e.notes, 800), status: ["done", "redo", "review"].includes(e.status) ? e.status : "done" };
+    if (!cur) { d.teacher = R.name; d.tkey = R.tkey; d.at = now; }
+    d.log = qnLog(cur || {}, X, cur ? "تعديل" : "تسجيل تسميع"); await qnPut(env, "qnlog", id, d); await qnAudit(env, X, (cur ? "تعديل" : "تسجيل") + " تسميع: " + d.surahName + " " + d.from + "-" + d.to, "qnlog/" + id, sid);
+    return json({ ok: true, id });
+  }
+  if (p === "/api/qn/plan/save") {
+    const sid = String(b.sid || ""); const per = b.per === "m" ? "m" : "w"; const pid = sid + "_" + per; if (!qnCan(X, sid)) return deny();
+    const cur = (await getDoc(env, "qnplan/" + pid)) || {}; const s = X.byId.get(sid);
+    if (b.act) { if (!R.sup) return deny(); const st = b.act === "approve" ? "approved" : "returned"; const d = { ...cur, state: st, revBy: R.name, revAt: now, revNote: qnS(b.note, 500), log: qnLog(cur, X, st === "approved" ? "اعتماد الخطة" : "إعادة الخطة", b.note) };
+      await qnPut(env, "qnplan", pid, d); await qnAudit(env, X, d.log.slice(-1)[0].act, "qnplan/" + pid, sid);
+      if (st === "returned" && cur.by) await qnNotify(env, { title: "↩️ أُعيدت خطة حفظ للتعديل", body: s.name }, { names: [cur.by] });
+      return json({ ok: true, state: st }); }
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40).map(x => ({ type: x.type === "review" ? "review" : "new", surah: Math.max(1, Math.min(114, +x.surah || 1)), surahName: qnS(x.surahName, 40), from: Math.max(1, +x.from || 1), to: Math.max(1, +x.to || +x.from || 1), due: qnS(x.due, 10), note: qnS(x.note, 200) }));
+    const auto = !cfg.planApproval || R.sup;
+    const d = { ...cur, sid, sname: s.name, per, items, note: qnS(b.note, 800), from: qnS(b.from, 10), to: qnS(b.to, 10), by: R.name, at: now, state: b.submit ? (auto ? "approved" : "pending") : "draft", log: qnLog(cur, X, b.submit ? (auto ? "إعداد الخطة واعتمادها" : "إرسال الخطة للاعتماد") : "حفظ مسودة الخطة") };
+    await qnPut(env, "qnplan", pid, d); await qnAudit(env, X, d.log.slice(-1)[0].act, "qnplan/" + pid, sid);
+    if (d.state === "pending") { const sups = qnSupsFor(X, sid); await qnNotify(env, { title: "🗓️ خطة حفظ بانتظار الاعتماد", body: `${s.name} • ${R.name}` }, sups.length ? { names: sups } : { roles: ["adm"] }); }
+    return json({ ok: true, state: d.state });
+  }
+  if (p === "/api/qn/nom/save") {         /* teacher → supervisor review → school approval → published on the honour board */
+    const id = b.id ? qnS(b.id, 60) : qnId(); const cur = b.id ? await getDoc(env, "qnnom/" + id) : null;
+    if (cur) { const act = String(b.act || ""); let st = cur.state, lab = "", note = null; const d = { ...cur };
+      if (act === "review") { if (!(R.sup || R.talent) || cur.state !== "nominated") return bad("state", 409); st = "reviewed"; lab = "مراجعة المشرف"; d.revBy = R.name; note = [{ title: "🌟 ترشيح قرآني ينتظر اعتماد الإدارة", body: `${cur.sname} • ${cur.tname}` }, { roles: ["adm"] }]; }
+      else if (act === "approve") { if (!R.plat || !["nominated", "reviewed"].includes(cur.state)) return bad("state", 409); st = "approved"; lab = "اعتماد الإدارة"; d.apprBy = R.name; d.apprAt = now; note = [{ title: "🌟 ترشيح ابنكم في نجوم الأندلس القرآنية", body: `${cur.sname}: ${cur.tname}`, url: "#qn" }, { sids: [cur.sid] }]; }
+      else if (act === "publish") { if (!R.plat || !["approved", "unpub"].includes(cur.state)) return bad("state", 409); st = "published"; lab = "النشر في لوحة الشرف"; d.publishedAt = now; }
+      else if (act === "unpublish") { if (!R.plat || cur.state !== "published") return bad("state", 409); st = "unpub"; lab = "إخفاء من لوحة الشرف"; }
+      else if (act === "reject") { if (!(R.plat || R.sup || R.talent)) return deny(); st = "rejected"; lab = "عدم اعتماد الترشيح"; note = [{ title: "ترشيح لم يُعتمد", body: `${cur.sname} • ${cur.tname}: ${qnS(b.note, 100)}` }, { names: [cur.by] }]; }
+      else if (act === "stage") { if (!(R.plat || R.talent)) return deny(); d.stage = Math.max(0, Math.min(cfg.stages.length - 1, +b.stage || 0)); lab = "مرحلة المسابقة: " + cfg.stages[d.stage]; if (d.stage > (cur.stage || 0)) note = [{ title: "🏆 تأهل ابنكم في المسابقة القرآنية", body: `${cur.sname}: ${cfg.stages[d.stage]}` }, { sids: [cur.sid] }]; }
+      else if (act === "judge") { if (!(R.plat || R.talent)) return deny(); d.judges = { ...(cur.judges || {}), [R.tkey]: { name: R.name, score: Math.max(0, Math.min(100, +b.score || 0)), note: qnS(b.note, 300) } }; const J = Object.values(d.judges); d.jAvg = Math.round(J.reduce((a, j) => a + j.score, 0) / J.length * 10) / 10; lab = "درجة لجنة التحكيم"; }
+      else if (act === "ach") { if (!(R.plat || R.talent)) return deny(); d.ach = qnS(b.ach, 300); lab = "تعديل وصف الإنجاز"; }
+      else if (act === "delete") { if (!(R.plat || (cur.tkey === R.tkey && cur.state === "nominated"))) return deny(); d.deleted = true; lab = "حذف (أرشفة)"; }
+      else if (act === "restore") { if (!R.plat) return deny(); d.deleted = false; lab = "استرجاع"; }
+      else return bad("act");
+      d.state = st; d.log = qnLog(cur, X, lab, b.note); await qnPut(env, "qnnom", id, d); await qnAudit(env, X, lab + " – " + cur.tname, "qnnom/" + id, cur.sid, b.note);
+      if (note) await qnNotify(env, note[0], note[1]); return json({ ok: true, state: st });
+    }
+    const sid = String(b.sid || ""); if (!(qnCan(X, sid) || R.talent)) return deny(); if (!X.byId.has(sid)) return bad("student");
+    const t = cfg.titles.find(x => x.id === b.title) || (b.title === "comp" ? { id: "comp", name: cfg.comp.name || "المسابقة القرآنية السنوية" } : null); if (!t) return bad("title");
+    const all = await qnAll(env, "qnnom"); if (all.some(x => x.sid === sid && x.title === t.id && !x.deleted && !["rejected"].includes(x.state) && String(x.period || "") === qnS(b.period, 40))) return bad("dup", 409);
+    const s = X.byId.get(sid);
+    const d = { sid, sname: s.name, grade: s.grade, sec: s.sec, title: t.id, tname: t.name, reason: qnS(b.reason, 1200), evidence: qnS(b.evidence, 600), metrics: b.metrics && typeof b.metrics === "object" ? { pct: +b.metrics.pct || 0, growth: +b.metrics.growth || 0, ayahs: +b.metrics.ayahs || 0 } : {}, ach: qnS(b.ach || b.reason, 300), period: qnS(b.period, 40),
+      state: "nominated", stage: 0, by: R.name, tkey: R.tkey, at: now };
+    d.log = qnLog({}, X, "ترشيح"); await qnPut(env, "qnnom", id, d); await qnAudit(env, X, "ترشيح: " + t.name, "qnnom/" + id, sid);
+    const sups = qnSupsFor(X, sid); await qnNotify(env, { title: "🌟 ترشيح جديد في نجوم الأندلس القرآنية", body: `${s.name} • ${t.name} • ${R.name}` }, { names: [...sups, ...cfg.talent.map(x => x.name)], ...(sups.length ? {} : { roles: ["adm"] }) });
+    return json({ ok: true, id });
+  }
+  if (p === "/api/qn/rec/review") {
+    const id = qnS(b.id, 60); const d = await getDoc(env, "qnrec/" + id); if (!d || !qnCan(X, d.sid)) return deny();
+    const n = { ...d, state: "reviewed", score: Math.max(0, Math.min(100, +b.score || 0)), voice: b.voice === "" || b.voice == null ? null : Math.max(0, Math.min(100, +b.voice || 0)), feedback: qnS(b.feedback, 1200), revBy: R.name, revAt: now };   /* «مختبر الأصوات»: correctness and beauty of voice are separate */
+    await qnPut(env, "qnrec", id, n); await qnAudit(env, X, "تقييم تلاوة مرسلة", "qnrec/" + id, d.sid);
+    await qnNotify(env, { title: "🎙️ قيّم المعلم تلاوة ابنكم", body: `${d.sname}: ${n.score}%`, url: "#qn-mushaf" }, { sids: [d.sid] });
+    return json({ ok: true });
+  }
+  if (p === "/api/qn/rec/save") {          /* a teacher records the student in class */
+    const sid = String(b.sid || ""); if (!qnCan(X, sid)) return deny(); const a = b.audio || {}; if (!/^[a-f0-9]{16,64}$/.test(String(a.id || ""))) return bad("audio");
+    const id = qnId(); const s = X.byId.get(sid);
+    await qnPut(env, "qnrec", id, { sid, sname: s.name, surah: +b.surah || 0, sname2: qnS(b.surahName, 40), from: +b.from || 1, to: +b.to || 1, audio: { id: a.id, type: qnS(a.type, 60) }, note: qnS(b.note, 500), state: "new", by: R.name, at: now });
+    await qnAudit(env, X, "رفع تسجيل صوتي للطالب", "qnrec/" + id, sid); return json({ ok: true, id });
+  }
+  /* ----------------------------------------------------------------- academy */
+  if (p === "/api/qn/crs/save") {
+    if (!R.acad) return deny(); const id = b.id ? qnS(b.id, 60) : qnId(); const cur = b.id ? (await getDoc(env, "qncrs/" + id)) || {} : {}; const c = b.crs || {};
+    if (b.del || b.restore) { if (!R.plat) return deny(); await qnPut(env, "qncrs", id, { ...cur, deleted: !!b.del, log: qnLog(cur, X, b.del ? "حذف (أرشفة)" : "استرجاع") }); await qnAudit(env, X, (b.del ? "حذف دورة: " : "استرجاع دورة: ") + cur.name, "qncrs/" + id); return json({ ok: true }); }
+    const Q = L => (Array.isArray(L) ? L : []).slice(0, 40).map(q => ({ q: qnS(q.q, 400), opts: (Array.isArray(q.opts) ? q.opts : []).slice(0, 6).map(o => qnS(o, 200)), a: Math.max(0, +q.a || 0) })).filter(q => q.q && q.opts.length > 1);
+    const d = { ...cur, name: qnS(c.name, 140) || "دورة قرآنية", desc: qnS(c.desc, 3000), cat: qnS(c.cat, 60), mode: c.mode === "inperson" ? "inperson" : c.mode === "mixed" ? "mixed" : "online", grades: (Array.isArray(c.grades) ? c.grades : []).map(Number).filter(Boolean),
+      price: Math.max(0, +c.price || 0), disc: Math.max(0, +c.disc || 0), offer: qnS(c.offer, 200), dur: qnS(c.dur, 60), seats: Math.max(0, +c.seats || 0), status: ["draft", "open", "closed", "hidden"].includes(c.status) ? c.status : "draft",
+      trainer: c.trainer && c.trainer.name ? { name: qnS(c.trainer.name, 100), aid: qnS(c.trainer.aid, 60) } : null, cover: qnS(c.cover, 80),
+      sessions: (Array.isArray(c.sessions) ? c.sessions : []).slice(0, 60).map(s => ({ at: qnS(s.at, 20), title: qnS(s.title, 140), link: /^https?:\/\//.test(s.link || "") ? qnS(s.link, 400) : "" })),
+      materials: (Array.isArray(c.materials) ? c.materials : []).slice(0, 60).map(m => ({ t: qnS(m.t, 140), type: ["video", "audio", "file", "link"].includes(m.type) ? m.type : "link", url: /^(https?:\/\/|\/_blob\/)/.test(m.url || "") ? qnS(m.url, 400) : "" })).filter(m => m.url),
+      pre: Q(c.pre), post: Q(c.post), cert: { att: Math.max(0, Math.min(100, +((c.cert || {}).att) || 75)), post: Math.max(0, Math.min(100, +((c.cert || {}).post) || 60)) } };
+    if (!b.id) { d.by = R.name; d.at = now; }
+    const opened = d.status === "open" && cur.status !== "open" && !cur.announced; if (opened) d.announced = now;
+    d.log = qnLog(cur, X, b.id ? "تعديل الدورة" : "إنشاء الدورة"); await qnPut(env, "qncrs", id, d); await qnAudit(env, X, (b.id ? "تعديل دورة: " : "إنشاء دورة: ") + d.name, "qncrs/" + id);
+    if (opened && b.announce !== false) await qnNotify(env, { title: "📚 دورة قرآنية جديدة مفتوحة للتسجيل", body: `${d.name}${d.price ? ` • ${Math.max(0, d.price - d.disc)} ريال` : " • مجانية"}`, url: "#qn-academy" }, d.grades.length ? { roles: ["par"], grades: d.grades.map(g => ["", "الأول", "الثاني", "الثالث"][g] || g) } : { roles: ["par"] });
+    return json({ ok: true, id });
+  }
+  if (p === "/api/qn/enr/new") {
+    if (!R.acad) return deny(); const sid = String(b.sid || ""); const c = await getDoc(env, "qncrs/" + qnS(b.cid, 60)); if (!c || !X.byId.has(sid)) return bad("bad");
+    const all = await qnAll(env, "qnenr"); if (all.some(e => e.cid === b.cid && e.sid === sid && !e.deleted && e.state !== "cancelled")) return bad("dup", 409);
+    const id = qnId(); const fee = Math.max(0, (+c.price || 0) - (+c.disc || 0));
+    const e = qnEnrCalc({ cid: b.cid, cname: c.name, sid, sname: qnParName(X, sid), fee, payments: [], att: {}, state: "active", by: R.name, at: now }, c); e.log = qnLog({}, X, "تسجيل من الإدارة");
+    await qnPut(env, "qnenr", id, e); await qnAudit(env, X, "تسجيل في دورة: " + c.name, "qnenr/" + id, sid); return json({ ok: true, id });
+  }
+  if (p === "/api/qn/enr/act") {
+    const id = qnS(b.id, 60); const e = await getDoc(env, "qnenr/" + id); if (!e) return bad("not found", 404); const c = (await getDoc(env, "qncrs/" + e.cid)) || {};
+    const trainer = c.trainer && nName(c.trainer.name) === nName(R.name); const act = String(b.act || ""); const d = { ...e }; let lab = "", note = null;
+    if (!(R.acad || (trainer && ["att", "score", "cert"].includes(act)))) return deny();
+    if (act === "pay") { const amt = Math.round((+b.amt || 0) * 100) / 100; if (!(amt > 0)) return bad("amt"); d.payments = [...(e.payments || []), { amt, method: qnS(b.method, 40) || "تحويل بنكي", ref: qnS(b.ref, 80), note: qnS(b.note, 200), at: now, by: R.name }]; lab = `تسجيل سداد ${amt} ريال`; }
+    else if (act === "unpay") { d.payments = (e.payments || []).filter((x, i) => i !== +b.i); lab = "حذف دفعة"; }
+    else if (act === "fee") { d.fee = Math.max(0, +b.fee || 0); d.discNote = qnS(b.note, 200); lab = `تعديل الرسوم إلى ${d.fee} ريال`; }
+    else if (act === "waive") { d.waived = !!b.on; lab = b.on ? "إعفاء من الرسوم" : "إلغاء الإعفاء"; }
+    else if (act === "att") { d.att = { ...(e.att || {}), [Math.max(0, +b.i || 0)]: !!b.on }; lab = "تحضير"; }
+    else if (act === "score") { if (b.pre != null) d.pre = Math.max(0, Math.min(100, +b.pre)); if (b.post != null) d.post = Math.max(0, Math.min(100, +b.post)); lab = "رصد درجات الاختبار"; }
+    else if (act === "cancel") { d.state = "cancelled"; lab = "إلغاء التسجيل"; }
+    else if (act === "reactivate") { d.state = "active"; lab = "إعادة تفعيل التسجيل"; }
+    else if (act === "cert") { qnEnrCalc(d, c); if (!d.certOk && !(R.plat && b.force)) return bad("cert conditions", 409);
+      const n = (await qnAll(env, "qnenr")).filter(x => x.cert).length + 1; d.cert = { no: `QN-${new Date().getFullYear()}-${String(n).padStart(4, "0")}`, at: now, by: R.name }; d.state = "done"; lab = "إصدار الشهادة";
+      note = [{ title: "🎓 شهادة إتمام دورة قرآنية", body: `${e.sname}: ${c.name}`, url: "#qn-academy" }, { sids: [e.sid] }]; }
+    else return bad("act");
+    qnEnrCalc(d, c);
+    d.log = qnLog(e, X, lab, b.note); await qnPut(env, "qnenr", id, d); await qnAudit(env, X, lab + " – " + (c.name || ""), "qnenr/" + id, e.sid);
+    if (note) await qnNotify(env, note[0], note[1]); return json({ ok: true, enr: d });
+  }
+  if (p === "/api/qn/remind") {
+    if (!(R.plat || R.sup || R.acad)) return deny();
+    if (b.kind === "session") { const c = await getDoc(env, "qncrs/" + qnS(b.cid, 60)); if (!c) return bad("bad"); const sids = (await qnAll(env, "qnenr")).filter(e => e.cid === b.cid && e.state === "active" && !e.deleted).map(e => e.sid);
+      if (sids.length) await qnNotify(env, { title: "⏰ تذكير بموعد التدريب القرآني", body: `${c.name}: ${qnS(b.text, 200)}`, url: "#qn-academy" }, { sids }); return json({ ok: true, n: sids.length }); }
+    const evs = await qnAll(env, "qnev"); const from = new Date(Date.now() - cfg.remindDays * 864e5).toISOString().slice(0, 10); const miss = new Map();
+    X.studs.filter(s => R.plat || X.mine.has(s.id)).forEach(s => { if (!evs.some(e => e.sid === s.id && !e.deleted && String(e.date) >= from)) (s.teachers || []).forEach(t => { if (!miss.has(t)) miss.set(t, []); miss.get(t).push(s.name); }); });
+    for (const [t, L] of miss) await qnNotify(env, { title: "📖 طلاب لم يُقيَّموا بعد في «ورتّل القرآن»", body: `${L.length} طالب منذ ${cfg.remindDays} يوماً: ${L.slice(0, 4).join("، ")}${L.length > 4 ? "…" : ""}` }, { names: [t] });
+    await qnAudit(env, X, "إرسال تذكير للمعلمين", "remind"); return json({ ok: true, teachers: miss.size, students: [...miss.values()].reduce((a, L) => a + L.length, 0) });
+  }
+  if (p === "/api/qn/cfg") {
+    if (!R.plat) return deny(); const c = b.cfg || {}; const old = (await getDoc(env, "qncfg/main").catch(() => null)) || {};
+    const ppl = L => (Array.isArray(L) ? L : []).slice(0, 60).map(x => ({ aid: qnS(x.aid, 60), name: qnS(x.name, 100), grades: (x.grades || []).map(Number).filter(Boolean), teachers: (x.teachers || []).map(t => qnS(t, 100)).slice(0, 40) })).filter(x => x.name);
+    const axes = (Array.isArray(c.axes) ? c.axes : []).slice(0, 12).map(a => ({ id: qnS(a.id, 30).replace(/[^\w-]/g, "") || qnId(), name: qnS(a.name, 80), w: Math.max(0, Math.min(100, +a.w || 0)), items: (Array.isArray(a.items) ? a.items : []).slice(0, 20).map(it => ({ id: qnS(it.id, 30).replace(/[^\w-]/g, "") || qnId(), name: qnS(it.name, 120), max: +it.max === 10 ? 10 : 5 })).filter(it => it.name) })).filter(a => a.name && a.items.length);
+    const levels = (Array.isArray(c.levels) ? c.levels : []).slice(0, 8).map(([m, n]) => [Math.max(0, Math.min(100, +m || 0)), qnS(n, 40)]).filter(x => x[1]);
+    const titles = (Array.isArray(c.titles) ? c.titles : []).slice(0, 30).map(t => ({ id: qnS(t.id, 30).replace(/[^\w-]/g, "") || qnId(), name: qnS(t.name, 80), crit: qnS(t.crit, 300), on: t.on !== false })).filter(t => t.name);
+    const sObj = o => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).slice(0, 80).map(([k, v]) => [qnS(k, 120), (Array.isArray(v) ? v : []).map(x => qnS(x, 60)).slice(0, 200)]));
+    const d = { ...old, active: c.active !== false, title: qnS(c.title, 120) || "وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا", sub: qnS(c.sub, 120), branch: qnS(c.branch, 160), axes: axes.length ? axes : QN_DEF_AXES, levels: levels.length ? levels : QN_DEF_LEVELS, titles: titles.length ? titles : QN_DEF_TITLES,
+      stages: (Array.isArray(c.stages) ? c.stages : []).map(s => qnS(s, 60)).filter(Boolean).slice(0, 8), flow: c.flow === "sup" ? "sup" : "admin", autoPub: !!c.autoPub, supPub: !!c.supPub, teacherPub: (Array.isArray(c.teacherPub) ? c.teacherPub : []).map(t => qnS(t, 100)).slice(0, 60), planApproval: c.planApproval !== false,
+      supervisors: ppl(c.supervisors), academy: ppl(c.academy), talent: ppl(c.talent), extra: sObj(c.extra), exclude: sObj(c.exclude), subj: qnS(c.subj, 200) || QN_SUBJ,
+      logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: Math.max(1, Math.min(90, +c.remindDays || 14)),
+      board: { on: (c.board || {}).on !== false, names: ["full", "first", "none"].includes((c.board || {}).names) ? c.board.names : "full", grade: (c.board || {}).grade !== false },
+      periods: (Array.isArray(c.periods) ? c.periods : []).slice(0, 20).map(x => ({ id: qnS(x.id, 30) || qnId(), name: qnS(x.name, 80), from: qnS(x.from, 10), to: qnS(x.to, 10) })).filter(x => x.name),
+      comp: { name: qnS((c.comp || {}).name, 120) || "المسابقة القرآنية السنوية", on: (c.comp || {}).on !== false }, tpl: ["royal", "green", "sand"].includes(c.tpl) ? c.tpl : "royal" };
+    await qnPut(env, "qncfg", "main", d); await qnAudit(env, X, "تحديث إعدادات المنظومة", "qncfg/main"); return json({ ok: true });
+  }
+  return bad("not found", 404);
+}
+
+/* ---------- the signed-in person's own profile (top bar): photo + the few fields they may change themselves.
+   Name, role, phone and linked children always come from the school's records and cannot be changed here. ---------- */
+RULES.push(["uprof", "admin", "admin"]);
+const PROF_ROLE = { teacher: "معلم", supervisor: "مشرف تربوي", principal: "مدير المدرسة", deputy: "وكيل المدرسة", admin: "إداري", coordinator: "منسق", staff: "موظف", subjsup: "مشرف تخصصي" };
+async function handleProf(req, env) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  const t = u.tok; if (!t) return bad("forbidden", 403);
+  const key = String(t.id || (t.r === "admin" ? "adm_root" : "")).replace(/[^\w-]/g, "").slice(0, 60); if (!key) return bad("no profile", 403);
+  const b = await req.json().catch(() => ({})); const id = "uprof/" + key; const cur = (await getDoc(env, id).catch(() => null)) || {};
+  let role = "", kids = [], title = "";
+  if (t.r === "admin") role = "مدير المنصة";
+  else if (t.r === "fam") { const st = new Map((await sbRows(env, "id", (t.sids || []).slice(0, 12).map(x => "students/" + x), "id,data")).map(r => [r.id.split("/").pop(), r.data || {}]));
+    kids = (t.sids || []).map(x => st.get(x)).filter(Boolean).map(s => ({ name: s.name || "", grade: s.grade || "" })); role = "ولي أمر / طالب"; }
+  else { const a = t.aid ? await getDoc(env, "accts/" + String(t.aid).replace(/[^\w-]/g, "")).catch(() => null) : null; role = (a && (PROF_ROLE[a.role] || a.role)) || (t.r === "sup" ? "قيادة مدرسية" : "منسوب المدرسة"); title = (a && (a.title || a.spec)) || ""; }
+  const view = () => ({ name: t.n === "staff" ? "منسوب المدرسة" : (t.n || ""), role, title, kids, photo: cur.photo || "", nick: cur.nick || "", email: cur.email || "", about: cur.about || "", updatedAt: cur.updatedAt || "" });
+  if (b.op === "set") {
+    const d = { ...cur };
+    if (b.photo !== undefined) { const ph = String(b.photo || ""); if (ph && !/^[a-f0-9]{16,64}$/.test(ph)) return bad("photo"); d.photo = ph; }
+    if (b.nick !== undefined) d.nick = String(b.nick || "").replace(/[<>]/g, "").trim().slice(0, 40);
+    if (b.email !== undefined) { const em = String(b.email || "").trim().slice(0, 100); if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return bad("email"); d.email = em; }
+    if (b.about !== undefined) d.about = String(b.about || "").replace(/[<>]/g, "").trim().slice(0, 200);
+    const now = new Date().toISOString(); d.updatedAt = now; await upsert(env, [{ id, col: "uprof", data: d, updated_at: now }]); Object.assign(cur, d);
+  }
+  return json(view());
 }
 
 export default {
@@ -2304,6 +2725,7 @@ export default {
         if (p.startsWith("/api/ex/")) return await handleEX(req, env, ctx, p);
         if (p.startsWith("/api/ss/")) return await handleSS(req, env, ctx, p);
         if (p.startsWith("/api/pln/")) return await handlePln(req, env, ctx, p);
+        if (p.startsWith("/api/qn/")) return await handleQN(req, env, ctx, p);
         if (p === "/api/login") return await handleLogin(req, env);
         if (p === "/api/import") return await handleImport(req, env);
         if (p === "/api/acct") return await handleAcct(req, env);
@@ -2315,6 +2737,8 @@ export default {
         if (p === "/api/extproof") return await handleExtProof(req, env);
         if (p === "/api/pm") return await handlePM(req, env, ctx);
         if (p === "/api/upload") return await handleUpload(req, env);
+        if (p === "/api/prof") return await handleProf(req, env);
+        if (p === "/api/time") return json({ now: Date.now() });   /* one clock for everyone (Saudi time is computed from it) */
         return bad("not found", 404);
       }
       return env.ASSETS.fetch(req);
