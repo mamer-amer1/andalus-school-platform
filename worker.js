@@ -2319,6 +2319,7 @@ const QN_DEF_TITLES = [["reader", "أفضل قارئ", "أعلى متوسط في
   .map(([id, name, crit]) => ({ id, name, crit, on: true }));
 const QN_SNAMES = "الفاتحة،البقرة،آل عمران،النساء،المائدة،الأنعام،الأعراف،الأنفال،التوبة،يونس،هود،يوسف،الرعد،إبراهيم،الحجر،النحل،الإسراء،الكهف،مريم،طه،الأنبياء،الحج،المؤمنون،النور،الفرقان،الشعراء،النمل،القصص،العنكبوت،الروم،لقمان،السجدة،الأحزاب،سبأ،فاطر،يس،الصافات،ص،الزمر،غافر،فصلت،الشورى،الزخرف،الدخان،الجاثية،الأحقاف،محمد،الفتح،الحجرات،ق،الذاريات،الطور،النجم،القمر،الرحمن،الواقعة،الحديد،المجادلة،الحشر،الممتحنة،الصف،الجمعة،المنافقون،التغابن،الطلاق،التحريم،الملك،القلم،الحاقة،المعارج،نوح،الجن،المزمل،المدثر،القيامة،الإنسان،المرسلات،النبأ،النازعات،عبس،التكوير،الانفطار،المطففين،الانشقاق،البروج،الطارق،الأعلى،الغاشية،الفجر،البلد،الشمس،الليل،الضحى،الشرح،التين،العلق،القدر،البينة،الزلزلة،العاديات،القارعة،التكاثر،العصر،الهمزة،الفيل،قريش،الماعون،الكوثر،الكافرون،النصر،المسد،الإخلاص،الفلق،الناس".split("،");
 const QN_STAGES = ["الترشيح", "التصفيات الأولى", "التصفيات النهائية", "الفائزون"];
+const QN_FONTS = ["Amiri", "Aref Ruqaa", "Reem Kufi", "Reem Kufi Ink", "Scheherazade New", "Lateef", "Noto Nastaliq Urdu", "Kufam", "Rakkas", "Katibeh", "Mirza", "El Messiri", "Jomhuria", "Marhey"];
 const QN_SUBJ = "قرآن|القران|تجويد|اسلام|إسلام|توحيد|فقه|حديث|تفسير|تلاوه|تلاوة";
 async function qnCfg(env) {
   const c = (await getDoc(env, "qncfg/main").catch(() => null)) || {};
@@ -2330,7 +2331,7 @@ async function qnCfg(env) {
     extra: c.extra && typeof c.extra === "object" ? c.extra : {}, exclude: c.exclude && typeof c.exclude === "object" ? c.exclude : {}, subj: c.subj || QN_SUBJ,
     logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: +c.remindDays || 14,
     board: { on: true, names: "full", grade: true, ...(c.board || {}) }, periods: Array.isArray(c.periods) ? c.periods : [], comp: c.comp || { name: "المسابقة القرآنية السنوية", on: true },
-    tpl: c.tpl || "royal", updatedAt: c.updatedAt || "" };
+    tpl: c.tpl || "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)), updatedAt: c.updatedAt || "" };
 }
 const qnId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const qnS = (v, n) => String(v == null ? "" : v).slice(0, n || 300);
@@ -2670,7 +2671,7 @@ async function handleQN(req, env, ctx, p) {
       logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: Math.max(1, Math.min(90, +c.remindDays || 14)),
       board: { on: (c.board || {}).on !== false, names: ["full", "first", "none"].includes((c.board || {}).names) ? c.board.names : "full", grade: (c.board || {}).grade !== false },
       periods: (Array.isArray(c.periods) ? c.periods : []).slice(0, 20).map(x => ({ id: qnS(x.id, 30) || qnId(), name: qnS(x.name, 80), from: qnS(x.from, 10), to: qnS(x.to, 10) })).filter(x => x.name),
-      comp: { name: qnS((c.comp || {}).name, 120) || "المسابقة القرآنية السنوية", on: (c.comp || {}).on !== false }, tpl: ["royal", "green", "sand"].includes(c.tpl) ? c.tpl : "royal" };
+      comp: { name: qnS((c.comp || {}).name, 120) || "المسابقة القرآنية السنوية", on: (c.comp || {}).on !== false }, tpl: ["royal", "green", "sand"].includes(c.tpl) ? c.tpl : "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)) };
     await qnPut(env, "qncfg", "main", d); await qnAudit(env, X, "تحديث إعدادات المنظومة", "qncfg/main"); return json({ ok: true });
   }
   return bad("not found", 404);
