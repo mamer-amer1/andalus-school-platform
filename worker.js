@@ -2331,7 +2331,19 @@ async function qnCfg(env) {
     extra: c.extra && typeof c.extra === "object" ? c.extra : {}, exclude: c.exclude && typeof c.exclude === "object" ? c.exclude : {}, subj: c.subj || QN_SUBJ,
     logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: +c.remindDays || 14,
     board: { on: true, names: "full", grade: true, ...(c.board || {}) }, periods: Array.isArray(c.periods) ? c.periods : [], comp: c.comp || { name: "المسابقة القرآنية السنوية", on: true },
+    cycle: { type: QN_CYC.includes((c.cycle || {}).type) ? c.cycle.type : "2week", days: +((c.cycle || {}).days) || 14, start: (c.cycle || {}).start || "" }, desc: c.desc || "", descPar: c.descPar || "",
     tpl: c.tpl || "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)), updatedAt: c.updatedAt || "" };
+}
+/* the evaluation cycle the school sets: each student is evaluated once in every window */
+const QN_CYC = ["week", "2week", "month", "days", "term"];
+function qnCycle(cfg, today) {
+  const C = cfg.cycle || {}; const t = today || todayKSA(); const D = x => Date.parse(x + "T12:00:00Z"); const iso = ms => new Date(ms).toISOString().slice(0, 10);
+  const ty = QN_CYC.includes(C.type) ? C.type : "2week"; const anchor = /^\d{4}-\d{2}-\d{2}$/.test(C.start || "") ? C.start : "2026-08-23";
+  if (ty === "week") { const dw = new Date(D(t)).getUTCDay(); const f = iso(D(t) - dw * 864e5); return { type: ty, from: f, to: iso(D(f) + 6 * 864e5) }; }
+  if (ty === "month") { const f = t.slice(0, 8) + "01"; const nx = new Date(D(f)); nx.setUTCMonth(nx.getUTCMonth() + 1); return { type: ty, from: f, to: iso(nx.getTime() - 864e5) }; }
+  if (ty === "term") { const P = (cfg.periods || []).find(x => x.from && x.to && x.from <= t && t <= x.to); if (P) return { type: ty, from: P.from, to: P.to, name: P.name }; }
+  const n = ty === "days" ? Math.max(1, Math.min(120, +C.days || 14)) : 14; const k = Math.floor((D(t) - D(anchor)) / (n * 864e5)); const f = iso(D(anchor) + k * n * 864e5);
+  return { type: ty, from: f, to: iso(D(f) + (n - 1) * 864e5) };
 }
 const qnId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const qnS = (v, n) => String(v == null ? "" : v).slice(0, n || 300);
@@ -2420,7 +2432,7 @@ async function handleQN(req, env, ctx, p) {
   /* ----------------------------------------------------------------- everything the caller may see */
   if (p === "/api/qn/me") {
     const [evs, logs, plans, noms, crs, enr, recs] = await Promise.all(["qnev", "qnlog", "qnplan", "qnnom", "qncrs", "qnenr", "qnrec"].map(c => qnAll(env, c)));
-    const out = { role: { plat: R.plat, sup: R.sup, acad: R.acad, talent: R.talent, staff: R.staff, fam: R.fam, name: R.name, supScope: R.supScope, teacherPub: cfg.teacherPub.some(t => nName(t) === nName(R.name)) } };
+    const out = { today: todayKSA(), cycle: qnCycle(cfg), role: { plat: R.plat, sup: R.sup, acad: R.acad, talent: R.talent, staff: R.staff, fam: R.fam, name: R.name, supScope: R.supScope, teacherPub: cfg.teacherPub.some(t => nName(t) === nName(R.name)) } };
     out.cfg = R.plat ? cfg : { ...cfg, supervisors: undefined, academy: undefined, talent: undefined, extra: undefined, exclude: undefined, teacherPub: undefined };
     if (R.fam) {
       const K = [...X.kids].filter(id => X.byId.has(id));
@@ -2653,9 +2665,9 @@ async function handleQN(req, env, ctx, p) {
     if (!(R.plat || R.sup || R.acad)) return deny();
     if (b.kind === "session") { const c = await getDoc(env, "qncrs/" + qnS(b.cid, 60)); if (!c) return bad("bad"); const sids = (await qnAll(env, "qnenr")).filter(e => e.cid === b.cid && e.state === "active" && !e.deleted).map(e => e.sid);
       if (sids.length) await qnNotify(env, { title: "⏰ تذكير بموعد التدريب القرآني", body: `${c.name}: ${qnS(b.text, 200)}`, url: "#qn-academy" }, { sids }); return json({ ok: true, n: sids.length }); }
-    const evs = await qnAll(env, "qnev"); const from = new Date(Date.now() - cfg.remindDays * 864e5).toISOString().slice(0, 10); const miss = new Map();
+    const evs = await qnAll(env, "qnev"); const cyc = qnCycle(cfg); const from = cyc.from; const miss = new Map();
     X.studs.filter(s => R.plat || X.mine.has(s.id)).forEach(s => { if (!evs.some(e => e.sid === s.id && !e.deleted && String(e.date) >= from)) (s.teachers || []).forEach(t => { if (!miss.has(t)) miss.set(t, []); miss.get(t).push(s.name); }); });
-    for (const [t, L] of miss) await qnNotify(env, { title: "📖 طلاب لم يُقيَّموا بعد في «ورتّل القرآن»", body: `${L.length} طالب منذ ${cfg.remindDays} يوماً: ${L.slice(0, 4).join("، ")}${L.length > 4 ? "…" : ""}` }, { names: [t] });
+    for (const [t, L] of miss) await qnNotify(env, { title: "📖 طلاب لم يُقيَّموا بعد في «ورتّل القرآن»", body: `${L.length} طالب في الدورة الحالية (حتى ${cyc.to}): ${L.slice(0, 4).join("، ")}${L.length > 4 ? "…" : ""}` }, { names: [t] });
     await qnAudit(env, X, "إرسال تذكير للمعلمين", "remind"); return json({ ok: true, teachers: miss.size, students: [...miss.values()].reduce((a, L) => a + L.length, 0) });
   }
   if (p === "/api/qn/cfg") {
@@ -2671,7 +2683,8 @@ async function handleQN(req, env, ctx, p) {
       logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: Math.max(1, Math.min(90, +c.remindDays || 14)),
       board: { on: (c.board || {}).on !== false, names: ["full", "first", "none"].includes((c.board || {}).names) ? c.board.names : "full", grade: (c.board || {}).grade !== false },
       periods: (Array.isArray(c.periods) ? c.periods : []).slice(0, 20).map(x => ({ id: qnS(x.id, 30) || qnId(), name: qnS(x.name, 80), from: qnS(x.from, 10), to: qnS(x.to, 10) })).filter(x => x.name),
-      comp: { name: qnS((c.comp || {}).name, 120) || "المسابقة القرآنية السنوية", on: (c.comp || {}).on !== false }, tpl: ["royal", "green", "sand"].includes(c.tpl) ? c.tpl : "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)) };
+      comp: { name: qnS((c.comp || {}).name, 120) || "المسابقة القرآنية السنوية", on: (c.comp || {}).on !== false }, cycle: { type: QN_CYC.includes((c.cycle || {}).type) ? c.cycle.type : "2week", days: Math.max(1, Math.min(120, +((c.cycle || {}).days) || 14)), start: /^\d{4}-\d{2}-\d{2}$/.test((c.cycle || {}).start || "") ? c.cycle.start : "" },
+      desc: qnS(c.desc, 300), descPar: qnS(c.descPar, 300), tpl: ["royal", "green", "sand"].includes(c.tpl) ? c.tpl : "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)) };
     await qnPut(env, "qncfg", "main", d); await qnAudit(env, X, "تحديث إعدادات المنظومة", "qncfg/main"); return json({ ok: true });
   }
   return bad("not found", 404);

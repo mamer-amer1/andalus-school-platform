@@ -10046,7 +10046,10 @@ buildSideNav(); document.body.classList.toggle("on-admin",route().startsWith("ad
 
 /* ---------- user bar under the logos: greeting • date & time • alerts • photo ---------- */
 const UB_KEY=()=>{ try{ const w=useWho(); if(w&&w.key) return w.key; }catch(e){} try{ const n=admMe(); if(n) return "adm-"+n; }catch(e){} return "guest"; };
-const ubName=()=>{ try{ if(S.admin&&admMe()) return admMe(); }catch(e){} try{ const w=useWho(); if(w&&w.name) return w.name; }catch(e){} return ""; };
+/* whoever is signed in shows in the bar: the school record first, then the server profile, then the sign-in itself (every teacher, however he signed in) */
+const ubAuth=()=>{ try{ const a=window.andalusAuth&&window.andalusAuth(); return a&&a.r&&!a.expired?a:null; }catch(e){ return null; } };
+const ubName=()=>{ try{ if(S.admin&&admMe()) return admMe(); }catch(e){} try{ const w=useWho(); if(w&&w.name) return w.name; }catch(e){}
+  const P=S.ubProf; if(P&&P.name) return P.name; try{ const st=typeof window.platStaff==="function"?window.platStaff():null; if(st&&st.name) return st.name; }catch(e){} const a=ubAuth(); if(a){ if(a.n&&a.n!=="staff") return a.r==="fam"?"ولي أمر "+a.n:a.n; if(a.r==="staff"||a.r==="sup") return "منسوب المدرسة"; } return ""; };
 const ubLocal=()=>{ try{ return localStorage.getItem("andalusAvatar:"+UB_KEY())||""; }catch(e){ return ""; } };
 const ubPhoto=()=>{ const P=S.ubProf; if(P&&P.photo) return blob(P.photo); return P&&P.srv?"":ubLocal(); };
 const ubTokId=()=>{ try{ return (window.andalusTokId&&window.andalusTokId())||""; }catch(e){ return ""; } };
@@ -10085,7 +10088,7 @@ function ubProfile(edit){ const P=S.ubProf||{}; const nm=ubName(); const ph=ubPh
   m.querySelector("#ubpS")?.addEventListener("click",async e=>{ e.target.disabled=true; try{ const j=await window.andalusApi("/api/prof",{op:"set",nick:m.querySelector("#ubpN").value,email:m.querySelector("#ubpE").value,about:m.querySelector("#ubpA").value}); S.ubProf={...j,srv:true}; m.querySelector("#ubpM").textContent="✓ حُفظ"; ubRefresh(true); }catch(err){ m.querySelector("#ubpM").textContent=err.message==="email"?"البريد الإلكتروني غير صحيح":"تعذّر الحفظ"; } e.target.disabled=false; });
   if(edit) setTimeout(()=>m.querySelector("#ubpN")?.focus(),50); }
 /* «إعدادات الحساب» */
-function ubSettings(){ const signed=!!(S.admin||(S.session&&(S.session.profiles||[]).length)||ubTokId()); const P=(S.session&&S.session.profiles)||[]; const cc=P.some(x=>x.acct&&x.acct.cc);
+function ubSettings(){ const signed=!!(S.admin||(S.session&&(S.session.profiles||[]).length)||ubTokId()||ubAuth()); const P=(S.session&&S.session.profiles)||[]; const cc=P.some(x=>x.acct&&x.acct.cc);
   const m=document.createElement("div"); m.className="modal"; m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true");
   m.innerHTML=`<div class="box" style="width:min(480px,100%)"><div class="mh"><h3>إعدادات الحساب</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:8px">
     <a class="ub-it ubs-it" href="#ntf" data-x>الإشعارات وتنبيهات الجوال</a>${cc?'<button type="button" class="ub-it ubs-it" id="ubsC">تغيير رمز الدخول</button>':""}${S.admin?'<a class="ub-it ubs-it" href="#admin-accounts" data-x>حسابات المنصة والصلاحيات</a>':""}
@@ -10126,8 +10129,8 @@ let ubLast="";
 function ubRefresh(force){
   const d=new Date(); const ck=document.getElementById("ubClock"); if(!ck) return;
   ck.textContent=d.toLocaleTimeString("ar-SA-u-nu-latn",{hour:"2-digit",minute:"2-digit"}); document.getElementById("ubDate").textContent=d.toLocaleDateString("ar-SA-u-ca-gregory-nu-latn",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  const nm=ubName(), ph=ubPhoto(), al=ubAlerts(), signed=!!(S.admin||(S.session&&(S.session.profiles||[]).length)||ubTokId()); const P=S.ubProf||{};
-  const role=P.role||(S.admin?"مدير المنصة":signed?"حسابي":""); const nick=P.nick||"";
+  const nm=ubName(), ph=ubPhoto(), al=ubAlerts(), au=ubAuth(), signed=!!(S.admin||(S.session&&(S.session.profiles||[]).length)||ubTokId()||au||(()=>{ try{ return !!(typeof window.platStaff==="function"&&window.platStaff()); }catch(e){ return false; } })()); const P=S.ubProf||{};
+  const role=P.role||(S.admin?"مدير المنصة":au?({staff:"منسوب المدرسة",sup:"قيادة مدرسية",fam:"ولي أمر / طالب",admin:"مدير المنصة"}[au.r]||"حسابي"):signed?"حسابي":""); const nick=P.nick||"";
   const sig=[nm,ph,al.n,al.href,signed,role,nick].join("|"); if(!force&&sig===ubLast) return; ubLast=sig;
   document.getElementById("ubHi").textContent=nick?"أهلاً "+nick:nm?"أهلاً "+nm:"أهلاً بك في المراكز التنافسية";
   document.getElementById("ubAvI").innerHTML=ubAvHTML(ph,nm); document.getElementById("ubPopAv").innerHTML=ubAvHTML(ph,nm);
@@ -11599,6 +11602,14 @@ const QN_CSS=`:root,.qn,.qnp,.modal,.nt{--qn1:#0b1f4d;--qn2:#c9a24a;--qn3:#f8f4e
 .qn-hc{text-align:center;max-width:620px;background:transparent;padding:4px 10px}
 .qn-hc .qn-logo{display:block;margin:0 auto 4px;height:var(--qnl,96px);width:auto;max-width:80%;object-fit:contain;filter:drop-shadow(0 2px 8px rgba(255,255,255,.95))}
 .qn-mu{display:block;width:clamp(170px,26vw,290px);height:auto;margin:4px auto 0}
+.qn-emb{display:flex;justify-content:center;margin:0 auto 6px}.qn-emb .al84{--al84-s:var(--qnl,96px);filter:drop-shadow(0 4px 14px rgba(11,31,77,.25))}
+/* the verse: each word rises in, then a gold shimmer travels across the words */
+.qn-t{filter:drop-shadow(0 0 10px rgba(255,255,255,.95)) drop-shadow(0 0 3px #fff)}
+.qn-t span{display:inline-block;padding:0 .06em;text-shadow:none;background:linear-gradient(100deg,#0b1f4d 0%,#0b1f4d 40%,#b8892d 47%,#f6e3a8 50%,#b8892d 53%,#0b1f4d 60%,#0b1f4d 100%);background-size:300% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:qnWordIn 1s cubic-bezier(.2,.7,.2,1) both,qnShine 5.5s ease-in-out infinite;animation-delay:calc(var(--i)*.28s),calc(1.4s + var(--i)*.35s)}
+@keyframes qnWordIn{from{opacity:0;transform:translateY(18px) scale(.94);filter:blur(7px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes qnShine{0%{background-position:100% 0}45%,100%{background-position:0% 0}}
+html[data-motion="off"] .qn-t span{animation:none;background-position:100% 0}@media (prefers-reduced-motion:reduce){.qn-t span{animation:none}}
 .qn-brn{font-weight:800;color:#0b1f4d;font-size:.92rem;text-shadow:0 0 8px #fff,0 0 3px #fff}
 .qn-hc p{text-shadow:0 0 10px #fff,0 0 4px #fff,0 0 2px #fff;color:#1f2a44!important;font-weight:600}
 .qn-hc .qn-br{justify-content:center}.qn-hc:after{content:"";display:block;height:4px;border-radius:4px;margin:10px auto 0;width:60%;opacity:.55;background:linear-gradient(90deg,#17a9d9 0 25%,#0f69b2 25% 50%,#9b4fa3 50% 75%,#e8665d 75%)}.qn-sub{font-weight:800;color:#8a6414!important;margin:0!important}.qn-hero h1{font-family:var(--qnf,"Amiri"),"Amiri",serif;font-size:clamp(2rem,5.2vw,3.6rem);margin:2px 0 0;color:rgba(11,31,77,.9);line-height:1.55;text-shadow:0 0 14px #fff,0 0 6px #fff,0 2px 0 rgba(255,255,255,.9)}
@@ -11609,7 +11620,7 @@ html.qn-page{background:#ffffff!important}body.qn-page{background:transparent!im
 html.qn-page::after{content:"";position:fixed;inset:0;background-image:var(--qn-logo);background-position:center 88%;background-size:min(48vw,520px) auto;background-repeat:no-repeat;opacity:.06;pointer-events:none;z-index:-1}
 html.qn-page::before{content:"";position:fixed;inset:0;background-image:${QN_STARS},${QN_PAT};background-size:160px 160px,56px 56px;opacity:.65;pointer-events:none;z-index:-1}
 body.qn-page :is(.shell,main,#app,.page,.wrap-main){background:transparent!important}body.qn-page #app{position:relative;z-index:1}
-@media(max-width:760px){.qn-hero{aspect-ratio:auto;min-height:330px;padding:12px 8px}.qn-hero:before{background-position:center bottom}.qn-hc .qn-logo{height:calc(var(--qnl,96px)*.7)}.qn-mu{width:170px}.qn-brn{font-size:.78rem}.qn-hc p:not(.qn-sub){display:none}}
+@media(max-width:760px){.qn-hero{aspect-ratio:auto;min-height:330px;padding:12px 8px}.qn-hero:before{background-position:center bottom}.qn-hc .qn-logo{height:calc(var(--qnl,96px)*.7)}.qn-emb .al84{--al84-s:calc(var(--qnl,96px)*.75)}.qn-mu{width:170px}.qn-brn{font-size:.78rem}.qn-hc p:not(.qn-sub){display:none}}
 .qn-band{display:flex;gap:4px;flex-wrap:wrap;align-self:flex-start;max-width:100%;background:#0b1f4d;border:1px solid #2b3f72;border-radius:14px;padding:5px;box-shadow:0 10px 24px -16px rgba(11,31,77,.8)}
 .qn-band a{color:#e6ecf8;text-decoration:none;padding:8px 16px;border-radius:10px;font-weight:700;font-size:.92rem;white-space:nowrap;transition:background .15s}
 .qn-band a:hover{background:rgba(255,255,255,.12);color:#fff}.qn-band a.on{background:#fff;color:#0b1f4d;box-shadow:0 2px 8px rgba(0,0,0,.18)}
@@ -11648,6 +11659,14 @@ body.qn-page :is(.shell,main,#app,.page,.wrap-main){background:transparent!impor
 .qn-tbl tr:nth-child(even) td{background:#fffcf4}.qn-wrap{overflow:auto}
 .qn-note{background:#fff8e6;border:1px solid #f1dfa9;border-radius:12px;padding:9px 12px;font-size:.88rem;color:#6b4e00}
 .qn-chips{display:flex;gap:6px;flex-wrap:wrap}.qn-chips button{border:1px solid #d9cfb5;background:#fff;border-radius:99px;padding:4px 11px;font:inherit;font-size:.82rem;cursor:pointer}.qn-chips button.on{background:var(--qn1);color:#f6e3a8;border-color:var(--qn1)}
+.qn-cyc .qn-cyc-n b{font-size:1.5rem;color:#0b1f4d}.qn-bar{height:8px;border-radius:99px;background:#f1ead8;margin-top:8px;overflow:hidden}.qn-bar i{display:block;height:100%;background:linear-gradient(90deg,#17a9d9,#0f69b2);border-radius:99px}
+.qn-tch{border:1px solid #e7dfcc;border-radius:14px;background:#fff;overflow:hidden}.qn-tch>summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;cursor:pointer;background:#fbf8ef;list-style:none}.qn-tch>summary::-webkit-details-marker{display:none}
+.qn-tch>summary b{color:#0b1f4d;font-size:1.02rem}.qn-tav{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#123885,#17a9d9);color:#fff;font-weight:800;font-size:.85rem;flex:none}
+.qn-tb{padding:8px 10px;display:grid;gap:8px}.qn-cls{border:1px solid #eee6d3;border-radius:12px;background:#fffdf8}.qn-cls>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;cursor:pointer;list-style:none}.qn-cls>summary::-webkit-details-marker{display:none}
+.qn-cls>summary:before,.qn-tch>summary:before{content:"‹";color:#b8892d;font-weight:800;transition:transform .15s}.qn-cls[open]>summary:before,.qn-tch[open]>summary:before{transform:rotate(-90deg)}
+.qn-cls>summary b{color:#0b1f4d}.qn-cls>summary .btn{margin-inline-start:auto}.qn-mini{width:70px;height:6px;border-radius:99px;background:#f1ead8;overflow:hidden;display:inline-block}.qn-mini i{display:block;height:100%;background:#0f7b4b}
+.qn-sl{display:grid;gap:4px;padding:0 8px 8px}.qn-srow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:10px;background:#fff;border:1px solid #f1ead8}.qn-srow .nm{font-weight:800;color:#0b1f4d;text-decoration:none;min-width:150px}.qn-srow .qn-act{margin-inline-start:auto;display:flex;gap:4px}
+@media(max-width:640px){.qn-srow .nm{min-width:0;flex:1 1 100%}.qn-srow .qn-act{margin-inline-start:0}}
 .qn-fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-top:6px}.qn-fonts button{all:unset;box-sizing:border-box;cursor:pointer;border:2px solid #eadfc4;border-radius:12px;padding:8px;text-align:center;background:#fff}
 .qn-fonts button span{display:block;font-size:1.35rem;color:#0b1f4d;line-height:1.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qn-fonts button small{color:#6b5d3f}.qn-fonts button.on{border-color:#0b1f4d;background:#f8f4ea}
 .qn-rec{display:inline-flex;gap:6px;align-items:center}.qn-rec .dot{width:10px;height:10px;border-radius:50%;background:#b42318;animation:qnp 1s infinite}@keyframes qnp{50%{opacity:.25}}
@@ -11656,9 +11675,9 @@ function qnCss(){ if(document.getElementById("qn-css")) return; const st=documen
   if(!document.getElementById("qn-font")){ const l=document.createElement("link"); l.id="qn-font"; l.rel="stylesheet"; l.href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap"; document.head.appendChild(l); } }
 function qnHero(sub){ const C=(S.qn&&S.qn.cfg)||{}; const F=(QN_FONTS.find(x=>x[0]===C.font)||QN_FONTS[0])[0]; qnFontLoad(F);
   return `<section class="qn-hero" role="img" aria-label="طالبان من مدارس الأندلس يقرآن القرآن من المصحف"><div class="qn-hc" style="--qnf:'${F}';--qnl:${+C.logoSize||96}px">
-  <img class="qn-logo" alt="شعار مدارس الأندلس الأهلية" src="${logoSrc()}"><div class="qn-brn">${esc(C.branch||"مدارس الأندلس الأهلية – فرع حي الزهراء")}</div>
-  <h1>${esc(C.title||"وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا")}</h1><p class="qn-sub">${esc(C.sub||"منظومة الأندلس القرآنية")}</p>
-  <p>${sub||"حفظٌ متقن، وتلاوةٌ مجوَّدة، ومتابعةٌ دقيقة يراها ولي الأمر بعد اعتماد المدرسة."}</p>${QN_MUSHAF}</div></section>`; }
+  ${typeof window.al84==="function"?`<div class="qn-emb">${window.al84("plate")}</div>`:`<img class="qn-logo" alt="شعار مدارس الأندلس الأهلية" src="${logoSrc()}">`}<div class="qn-brn">${esc(C.branch||"مدارس الأندلس الأهلية – فرع حي الزهراء")}</div>
+  ${(()=>{ const t=C.title||"وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا"; return `<h1 class="qn-t" aria-label="${esc(t)}">${t.split(/\s+/).map((w,i)=>`<span aria-hidden="true" style="--i:${i}">${esc(w)}</span>`).join(" ")}</h1>`; })()}<p class="qn-sub">${esc(C.sub||"منظومة الأندلس القرآنية")}</p>
+  <p>${esc((sub&&C.descPar)||C.desc||"")||sub||"حفظٌ متقن، وتلاوةٌ مجوَّدة، ومتابعةٌ دقيقة يراها ولي الأمر بعد اعتماد المدرسة."}</p>${QN_MUSHAF}</div></section>`; }
 async function qnLoad(){ const j=await qnApi("me"); S.qn=j; S.qnAt=Date.now(); return j; }
 function qnWho(){ let a={}; try{ a=(window.andalusAuth&&window.andalusAuth())||{}; }catch(e){} const F=typeof window.platFamily==="function"?window.platFamily():null;
   return S.admin||exStaff()?"staff":F&&F.kids&&F.kids.length?"fam":"guest"; }
@@ -11708,15 +11727,15 @@ function qnHome(el){ const Q=S.qn, R=Q.role; const stu=Q.students||[];
       <div class="qn-kpis"><div class="qn-kpi"><small>آيات محفوظة</small><b>${M.ayahs}</b></div><div class="qn-kpi"><small>ما يعادل</small><b>${M.juzEq} جزء</b></div><div class="qn-kpi"><small>سور كاملة</small><b>${M.sur}</b></div></div>
       <div class="row" style="margin-top:10px"><a class="btn primary sm" href="#qn-s-${esc(s.id)}">📄 التقرير الكامل</a><a class="btn sm" href="#qn-mushaf">🎙️ أرسل تلاوة</a></div></section>`; }).join("")||'<div class="empty">لا يوجد أبناء مرتبطون بهذا الحساب.</div>'}</div><div id="qnB"></div>`;
     qnBoardPublic(el.querySelector("#qnB"),4); return; }
-  const mine=stu.filter(s=>s.mine); const evs=(Q.evs||[]); const from=new Date(Date.now()-(Q.cfg.remindDays||14)*864e5).toISOString().slice(0,10);
-  const unEval=mine.filter(s=>!evs.some(e=>e.sid===s.id&&String(e.date)>=from)); const pub=evs.filter(e=>e.state==="published"); const avg=pub.length?Math.round(pub.reduce((a,e)=>a+e.pct,0)/pub.length):0;
+  const mine=stu.filter(s=>s.mine); const evs=(Q.evs||[]);
+  const unEval=mine.filter(s=>qnInCyc(s.id).k!=="done"); const pub=evs.filter(e=>e.state==="published"); const avg=pub.length?Math.round(pub.reduce((a,e)=>a+e.pct,0)/pub.length):0;
   const weak=mine.filter(s=>{ const E=qnEvs(s.id).filter(e=>e.state!=="draft"); const L=E[E.length-1]; return L&&L.pct<60; });
   const myDr=evs.filter(e=>e.teacher===R.name&&["draft","returned"].includes(e.state));
   el.innerHTML=`<section class="qn-card"><h3>مرحباً ${esc(R.name)}</h3><div class="row" style="gap:6px">${[R.plat&&"مدير المنصة",R.sup&&!R.plat&&"مشرف المنظومة القرآنية",R.acad&&!R.plat&&"مسؤول التدريب الإلكتروني",R.talent&&!R.plat&&"مسؤول المسابقات والمواهب",mine.length&&!R.plat&&"معلم"].filter(Boolean).map(x=>`<span class="qn-pill info">${x}</span>`).join("")}</div>
-    <div class="qn-kpis" style="margin-top:10px"><div class="qn-kpi"><small>${R.plat?"طلاب المنظومة":"طلابي"}</small><b>${mine.length}</b></div><div class="qn-kpi"><small>لم يُقيَّموا منذ ${Q.cfg.remindDays||14} يوماً</small><b style="color:${unEval.length?"#b42318":"#0f7b4b"}">${unEval.length}</b></div>
+    <div class="qn-kpis" style="margin-top:10px"><div class="qn-kpi"><small>${R.plat?"طلاب المنظومة":"طلابي"}</small><b>${mine.length}</b></div><div class="qn-kpi"><small>لم يُقيَّموا في الدورة الحالية (${esc(qnCyc().label)})</small><b style="color:${unEval.length?"#b42318":"#0f7b4b"}">${unEval.length}</b></div>
     <div class="qn-kpi"><small>تقارير منشورة</small><b>${pub.length}</b></div><div class="qn-kpi"><small>متوسط النتائج المنشورة</small><b>${avg}%</b></div><div class="qn-kpi"><small>يحتاجون إلى دعم</small><b>${weak.length}</b></div></div></section>
     ${myDr.length?`<section class="qn-card"><h3>مسوداتي والتقييمات المعادة</h3><div class="qn-list">${myDr.map(e=>`<div class="qn-row"><span class="nm">${esc(e.sname)}</span><span class="mt">${QN_KIND[e.kind]||""} • ${qnD(e.date)}</span>${qnPill(QN_ST,e.state)}${e.retNote?`<span class="small" style="color:#a1261f">↩ ${esc(e.retNote)}</span>`:""}<button class="btn sm primary" data-qev="${esc(e._id)}">متابعة</button></div>`).join("")}</div></section>`:""}
-    ${unEval.length?`<section class="qn-card"><h3>طلاب لم يُقيَّموا بعد</h3><div class="row" style="gap:6px;flex-wrap:wrap">${unEval.slice(0,40).map(s=>`<a class="qn-pill warn" href="#qn-s-${esc(s.id)}">${esc(s.name)}</a>`).join("")}</div>${R.sup?`<div class="row" style="margin-top:8px"><button class="btn sm" id="qnRem">🔔 تذكير المعلمين</button></div>`:""}</section>`:""}
+    ${mine.length?qnCycBanner(mine.map(s=>s.id)):""}${unEval.length?`<section class="qn-card"><h3>طلاب لم يُقيَّموا في هذه الدورة <a class="btn sm" href="#qn-students" style="margin-inline-start:auto">فتح طلابي</a></h3><div class="row" style="gap:6px;flex-wrap:wrap">${unEval.slice(0,40).map(s=>`<a class="qn-pill warn" href="#qn-s-${esc(s.id)}">${esc(s.name)}</a>`).join("")}</div>${R.sup?`<div class="row" style="margin-top:8px"><button class="btn sm" id="qnRem">🔔 تذكير المعلمين</button></div>`:""}</section>`:""}
     ${weak.length?`<section class="qn-card"><h3>طلاب يحتاجون إلى دعم</h3><div class="row" style="gap:6px;flex-wrap:wrap">${weak.map(s=>`<a class="qn-pill bad" href="#qn-s-${esc(s.id)}">${esc(s.name)}</a>`).join("")}</div></section>`:""}
     ${!mine.length&&!R.plat?`<div class="qn-note">لا يظهر لك طلاب لأنك لا تدرّس القرآن أو التربية الإسلامية في الجدول المعتمد. تستطيع الإدارة ربطك بطلاب من «الإعدادات».</div>`:""}<div id="qnB"></div>`;
   el.querySelectorAll("[data-qev]").forEach(b=>b.onclick=()=>{ const e=evs.find(x=>x._id===b.dataset.qev); qnEvForm(e.sid,e); });
@@ -11725,18 +11744,46 @@ function qnHome(el){ const Q=S.qn, R=Q.role; const stu=Q.students||[];
 async function qnBoardPublic(box,n){ if(!box) return; try{ const j=await window.andalusApi("/api/qn/board",{}); if(!j.on||!(j.stars||[]).length){ box.innerHTML=""; return; }
   box.innerHTML=`<section class="qn-card"><h3>🌟 نجوم الأندلس القرآنية</h3><div class="qn-board">${j.stars.slice(0,n||60).map(x=>`<div class="qn-star"><div>${qnMedal("#f6e3a8")}</div><div class="t">${esc(x.tname)}</div><div class="n">${esc(x.name)}</div><div class="small" style="opacity:.85">${esc(x.grade||"")}</div>${x.ach?`<div class="small" style="margin-top:6px;opacity:.9">${esc(x.ach)}</div>`:""}</div>`).join("")}</div>${n&&j.stars.length>n?`<div class="row" style="margin-top:8px"><a class="btn sm" href="#qn-stars">لوحة الشرف كاملة</a></div>`:""}</section>`; }catch(e){ box.innerHTML=""; } }
 /* ---------------------------------------------------------------- students (teacher / supervisor / admin) */
-function qnStudents(el){ const Q=S.qn, R=Q.role; S.qnF=S.qnF||{q:"",sec:"",st:""}; const F=S.qnF;
-  const base=(Q.students||[]).filter(s=>s.mine); const secs=[...new Set(base.map(s=>s.sec).filter(Boolean))].sort();
-  const draw=()=>{ const q=nNameC(F.q||""); const L=base.filter(s=>(!F.sec||s.sec===F.sec)&&(!F.q||nNameC(s.name).includes(q))).map(s=>{ const E=qnEvs(s.id); const last=E.filter(e=>e.state!=="draft").slice(-1)[0]; const M=qnMem(s.id); return {s,last,E,M}; })
-      .filter(x=>!F.st||(F.st==="weak"?x.last&&x.last.pct<60:F.st==="none"?!x.E.length:F.st==="top"?x.last&&x.last.pct>=90:true));
-    el.querySelector("#qnSL").innerHTML=L.length?`<div class="qn-wrap"><table class="qn-tbl"><thead><tr><th>الطالب</th><th>الفصل</th><th>آخر تقييم</th><th>الحفظ</th><th>الحالة</th><th></th></tr></thead><tbody>${L.map(({s,last,E,M})=>`<tr>
-      <td><a href="#qn-s-${esc(s.id)}"><b>${esc(s.name)}</b></a></td><td>${esc(s.sec||"")}</td><td>${last?qnLvTag(last)+` <span class="small muted">${qnD(last.date)}</span>`:'<span class="small muted">—</span>'}</td><td>${M.ayahs} آية</td>
-      <td>${E.length?qnPill(QN_ST,E[E.length-1].state):'<span class="qn-pill warn">لم يُقيَّم</span>'}</td><td class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm primary" data-qe="${esc(s.id)}">+ تقييم</button><button class="btn sm" data-ql="${esc(s.id)}">+ تسميع</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">لا يوجد طلاب بهذا البحث.</div>';
-    el.querySelectorAll("[data-qe]").forEach(b=>b.onclick=()=>qnEvForm(b.dataset.qe)); el.querySelectorAll("[data-ql]").forEach(b=>b.onclick=()=>qnLogForm(b.dataset.ql)); };
-  el.innerHTML=`<section class="qn-card"><h3>${R.plat?"طلاب المنظومة":"طلابي"} (${base.length})</h3><div class="row" style="gap:8px;flex-wrap:wrap"><input class="in" id="qnQ" placeholder="🔍 ابحث بالاسم" value="${esc(F.q)}" style="max-width:240px">
-    <select class="in" id="qnSec" style="width:auto"><option value="">كل الفصول</option>${secs.map(x=>`<option ${F.sec===x?"selected":""}>${esc(x)}</option>`).join("")}</select>
-    <div class="qn-chips">${[["","الكل"],["none","لم يُقيَّم"],["weak","يحتاج إلى دعم"],["top","متميز"]].map(([k,l])=>`<button type="button" data-qst="${k}" class="${F.st===k?"on":""}">${l}</button>`).join("")}</div></div><div id="qnSL" style="margin-top:10px"></div></section>`;
-  el.querySelector("#qnQ").oninput=e=>{ F.q=e.target.value; draw(); }; el.querySelector("#qnSec").onchange=e=>{ F.sec=e.target.value; draw(); };
+/* the evaluation cycle: each student is evaluated once per window (set by the school in «الإعدادات») */
+const QN_CYN={week:"أسبوعية",["2week"]:"كل أسبوعين",month:"شهرية",days:"",term:"فصلية"};
+const qnCyc=()=>{ const c=(S.qn&&S.qn.cycle)||{}; const C=(S.qn&&S.qn.cfg&&S.qn.cfg.cycle)||{}; return {...c,label:c.name||QN_CYN[c.type]||`كل ${C.days||14} يوماً`}; };
+const qnDaysLeft=()=>{ const c=qnCyc(); return c.to&&S.qn.today?Math.max(0,Math.round((Date.parse(c.to+"T12:00:00Z")-Date.parse(S.qn.today+"T12:00:00Z"))/864e5)):0; };
+const qnInCyc=sid=>{ const c=qnCyc(); const E=qnEvs(sid).filter(e=>e.date>=c.from&&e.date<=c.to); const done=E.find(e=>!["draft","returned"].includes(e.state)); const dr=E.find(e=>["draft","returned"].includes(e.state)); return done?{k:"done",e:done}:dr?{k:"draft",e:dr}:{k:"due"}; };
+const qnCycKind=()=>{ const c=qnCyc(), C=(S.qn.cfg.cycle||{}); return c.type==="month"?"monthly":c.type==="term"?"term":c.type==="days"?(+C.days>31?"term":+C.days>7?"monthly":"weekly"):"weekly"; };
+const qnSecL=s=>{ const c=String(s.sec||"").split("-")[1]; return (s.grade||"")+(c?" – فصل "+c:""); };
+const qnCycPill=st=>st.k==="done"?`<span class="qn-pill ok">قُيِّم في هذه الدورة</span>`:st.k==="draft"?`<span class="qn-pill warn">${st.e.state==="returned"?"مُعاد للتعديل":"مسودة"}</span>`:`<span class="qn-pill bad">مستحق</span>`;
+function qnCycBanner(ids){ const c=qnCyc(); const n=ids.length, d=ids.filter(id=>qnInCyc(id).k==="done").length; const pct=n?Math.round(d/n*100):0; const left=qnDaysLeft();
+  return `<section class="qn-card qn-cyc"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>دورة التقييم الحالية: ${esc(c.label)}</b><div class="small muted">من ${qnD(c.from)} إلى ${qnD(c.to)} • ${left?`متبقٍ ${left} يوماً`:"آخر يوم في الدورة"}</div></div>
+    <div class="qn-cyc-n"><b>${d}</b> / ${n} <small>قُيِّموا (${pct}%)</small></div></div><div class="qn-bar"><i style="width:${pct}%"></i></div></section>`; }
+function qnStudents(el){ const Q=S.qn, R=Q.role; S.qnF=S.qnF||{q:"",st:""}; S.qnOpen=S.qnOpen||{}; const F=S.qnF;
+  const base=(Q.students||[]).filter(s=>s.mine||R.plat); const mineOnly=!R.plat&&!R.sup;
+  /* teacher → class → students (a student taught by two Quran teachers appears under both) */
+  const T=new Map(); const put=(t,s)=>{ if(!T.has(t)) T.set(t,new Map()); const m=T.get(t); if(!m.has(s.sec||"—")) m.set(s.sec||"—",[]); m.get(s.sec||"—").push(s); };
+  base.forEach(s=>{ const ts=(s.teachers||[]).length?s.teachers:["بدون معلم قرآن في الجدول"]; const own=ts.filter(t=>nNameC(t)===nNameC(R.name));
+    (mineOnly?(own.length?own:[R.name]):ts).forEach(t=>put(t,s)); });
+  const names=[...T.keys()].sort((a,b)=>(nNameC(a)===nNameC(R.name)?-1:nNameC(b)===nNameC(R.name)?1:0)||a.localeCompare(b,"ar"));
+  const draw=()=>{ const q=nNameC(F.q||""); let shown=0;
+    const okSt=s=>{ if(!F.st) return true; const st=qnInCyc(s.id); if(F.st==="due") return st.k!=="done"; if(F.st==="draft") return st.k==="draft"; const L=qnEvs(s.id).filter(e=>e.state!=="draft").slice(-1)[0]; return F.st==="weak"?L&&L.pct<60:F.st==="top"?L&&L.pct>=90:true; };
+    const html=names.map(t=>{ const tHit=q&&nNameC(t).includes(q); const secs=[...T.get(t).entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+      const blocks=secs.map(([sec,L])=>{ const lab=qnSecL(L[0]); const cHit=tHit||(q&&(nNameC(lab).includes(q)||sec.includes(F.q.trim())));
+        const vis=L.filter(s=>(!q||cHit||nNameC(s.name).includes(q))&&okSt(s)).sort((a,b)=>a.name.localeCompare(b.name,"ar")); if(!vis.length) return "";
+        shown+=vis.length; const done=L.filter(s=>qnInCyc(s.id).k==="done").length; const key=t+"|"+sec; const open=q||F.st||S.qnOpen[key]||(mineOnly&&secs.length<=2);
+        return `<details class="qn-cls" data-k="${esc(key)}" ${open?"open":""}><summary><b>${esc(lab)}</b><span class="small muted">${L.length} طالب</span><span class="qn-pill ${done===L.length?"ok":done?"warn":"bad"}">قُيِّم ${done} / ${L.length}</span>
+          <span class="qn-mini"><i style="width:${L.length?Math.round(done/L.length*100):0}%"></i></span>${s0(L).length?`<button type="button" class="btn sm primary" data-qq="${esc(key)}">تقييم المستحقين بالترتيب (${s0(L).length})</button>`:""}</summary>
+          <div class="qn-sl">${vis.map(s=>{ const st=qnInCyc(s.id); const L2=qnEvs(s.id).filter(e=>e.state!=="draft").slice(-1)[0]; return `<div class="qn-srow"><a class="nm" href="#qn-s-${esc(s.id)}">${esc(s.name)}</a>${qnCycPill(st)}${L2?qnLvTag(L2):'<span class="small muted">لا تقييم سابق</span>'}
+            <span class="qn-act"><button class="btn sm ${st.k==="done"?"":"primary"}" data-qe="${esc(s.id)}">${st.k==="draft"?"متابعة المسودة":st.k==="done"?"تقييم إضافي":"تقييم"}</button><button class="btn sm" data-ql="${esc(s.id)}">تسميع</button></span></div>`; }).join("")}</div></details>`; }).join("");
+      if(!blocks) return ""; const all=secs.flatMap(x=>x[1]); const dn=all.filter(s=>qnInCyc(s.id).k==="done").length; const tk="t|"+t; const op=q||F.st||S.qnOpen[tk]||names.length===1||mineOnly;
+      return `<details class="qn-tch" data-k="${esc(tk)}" ${op?"open":""}><summary><span class="qn-tav">${esc(ubIni(t))}</span><b>${esc(t)}</b><span class="small muted">${secs.length} فصل • ${all.length} طالب</span><span class="qn-pill ${dn===all.length?"ok":dn?"warn":"bad"}">قُيِّم ${dn} / ${all.length}</span></summary><div class="qn-tb">${blocks}</div></details>`; }).join("");
+    el.querySelector("#qnSL").innerHTML=html||'<div class="empty">لا يوجد ما يطابق البحث.</div>'; el.querySelector("#qnCnt").textContent=shown;
+    el.querySelectorAll("details[data-k]").forEach(d=>d.addEventListener("toggle",()=>{ S.qnOpen[d.dataset.k]=d.open; }));
+    el.querySelectorAll("[data-qe]").forEach(b=>b.onclick=e=>{ e.preventDefault(); const st=qnInCyc(b.dataset.qe); qnEvForm(b.dataset.qe,st.k==="draft"?st.e:null); });
+    el.querySelectorAll("[data-ql]").forEach(b=>b.onclick=e=>{ e.preventDefault(); qnLogForm(b.dataset.ql); });
+    el.querySelectorAll("[data-qq]").forEach(b=>b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); const [t,sec]=b.dataset.qq.split("|"); const L=s0((T.get(t)||new Map()).get(sec)||[]).sort((a,b2)=>a.name.localeCompare(b2.name,"ar")).map(s=>s.id); if(!L.length) return; const st=qnInCyc(L[0]); qnEvForm(L[0],st.k==="draft"?st.e:null,{queue:L,i:0}); }); };
+  const s0=L=>L.filter(s=>qnInCyc(s.id).k!=="done");
+  el.innerHTML=`${qnCycBanner([...new Set(base.map(s=>s.id))])}<section class="qn-card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><input class="in" id="qnQ" type="search" placeholder="ابحث باسم المعلم أو الفصل أو الطالب" value="${esc(F.q)}" style="flex:1;min-width:220px">
+    <div class="qn-chips">${[["","الكل"],["due","لم يُقيَّم في هذه الدورة"],["draft","مسودات"],["weak","يحتاج إلى دعم"],["top","متميز"]].map(([k,l])=>`<button type="button" data-qst="${k}" class="${F.st===k?"on":""}">${l}</button>`).join("")}</div><span class="small muted"><b id="qnCnt">0</b> طالب</span></div>
+    <div id="qnSL" class="stack" style="gap:8px;margin-top:10px"></div></section>`;
+  el.querySelector("#qnQ").oninput=e=>{ F.q=e.target.value; draw(); };
   el.querySelectorAll("[data-qst]").forEach(b=>b.onclick=()=>{ F.st=b.dataset.qst; el.querySelectorAll("[data-qst]").forEach(x=>x.classList.toggle("on",x===b)); draw(); }); draw(); }
 /* ---------------------------------------------------------------- one student's file (staff) or report (family) */
 function qnStudentPage(el,sid){ const Q=S.qn, R=Q.role; const s=qnStu(sid);
@@ -11779,10 +11826,11 @@ async function qnShare(sid){ const s=qnStu(sid); const url=location.origin+locat
 
 /* ---------------------------------------------------------------- forms */
 const qnSurOpts=sel=>QN_SN.map((n,i)=>`<option value="${i+1}" ${+sel===i+1?"selected":""}>${i+1}. ${n} (${QN_SA[i]})</option>`).join("");
-function qnEvForm(sid,ev){ const Q=S.qn, C=Q.cfg; const s=qnStu(sid); const e=ev?JSON.parse(JSON.stringify(ev)):{kind:"weekly",date:qnToday(),scores:{},memo:{}}; const sc=e.scores||{};
+function qnEvForm(sid,ev,qq){ const Q=S.qn, C=Q.cfg; const s=qnStu(sid); const e=ev?JSON.parse(JSON.stringify(ev)):{kind:qnCycKind(),date:Q.today||qnToday(),scores:{},memo:{}}; const sc=e.scores||{};
+  const nextId=qq&&qq.queue[qq.i+1];
   const tot=()=>{ let sw=0,t=0; const ax={}; C.axes.forEach(a=>{ let x=0,m=0,n=0; a.items.forEach(it=>{ const v=sc[it.id]; if(v==="na"||v==null||v==="") return; x+=+v; m+=+it.max||5; n++; }); if(n){ ax[a.id]=Math.round(x/m*1000)/10; sw+=+a.w||0; t+=x/m*(+a.w||0); } });
     const pct=sw?Math.round(t/sw*1000)/10:0; const lv=(C.levels.slice().sort((a,b)=>b[0]-a[0]).find(([mn])=>pct>=mn)||[0,""])[1]; return {pct,lv,ax}; };
-  const m=mModal(`<div class="mh"><h3>📝 ${ev?"تعديل":"تقييم"} ${esc(s.name)}</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:10px">
+  const m=mModal(`<div class="mh"><h3>📝 ${ev?"تعديل":"تقييم"} ${esc(s.name)} <span class="small muted">${esc(qnSecL(s))}</span></h3>${qq?`<span class="qn-pill info">الطالب ${qq.i+1} من ${qq.queue.length}</span>`:""}<button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:10px">
     ${e.retNote?`<div class="note bad small">↩ ملاحظة الإعادة: ${esc(e.retNote)}</div>`:""}
     <div class="qn-tot"><span>النتيجة: <b id="qnTP" style="font-size:1.3rem">0%</b></span><span id="qnTL" class="qn-lv"></span></div>
     <div class="grid2"><label class="f">نوع التقييم<select class="in" id="qK">${Object.entries(QN_KIND).map(([k,l])=>`<option value="${k}" ${e.kind===k?"selected":""}>${l}</option>`).join("")}</select></label><label class="f">التاريخ<input class="in" type="date" id="qD" value="${esc(e.date||qnToday())}"></label></div>
@@ -11793,15 +11841,17 @@ function qnEvForm(sid,ev){ const Q=S.qn, C=Q.cfg; const s=qnStu(sid); const e=ev
     <div class="grid2"><label class="f">التوصيات<textarea class="in" id="qS3">${esc(e.recs||"")}</textarea></label><label class="f">المطلوب في الفترة القادمة<textarea class="in" id="qS5">${esc(e.next||"")}</textarea></label></div>
     <label class="f">ملاحظات المعلم<textarea class="in" id="qS4">${esc(e.notes||"")}</textarea></label>
     <div class="row" style="gap:8px;flex-wrap:wrap"><b class="small">🎙️ تسجيل صوتي للطالب (اختياري):</b>${qnRecUI("qEvA")}<span id="qEvAL" class="small">${(e.audio||[]).map(a=>`<audio controls src="${blob(a.id)}" style="height:30px"></audio>`).join("")}</span></div>
-    <div class="row" style="position:sticky;bottom:0;background:#fff;padding-top:8px;gap:8px"><button class="btn" id="qSv">💾 حفظ كمسودة</button><button class="btn primary" id="qSb">📤 ${Q.role.plat?"اعتماد":Q.role.teacherPub?"نشر لولي الأمر":Q.role.sup&&Q.role.supScope?"اعتماد المشرف":"إرسال للمشرف"}</button><span class="small muted">لا يظهر لولي الأمر إلا بعد الاعتماد والنشر.</span></div></div>`,820);
+    <div class="row" style="position:sticky;bottom:0;background:#fff;padding-top:8px;gap:8px;flex-wrap:wrap"><button class="btn" id="qSv">💾 حفظ كمسودة</button><button class="btn primary" id="qSb">📤 ${Q.role.plat?"اعتماد":Q.role.teacherPub?"نشر لولي الأمر":Q.role.sup&&Q.role.supScope?"اعتماد المشرف":"إرسال للمشرف"}</button>${nextId?`<button class="btn primary" id="qSn">📤 إرسال والانتقال إلى: ${esc(qnStu(nextId).name.split(" ").slice(0,2).join(" "))} ←</button><button class="btn ghost" id="qSk">تخطّي ←</button>`:""}<span class="small muted">لا يظهر لولي الأمر إلا بعد الاعتماد والنشر.</span></div></div>`,820);
   const upd=()=>{ const T=tot(); m.querySelector("#qnTP").textContent=T.pct+"%"; const L=m.querySelector("#qnTL"); L.textContent=T.lv; L.style.background=qnLvColor(T.pct); C.axes.forEach(a=>{ const x=m.querySelector(`[data-axp="${a.id}"]`); if(x) x.textContent=T.ax[a.id]!=null?`• ${T.ax[a.id]}%`:""; }); };
   m.querySelectorAll(".qn-sc").forEach(g=>g.querySelectorAll("button").forEach(b=>b.onclick=()=>{ sc[g.dataset.it]=b.dataset.v==="na"?"na":+b.dataset.v; g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); upd(); })); upd();
   const audio=[...(e.audio||[])]; qnRecBindUI(m,"qEvA",a=>{ audio.push(a); m.querySelector("#qEvAL").insertAdjacentHTML("beforeend",`<audio controls src="${blob(a.id)}" style="height:30px"></audio>`); });
-  const send=submit=>qnBusy(m.querySelector(submit?"#qSb":"#qSv"),async()=>{ const ms=+m.querySelector("#qMS").value;
+  const send=submit=>qnBusy(m.querySelector(goNext?"#qSn":submit?"#qSb":"#qSv"),async()=>{ const ms=+m.querySelector("#qMS").value;
     const body={sid,submit,ev:{kind:m.querySelector("#qK").value,date:m.querySelector("#qD").value,period:m.querySelector("#qPer")?.value||"",scores:sc,strengths:m.querySelector("#qS1").value,needs:m.querySelector("#qS2").value,recs:m.querySelector("#qS3").value,notes:m.querySelector("#qS4").value,next:m.querySelector("#qS5").value,memo:{surah:ms?QN_SN[ms-1]:"",from:+m.querySelector("#qMF").value||0,to:+m.querySelector("#qMT").value||0},audio}};
     if(submit&&!Object.keys(sc).length){ toast("أدخل درجات المعايير أولاً","bad"); return; }
-    if(ev) body.id=ev._id; const j=await qnApi("ev/save",body); toast(submit?(j.state==="published"?"نُشر التقرير لولي الأمر":j.state==="submitted"?"أُرسل التقييم للمشرف":"اعتُمد التقييم"):"حُفظت المسودة"); m.remove(); qnRe(); });
-  m.querySelector("#qSv").onclick=()=>send(false); m.querySelector("#qSb").onclick=()=>send(true); }
+    if(ev) body.id=ev._id; const j=await qnApi("ev/save",body); toast(submit?(j.state==="published"?"نُشر التقرير لولي الأمر":j.state==="submitted"?"أُرسل التقييم للمشرف":"اعتُمد التقييم"):"حُفظت المسودة"); m.remove(); await qnRe(); if(goNext) qnEvNext(qq); });
+  let goNext=false; m.querySelector("#qSv").onclick=()=>{ goNext=false; send(false); }; m.querySelector("#qSb").onclick=()=>{ goNext=false; send(true); };
+  m.querySelector("#qSn")?.addEventListener("click",()=>{ goNext=true; send(true); }); m.querySelector("#qSk")?.addEventListener("click",()=>{ m.remove(); qnEvNext(qq); }); }
+function qnEvNext(qq){ if(!qq) return; const i=qq.i+1; if(i>=qq.queue.length){ toast("✓ انتهى تقييم الفصل"); return; } const id=qq.queue[i]; const st=qnInCyc(id); qnEvForm(id,st.k==="draft"?st.e:null,{queue:qq.queue,i}); }
 function qnLogForm(sid,x){ const s=qnStu(sid); x=x||{date:qnToday(),type:"new",surah:78,from:1,to:5,mastery:90,errors:0,status:"done"};
   const m=mModal(`<div class="mh"><h3>📒 ${x._id?"تعديل":"تسجيل"} تسميع: ${esc(s.name)}</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:10px">
     <div class="grid2"><label class="f">التاريخ<input class="in" type="date" id="lD" value="${esc(x.date)}"></label><label class="f">النوع<select class="in" id="lT"><option value="new" ${x.type!=="review"?"selected":""}>حفظ جديد</option><option value="review" ${x.type==="review"?"selected":""}>مراجعة</option></select></label></div>
@@ -12081,6 +12131,8 @@ function qnSettings(el){ const Q=S.qn; const C=JSON.parse(JSON.stringify(Q.cfg))
     <div class="row" style="gap:6px"><select class="in" data-pa="${k}" style="max-width:280px"><option value="">+ إضافة من حسابات المنصة…</option>${staff.filter(s=>!(C[k]||[]).some(p=>p.name===s.name)).map(s=>`<option value="${esc(s.aid)}">${esc(s.name)}</option>`).join("")}</select></div></div>`;
   const draw=()=>{ el.innerHTML=`<div class="qn-note">كل ما هنا يُطبَّق فوراً بعد الحفظ، دون تعديل الكود.</div>
     <section class="qn-card"><h3>الهوية</h3><label class="row"><input type="checkbox" id="sAc" ${C.active!==false?"checked":""}> المنظومة مفعّلة</label><div class="grid2"><label class="f">الاسم<input class="in" id="sT" value="${esc(C.title)}"></label><label class="f">العنوان الفرعي<input class="in" id="sSu" value="${esc(C.sub||"")}"></label></div><label class="f">الجهة<input class="in" id="sBr" value="${esc(C.branch||"")}"></label>
+      <label class="f">وصف الواجهة (يظهر تحت الاسم)<textarea class="in" id="sDs" maxlength="300" placeholder="حفظٌ متقن، وتلاوةٌ مجوَّدة، ومتابعةٌ دقيقة يراها ولي الأمر بعد اعتماد المدرسة.">${esc(C.desc||"")}</textarea></label>
+      <label class="f">وصف الواجهة لأولياء الأمور (اختياري)<textarea class="in" id="sDp" maxlength="300" placeholder="تقارير أبنائكم القرآنية المعتمدة، وخطة الحفظ، والشهادات، والدورات – في مكان واحد.">${esc(C.descPar||"")}</textarea></label>
       <label class="f">شكل خط اسم البرنامج (خطوط عربية زخرفية)<div class="qn-fonts" id="sFn">${QN_FONTS.map(([f,l])=>`<button type="button" data-fn="${esc(f)}" class="${(C.font||"Amiri")===f?"on":""}"><span style="font-family:'${f}',serif">${esc(C.title||"وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا")}</span><small>${l}</small></button>`).join("")}</div></label>
       <label class="f">حجم الشعار في الواجهة: <b id="sLzV">${C.logoSize||96}</b> بكسل<input type="range" min="56" max="160" step="4" id="sLz" value="${C.logoSize||96}"></label>
       <label class="f">قالب التقارير والشهادات<select class="in" id="sTp">${[["royal","كحلي وذهبي"],["green","أخضر وذهبي"],["sand","بني رملي"]].map(([k,l])=>`<option value="${k}" ${C.tpl===k?"selected":""}>${l}</option>`).join("")}</select></label></section>
@@ -12097,7 +12149,12 @@ function qnSettings(el){ const Q=S.qn; const C=JSON.parse(JSON.stringify(Q.cfg))
     <section class="qn-card"><h3>نجوم الأندلس والمسابقة</h3><div id="sTi" class="stack" style="gap:6px"></div><button class="btn sm" id="sTiA">+ لقب</button>
       <div class="grid2" style="margin-top:8px"><label class="f">اسم المسابقة السنوية<input class="in" id="sCn" value="${esc((C.comp||{}).name||"")}"></label><label class="f">مراحل المسابقة (مفصولة بـ ،)<input class="in" id="sSt" value="${esc((C.stages||[]).join("، "))}"></label></div>
       <label class="row"><input type="checkbox" id="sBo" ${(C.board||{}).on!==false?"checked":""}> إظهار لوحة الشرف</label><label class="f">الأسماء في اللوحة<select class="in" id="sBn">${[["full","الاسم كاملاً"],["first","الاسم الأول والثاني"],["none","بدون أسماء"]].map(([k,l])=>`<option value="${k}" ${(C.board||{}).names===k?"selected":""}>${l}</option>`).join("")}</select></label><label class="row"><input type="checkbox" id="sBg" ${(C.board||{}).grade!==false?"checked":""}> إظهار الصف</label></section>
-    <section class="qn-card"><h3>ما يظهر لولي الأمر والتنبيهات</h3><label class="row"><input type="checkbox" id="sLP" ${C.logToParents!==false?"checked":""}> إظهار سجل الحفظ والمراجعة لولي الأمر</label><label class="row"><input type="checkbox" id="sPM" ${C.parentMsg!==false?"checked":""}> السماح لولي الأمر بمراسلة المعلم من التقرير</label><label class="f">تذكير المعلم إذا لم يُقيَّم الطالب منذ (يوم)<input class="in" type="number" id="sRd" value="${C.remindDays||14}" style="width:100px"></label></section>
+    <section class="qn-card"><h3>ما يظهر لولي الأمر والتنبيهات</h3><label class="row"><input type="checkbox" id="sLP" ${C.logToParents!==false?"checked":""}> إظهار سجل الحفظ والمراجعة لولي الأمر</label><label class="row"><input type="checkbox" id="sPM" ${C.parentMsg!==false?"checked":""}> السماح لولي الأمر بمراسلة المعلم من التقرير</label></section>
+    <section class="qn-card"><h3>دورة التقييم (كل كم يُقيَّم الطالب بالضبط)</h3><div class="small muted">يُقيَّم كل طالب مرة واحدة على الأقل في كل دورة. تظهر للمعلم حالة كل طالب (مستحق / قُيِّم)، وتصل التذكيرات للمعلمين حسب الدورة.</div>
+      <div class="grid2" style="margin-top:8px"><label class="f">مدة الدورة<select class="in" id="sCy">${[["week","أسبوعية (من الأحد إلى السبت)"],["2week","كل أسبوعين"],["month","شهرية (من أول الشهر لآخره)"],["days","كل عدد محدد من الأيام"],["term","حسب فترات التقييم أدناه"]].map(([k,l])=>`<option value="${k}" ${((C.cycle||{}).type||"2week")===k?"selected":""}>${l}</option>`).join("")}</select></label>
+      <label class="f">عدد الأيام (إذا اخترت «كل عدد محدد من الأيام»)<input class="in" type="number" min="1" max="120" id="sCd" value="${(C.cycle||{}).days||14}"></label></div>
+      <label class="f">تاريخ بداية أول دورة (للدورات كل أسبوعين أو كل عدد أيام)<input class="in" type="date" id="sCs" value="${esc((C.cycle||{}).start||"")}" style="width:auto"></label>
+      <div class="qn-note" id="sCyP"></div></section>
     <section class="qn-card"><h3>فترات التقييم</h3><div id="sPe" class="stack" style="gap:6px"></div><button class="btn sm" id="sPeA">+ فترة</button></section>
     <div class="row" style="position:sticky;bottom:0;background:var(--bg,#fff);padding:8px 0"><button class="btn primary" id="sSv">💾 حفظ الإعدادات</button></div>`;
     const dAx=()=>{ el.querySelector("#sAx").innerHTML=C.axes.map((a,i)=>`<div class="qn-ax"><div class="row" style="gap:6px;flex-wrap:wrap"><input class="in" value="${esc(a.name)}" data-ax="${i}|name" style="flex:1;min-width:180px"><label class="small">الوزن %<input class="in" type="number" value="${a.w}" data-ax="${i}|w" style="width:80px"></label><button class="btn sm ghost" data-axx="${i}">حذف المحور</button></div>
@@ -12118,6 +12175,8 @@ function qnSettings(el){ const Q=S.qn; const C=JSON.parse(JSON.stringify(Q.cfg))
       el.querySelectorAll("[data-llx]").forEach(a=>a.onclick=()=>{ const [k,t,id]=a.dataset.llx.split("|"); C[k][t]=(C[k][t]||[]).filter(x=>x!==id); dLL(); }); };
     dAx(); dLv(); dTi(); dPe(); dLL(); QN_FONTS.forEach(([f])=>qnFontLoad(f));
     el.querySelectorAll("[data-fn]").forEach(b=>b.onclick=()=>{ C.font=b.dataset.fn; el.querySelectorAll("[data-fn]").forEach(x=>x.classList.toggle("on",x===b)); });
+    const cyP=()=>{ const ty=el.querySelector("#sCy").value, n=+el.querySelector("#sCd").value||14; el.querySelector("#sCd").closest("label").style.opacity=ty==="days"?1:.5; el.querySelector("#sCyP").textContent=`الدورة الحالية الآن: ${qnCyc().label} (${qnD(qnCyc().from)} – ${qnD(qnCyc().to)}). ${ty==="week"?"بعد الحفظ: تقييم كل أسبوع":ty==="month"?"بعد الحفظ: تقييم كل شهر":ty==="days"?`بعد الحفظ: تقييم كل ${n} يوماً`:ty==="term"?"بعد الحفظ: تقييم في كل فترة من فترات التقييم":"بعد الحفظ: تقييم كل أسبوعين"}.`; };
+    ["#sCy","#sCd"].forEach(k=>el.querySelector(k).addEventListener("input",cyP)); cyP();
     el.querySelector("#sLz").oninput=e=>{ C.logoSize=+e.target.value; el.querySelector("#sLzV").textContent=e.target.value; };
     el.querySelector("#sAxA").onclick=()=>{ C.axes.push({id:"a"+Date.now().toString(36),name:"محور جديد",w:10,items:[{id:"i"+Date.now().toString(36),name:"معيار",max:5}]}); dAx(); };
     el.querySelector("#sTiA").onclick=()=>{ C.titles.push({id:"t"+Date.now().toString(36),name:"لقب جديد",crit:"",on:true}); dTi(); }; el.querySelector("#sPeA").onclick=()=>{ (C.periods=C.periods||[]).push({id:"p"+Date.now().toString(36),name:"",from:"",to:""}); dPe(); };
@@ -12129,7 +12188,8 @@ function qnSettings(el){ const Q=S.qn; const C=JSON.parse(JSON.stringify(Q.cfg))
     el.querySelector("#sSv").onclick=e=>qnBusy(e.target,async()=>{ const w=C.axes.reduce((a,x)=>a+(+x.w||0),0); if(w!==100&&!(await qzAsk(`مجموع الأوزان ${w}% وليس 100%. تُحسب النتيجة نسبياً. حفظ على أي حال؟`,"حفظ",false))) return;
       Object.assign(C,{active:el.querySelector("#sAc").checked,title:el.querySelector("#sT").value,sub:el.querySelector("#sSu").value,branch:el.querySelector("#sBr").value,tpl:el.querySelector("#sTp").value,flow:el.querySelector("[name=sF]:checked").value,autoPub:el.querySelector("#sAP").checked,supPub:el.querySelector("#sSP").checked,planApproval:el.querySelector("#sPA").checked,
         teacherPub:[...el.querySelector("#sTP").selectedOptions].map(o=>o.value),subj:el.querySelector("#sRx").value,comp:{name:el.querySelector("#sCn").value,on:true},stages:el.querySelector("#sSt").value.split(/[،,]/).map(s=>s.trim()).filter(Boolean),board:{on:el.querySelector("#sBo").checked,names:el.querySelector("#sBn").value,grade:el.querySelector("#sBg").checked},
-        logToParents:el.querySelector("#sLP").checked,parentMsg:el.querySelector("#sPM").checked,remindDays:+el.querySelector("#sRd").value});
+        logToParents:el.querySelector("#sLP").checked,parentMsg:el.querySelector("#sPM").checked,desc:el.querySelector("#sDs").value,descPar:el.querySelector("#sDp").value,
+        cycle:{type:el.querySelector("#sCy").value,days:+el.querySelector("#sCd").value,start:el.querySelector("#sCs").value}});
       await qnApi("cfg",{cfg:C}); toast("حُفظت الإعدادات"); qnRe(); }); };
   draw(); }
 const nNameC=s=>String(s||"").replace(/[ًٌٍَُِّْـ]/g,"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/^(أ|ا|د|م)\s*[.\/]\s*/,"").replace(/\s+/g," ").trim();
