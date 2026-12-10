@@ -2329,7 +2329,7 @@ async function qnCfg(env) {
     flow: c.flow === "sup" ? "sup" : "admin", autoPub: !!c.autoPub, supPub: !!c.supPub, teacherPub: Array.isArray(c.teacherPub) ? c.teacherPub : [], planApproval: c.planApproval !== false,
     supervisors: Array.isArray(c.supervisors) ? c.supervisors : [], academy: Array.isArray(c.academy) ? c.academy : [], talent: Array.isArray(c.talent) ? c.talent : [],
     extra: c.extra && typeof c.extra === "object" ? c.extra : {}, exclude: c.exclude && typeof c.exclude === "object" ? c.exclude : {}, subj: c.subj || QN_SUBJ,
-    logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: +c.remindDays || 14,
+    hideTeachers: Array.isArray(c.hideTeachers) ? c.hideTeachers : [], logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: +c.remindDays || 14,
     board: { on: true, names: "full", grade: true, ...(c.board || {}) }, periods: Array.isArray(c.periods) ? c.periods : [], comp: c.comp || { name: "المسابقة القرآنية السنوية", on: true },
     cycle: { type: QN_CYC.includes((c.cycle || {}).type) ? c.cycle.type : "2week", days: +((c.cycle || {}).days) || 14, start: (c.cycle || {}).start || "" }, desc: c.desc || "", descPar: c.descPar || "",
     tpl: c.tpl || "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)), updatedAt: c.updatedAt || "" };
@@ -2356,8 +2356,10 @@ async function qnCtx(env, u) {
   const supRec = staff ? cfg.supervisors.find(x => (aid && x.aid === aid) || (x.name && nName(x.name) === nName(name))) : null;
   const R = { plat, staff, sup: plat || !!supRec, acad: plat || (staff && has(cfg.academy)), talent: plat || (staff && has(cfg.talent)), fam: !!u.fam, name: plat && name === "staff" ? "الإدارة" : name || (plat ? "الإدارة" : ""), aid, tkey: qnTk(name) };
   const studs = (await sbRows(env, "col", ["students"], "id,data")).map(r => { const d = r.data || {}; return { id: r.id.split("/").pop(), name: d.name || "", grade: d.grade || "", g: gradeNo(d.grade), sec: secOf(d), cls: d.cls || "", archived: !!d.archived }; }).filter(s => s.name && !s.archived);
-  const { bySec } = await pmTT(env); const rx = new RegExp(cfg.subj || QN_SUBJ);
-  const tOf = sec => [...((bySec.get(sec) || new Map()).values())].filter(x => [...x.s].some(s => rx.test(s))).map(x => x.t);
+  const rx = new RegExp(cfg.subj || QN_SUBJ); const hid = new Set((cfg.hideTeachers || []).map(nName)); const bySec = new Map();
+  for (const r of await sbRows(env, "col", ["wptt"], "id,data")) { const sec = r.id.split("/").pop(); const m = new Map();
+    ((r.data || {}).days || []).forEach(row => (row || []).forEach(c => { if (c && c.t && c.s && rx.test(String(c.s)) && !hid.has(nName(c.t))) m.set(nName(c.t), String(c.t)); })); bySec.set(sec, m); }
+  const tOf = sec => [...((bySec.get(sec) || new Map()).values())];
   studs.forEach(s => { s.teachers = tOf(s.sec); });
   let mine = new Set();
   if (plat) studs.forEach(s => mine.add(s.id));
@@ -2679,7 +2681,7 @@ async function handleQN(req, env, ctx, p) {
     const sObj = o => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).slice(0, 80).map(([k, v]) => [qnS(k, 120), (Array.isArray(v) ? v : []).map(x => qnS(x, 60)).slice(0, 200)]));
     const d = { ...old, active: c.active !== false, title: qnS(c.title, 120) || "وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا", sub: qnS(c.sub, 120), branch: qnS(c.branch, 160), axes: axes.length ? axes : QN_DEF_AXES, levels: levels.length ? levels : QN_DEF_LEVELS, titles: titles.length ? titles : QN_DEF_TITLES,
       stages: (Array.isArray(c.stages) ? c.stages : []).map(s => qnS(s, 60)).filter(Boolean).slice(0, 8), flow: c.flow === "sup" ? "sup" : "admin", autoPub: !!c.autoPub, supPub: !!c.supPub, teacherPub: (Array.isArray(c.teacherPub) ? c.teacherPub : []).map(t => qnS(t, 100)).slice(0, 60), planApproval: c.planApproval !== false,
-      supervisors: ppl(c.supervisors), academy: ppl(c.academy), talent: ppl(c.talent), extra: sObj(c.extra), exclude: sObj(c.exclude), subj: qnS(c.subj, 200) || QN_SUBJ,
+      supervisors: ppl(c.supervisors), academy: ppl(c.academy), talent: ppl(c.talent), hideTeachers: (Array.isArray(c.hideTeachers) ? c.hideTeachers : []).map(t => qnS(t, 100)).filter(Boolean).slice(0, 100), extra: sObj(c.extra), exclude: sObj(c.exclude), subj: qnS(c.subj, 200) || QN_SUBJ,
       logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: Math.max(1, Math.min(90, +c.remindDays || 14)),
       board: { on: (c.board || {}).on !== false, names: ["full", "first", "none"].includes((c.board || {}).names) ? c.board.names : "full", grade: (c.board || {}).grade !== false },
       periods: (Array.isArray(c.periods) ? c.periods : []).slice(0, 20).map(x => ({ id: qnS(x.id, 30) || qnId(), name: qnS(x.name, 80), from: qnS(x.from, 10), to: qnS(x.to, 10) })).filter(x => x.name),
