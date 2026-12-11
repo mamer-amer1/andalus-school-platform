@@ -12164,6 +12164,8 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
 /* ---------------------------------------------------------------- the interactive mushaf = the Madinah Mushaf, page by page (604 pages, 15 lines)
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
+/* build number shown under the mushaf, to confirm which version is deployed */
+const PLAT_VER="133";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
@@ -12201,7 +12203,7 @@ function qnMushaf(el){ const Q=S.qn, R=Q.role; S.qnMu=S.qnMu||{s:1,f:1,t:7}; con
       <label class="f">الجزء<select class="in" id="mJ">${QM_JZ.map((p,i)=>`<option value="${p}">الجزء ${i+1}</option>`).join("")}</select></label><label class="f two">الصفحة<input class="in" type="number" min="1" max="604" id="mP"></label>
       <label class="f wide">القارئ<select class="in" id="mQ">${QM_RC.map(([k,l])=>`<option value="${k}" ${U.rc===k?"selected":""}>${l}</option>`).join("")}</select></label></div>
     <div class="row" style="gap:10px;align-items:center;margin:6px 0"><label class="small row" style="gap:4px"><input type="checkbox" id="mTj" ${U.tjc?"checked":""}> مصحف التجويد الملوّن</label><button type="button" class="btn sm ghost" id="mLg">دليل الألوان</button></div>
-    <div id="mBar"></div><div id="mX"></div><audio id="mAu" style="display:none"></audio><div id="mTjP"></div><div id="mSum"></div></section>
+    <div id="mBar"></div><div id="mX"></div><audio id="mAu" style="display:none"></audio><div id="mTjP"></div><div id="mSum"></div><div class="small muted" style="text-align:center;margin-top:8px">إصدار المنصة ${PLAT_VER}</div></section>
     ${R.fam?`<section class="qn-card"><h3>تلاواتي المرسلة وملاحظات المعلم</h3>${qnRecList(Q.recs||[],false)}</section>`:""}`;
   const $=s=>el.querySelector(s), X=$("#mX"), A=$("#mAu"), BAR=$("#mBar"); let P=null, SU={}, AU={}, stop=()=>{ try{ A.pause(); }catch(e){} }, gen=0;
   const noSR=`<div class="qn-note">التصحيح الآلي يحتاج متصفحاً يدعم التعرف على الكلام بالعربية (Chrome أو Edge، أو Safari الحديث على iPhone). على هذا المتصفح يمكنك الاستماع والتسجيل وإرسال التلاوة للمعلم.</div>`;
