@@ -2296,6 +2296,47 @@ async function handleBlob(req, env, ctx, id) {
 }
 
 /* =====================================================================================================
+   The Madinah Mushaf (رواية حفص عن عاصم – مجمع الملك فهد لطباعة المصحف الشريف) served through the platform:
+   page layout + word glyphs from the Quran.com API (QCF V2 «mushaf=1»), the King Fahd Complex page fonts (V2 plain, V4 coloured tajweed),
+   and verse audio. Everything is fetched once and kept in the edge cache, so the page never depends on outside sites at reading time.
+   GET /_mushaf/page/{1-604}           → {p, w:[[verseKey, position, line, glyph, uthmaniText, isEnd]]}
+   GET /_mushaf/audio/{recitation}/{p} → {"2:255": "https://…mp3", …}
+   GET /_mushaf/key/{surah}/{ayah}     → {p}
+   GET /_mushaf/font/{v2|v4}/{p} • /_mushaf/font/hafs   → woff2                                                               */
+const QM_API = "https://api.quran.com/api/v4", QM_FONT = "https://verses.quran.foundation/fonts/quran/hafs", QM_AUDIO = "https://verses.quran.com/";
+const QM_RC = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+async function handleMushaf(req, env, ctx, p) {
+  const cache = caches.default, key = new Request(new URL(p, req.url).toString()); const hit = await cache.match(key); if (hit) return hit;
+  const nf = () => new Response("not found", { status: 404 }); const up = async u => { const r = await fetch(u, { headers: { accept: "application/json", "user-agent": "Andalus-School-Platform" } }); if (!r.ok) throw new Error("upstream " + r.status); return r; };
+  const out = (body, type, age) => { const res = new Response(body, { headers: { "content-type": type, "cache-control": `public, max-age=${age}`, "access-control-allow-origin": "*" } }); ctx && ctx.waitUntil(cache.put(key, res.clone())); return res; };
+  const pg = n => { n = +n; return Number.isInteger(n) && n >= 1 && n <= 604 ? n : 0; };
+  let m;
+  try {
+    if ((m = p.match(/^\/_mushaf\/page\/(\d+)$/)) && pg(m[1])) {
+      const j = await (await up(`${QM_API}/verses/by_page/${pg(m[1])}?words=true&word_fields=code_v2,text_uthmani,line_number,page_number&mushaf=1&per_page=50`)).json();
+      const w = []; for (const v of j.verses || []) for (const x of v.words || []) w.push([v.verse_key, x.position, x.line_number, x.code_v2 || "", x.text_uthmani || x.text || "", x.char_type_name === "end" ? 1 : 0]);
+      if (!w.length) throw new Error("empty");
+      return out(JSON.stringify({ p: pg(m[1]), w }), "application/json; charset=utf-8", 2592000);
+    }
+    if ((m = p.match(/^\/_mushaf\/audio\/(\d+)\/(\d+)$/)) && QM_RC.has(+m[1]) && pg(m[2])) {
+      const j = await (await up(`${QM_API}/recitations/${+m[1]}/by_page/${pg(m[2])}?per_page=50`)).json(); const a = {};
+      for (const f of j.audio_files || []) if (f.verse_key && f.url) a[f.verse_key] = /^https?:/.test(f.url) ? f.url : QM_AUDIO + String(f.url).replace(/^\/+/, "");
+      return out(JSON.stringify(a), "application/json; charset=utf-8", 2592000);
+    }
+    if ((m = p.match(/^\/_mushaf\/key\/(\d+)\/(\d+)$/)) && +m[1] >= 1 && +m[1] <= 114 && +m[2] >= 1 && +m[2] <= 286) {
+      const j = await (await up(`${QM_API}/verses/by_key/${+m[1]}:${+m[2]}?mushaf=1`)).json(); if (!j.verse || !j.verse.page_number) return nf();
+      return out(JSON.stringify({ p: j.verse.page_number }), "application/json; charset=utf-8", 2592000);
+    }
+    if ((m = p.match(/^\/_mushaf\/font\/(v2|v4)\/(\d+)$/)) && pg(m[2])) {
+      const r = await fetch(`${QM_FONT}/${m[1] === "v2" ? "v2/woff2" : "v4/colrv1/woff2"}/p${pg(m[2])}.woff2`); if (!r.ok) throw new Error("font " + r.status);
+      return out(await r.arrayBuffer(), "font/woff2", 31536000);
+    }
+    if (p === "/_mushaf/font/hafs") { const r = await fetch(`${QM_FONT}/uthmanic_hafs/UthmanicHafs1Ver18.woff2`); if (!r.ok) throw new Error("font"); return out(await r.arrayBuffer(), "font/woff2", 31536000); }
+  } catch (e) { return new Response(JSON.stringify({ error: "mushaf source unavailable" }), { status: 502, headers: { "content-type": "application/json" } }); }
+  return nf();
+}
+
+/* =====================================================================================================
    «وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا» – منظومة الأندلس القرآنية. Every permission is decided HERE, never in the page.
    collections (closed to the generic API – everything goes through /api/qn/*):
      qncfg/main settings • qnev/<id> evaluations • qnlog/<id> memorisation & review log • qnplan/<sid>_<w|m> plans
@@ -2313,6 +2354,7 @@ const QN_DEF_AXES = [
   QN_AX("adab", "الانضباط والسلوك القرآني", 10, [["care", "الاهتمام بكتاب الله"], ["time", "الالتزام بمواعيد التسميع"], ["part", "التفاعل والمشاركة"], ["ready", "الاستعداد للتعلم والتحسن"]])
 ];
 const QN_DEF_LEVELS = [[90, "متميز"], [80, "متقدم"], [70, "متقن"], [60, "جيد"], [0, "يحتاج إلى تحسين"]];
+const QN_TJG = ["makharij", "ghunna", "noon", "meem", "mudud", "qalqala", "wasl", "tafkheem", "waqf"];
 const QN_DEF_TITLES = [["reader", "أفضل قارئ", "أعلى متوسط في جودة التلاوة والتجويد خلال الفترة"], ["voice", "أجمل صوت قرآني", "حسن الأداء الصوتي مع سلامة التلاوة (لا يكفي الصوت وحده)"], ["tajweed", "أفضل تطبيق للتجويد", "أعلى درجة في محور أحكام التجويد"],
   ["hifz", "الأكثر إتقاناً للحفظ", "أعلى درجة في الحفظ والإتقان مع ثبات المحفوظ"], ["review", "أفضل طالب في المراجعة", "انتظام المراجعة وثبات الحفظ"], ["growth", "الطالب الأكثر تطوراً", "أكبر نسبة تطور مقارنة بالتقييم السابق"],
   ["week", "نجم التلاوة للأسبوع", "أفضل أداء في تسميع الأسبوع"], ["month", "نجم القرآن للشهر", "أفضل حصيلة حفظ وتقييم خلال الشهر"], ["young", "أصغر موهبة قرآنية", "موهبة لافتة من الصف الأول"], ["steady", "جائزة الالتزام والاستمرارية", "لم ينقطع عن التسميع والمراجعة"]]
@@ -2486,9 +2528,14 @@ async function handleQN(req, env, ctx, p) {
       await qnPut(env, "qnenr", id, d); return json({ ok: true, score: sc, right, n: Q.length });
     }
     if (p === "/api/qn/rec/save") {
-      if (!X.kids.has(sid)) return deny(); const a = b.audio || {}; if (!/^[a-f0-9]{16,64}$/.test(String(a.id || ""))) return bad("audio");
+      if (!X.kids.has(sid)) return deny(); const a = b.audio || {}; const hasA = /^[a-f0-9]{16,64}$/.test(String(a.id || ""));
+      /* «اقرأ وصحّح»: the automatic word check is kept with the recitation (the audio is optional then) */
+      const dr = b.drill && typeof b.drill === "object" ? { mode: qnS(b.drill.mode, 20), acc: Math.max(0, Math.min(100, +b.drill.acc || 0)), n: +b.drill.n || 0, ok: +b.drill.ok || 0,
+        errors: (Array.isArray(b.drill.errors) ? b.drill.errors : []).slice(0, 60).map(e => ({ ayah: +e.ayah || 0, word: qnS(e.word, 60), heard: qnS(e.heard, 60), s: e.s === "wrong" ? "wrong" : "miss" })),
+        tj: Object.fromEntries(QN_TJG.filter(g => b.drill.tj && b.drill.tj[g] && typeof b.drill.tj[g] === "object").map(g => [g, { n: Math.max(0, Math.min(999, +b.drill.tj[g].n || 0)), ex: (Array.isArray(b.drill.tj[g].ex) ? b.drill.tj[g].ex : []).slice(0, 4).map(x => qnS(x, 40)) }])) } : null;
+      if (!hasA && !dr) return bad("audio");
       const id = qnId(); const s = X.byId.get(sid) || {};
-      await qnPut(env, "qnrec", id, { sid, sname: s.name, surah: +b.surah || 0, sname2: qnS(b.surahName, 40), from: +b.from || 1, to: +b.to || +b.from || 1, audio: { id: a.id, type: qnS(a.type, 60) }, note: qnS(b.note, 500), state: "new", by: "ولي الأمر / الطالب", at: now });
+      await qnPut(env, "qnrec", id, { sid, sname: s.name, surah: +b.surah || 0, sname2: qnS(b.surahName, 40), from: +b.from || 1, to: +b.to || +b.from || 1, page: +b.page >= 1 && +b.page <= 604 ? +b.page : null, audio: hasA ? { id: a.id, type: qnS(a.type, 60) } : null, drill: dr, note: qnS(b.note, 500), state: "new", by: "ولي الأمر / الطالب", at: now });
       await qnAudit(env, X, "إرسال تلاوة للمعلم", "qnrec/" + id, sid);
       await qnNotify(env, { title: "🎙️ تلاوة جديدة للتقييم", body: `${s.name} • ${qnS(b.surahName, 40)} ${b.from}-${b.to}` }, { names: s.teachers || [] });
       return json({ ok: true, id });
@@ -2608,9 +2655,12 @@ async function handleQN(req, env, ctx, p) {
   }
   if (p === "/api/qn/rec/review") {
     const id = qnS(b.id, 60); const d = await getDoc(env, "qnrec/" + id); if (!d || !qnCan(X, d.sid)) return deny();
-    const n = { ...d, state: "reviewed", score: Math.max(0, Math.min(100, +b.score || 0)), voice: b.voice === "" || b.voice == null ? null : Math.max(0, Math.min(100, +b.voice || 0)), feedback: qnS(b.feedback, 1200), revBy: R.name, revAt: now };   /* «مختبر الأصوات»: correctness and beauty of voice are separate */
+    /* the teacher's judgement of each tajweed rule: 4 متقن • 3 جيد • 2 مقبول • 1 يحتاج تدريب */
+    const tr = {}; if (b.tj && b.tj.rules && typeof b.tj.rules === "object") for (const g of QN_TJG) { const v = Math.round(+b.tj.rules[g] || 0); if (v >= 1 && v <= 4) tr[g] = v; }
+    const tv = Object.values(tr); const tj = tv.length || (b.tj && b.tj.note) ? { rules: tr, score: tv.length ? Math.round(tv.reduce((x, y) => x + y, 0) / tv.length * 25) : null, note: qnS(b.tj && b.tj.note, 600) } : (d.tj || null);
+    const n = { ...d, state: "reviewed", score: Math.max(0, Math.min(100, +b.score || 0)), voice: b.voice === "" || b.voice == null ? null : Math.max(0, Math.min(100, +b.voice || 0)), tj, feedback: qnS(b.feedback, 1200), revBy: R.name, revAt: now };   /* «مختبر الأصوات»: correctness and beauty of voice are separate */
     await qnPut(env, "qnrec", id, n); await qnAudit(env, X, "تقييم تلاوة مرسلة", "qnrec/" + id, d.sid);
-    await qnNotify(env, { title: "🎙️ قيّم المعلم تلاوة ابنكم", body: `${d.sname}: ${n.score}%`, url: "#qn-mushaf" }, { sids: [d.sid] });
+    await qnNotify(env, { title: "🎙️ قيّم المعلم تلاوة ابنكم", body: `${d.sname}: ${n.score}%${tj && tj.score != null ? ` • التجويد ${tj.score}%` : ""}`, url: "#qn-mushaf" }, { sids: [d.sid] });
     return json({ ok: true });
   }
   if (p === "/api/qn/rec/save") {          /* a teacher records the student in class */
@@ -2725,6 +2775,7 @@ export default {
     const p = url.pathname;
     try {
       if (p.startsWith("/_blob/")) return await handleBlob(req, env, ctx, p.slice(7));
+      if (p.startsWith("/_mushaf/") && req.method === "GET") return await handleMushaf(req, env, ctx, p);
       if (p === "/sw.js") return new Response(SW_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "service-worker-allowed": "/" } });
       if (p === "/manifest.webmanifest") return new Response(MANIFEST, { headers: { "content-type": "application/manifest+json; charset=utf-8" } });
       if (p === "/app-icon.png") return new Response(Uint8Array.from(atob(APP_ICON), c => c.charCodeAt(0)), { headers: { "content-type": "image/png", "cache-control": "public, max-age=604800" } });
