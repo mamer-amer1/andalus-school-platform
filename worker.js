@@ -1369,7 +1369,9 @@ const APP_ICON = "iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAQAElEQVR4nOx9B3
    Smart assistant: answers ONLY from the platform's data that the signed-in account may see.
    The server gathers that data itself (same permission rules as the pages), then asks the model.
    ===================================================================================== */
-const AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+/* free by default: Google Gemma 4 on Cloudflare Workers AI (free plan, 10,000 Neurons a day, reads images, strong Arabic).
+   The older Llama model is kept as a fallback if Gemma is unavailable. env.AI_MODEL can name another Workers AI model. */
+const AI_MODEL = "@cf/google/gemma-4-26b-a4b-it", AI_MODEL_FB = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const aiRate = new Map();
 const DAYS_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس"];
 const todayKSA = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
@@ -1379,7 +1381,7 @@ function annSees(a, roles, secs, grades) {
   if (roles.includes("adm")) return true;
   if ((a.secs || []).length && secs.length && !a.secs.some(x => secs.includes(String(x).replace(/\s*\/\s*/, "-")))) return false;
   if ((a.grades || []).length && grades.length && !a.grades.some(g => grades.includes(gradeNo(g)))) return false; return true; }
-async function aiContext(env, u) {
+async function aiContext(env, u, lim = 14000) {
   const t = u.tok || {}; const role = u.level >= LV.admin ? "admin" : u.level >= LV.interact ? "staff" : u.fam ? "fam" : "guest";
   const today = todayKSA(); const out = []; const add = (h, lines) => { if (lines && lines.length) out.push("## " + h + "\n" + lines.join("\n")); };
   const cols = ["announcements", "calendar", "wpweeks", "exams"]; if (role !== "guest") cols.push("wppub");
@@ -1427,30 +1429,106 @@ async function aiContext(env, u) {
   add("مواعيد الأجندة القادمة (رابط: #cal)", cal.map(e => `- ${e.start}${e.end && e.end !== e.start ? " إلى " + e.end : ""}: ${e.title}${e.time ? " الساعة " + e.time : ""}`));
   add("جداول الاختبارات (رابط: #exams)", (R.exams || []).slice(0, 8).map(x => `- ${x.title || x.name || "جدول"} ${x.from || x.start || ""}`));
   add("صفحات المنصة", ["#wp الخطة الأسبوعية", "#ann الإعلانات", "#circ التعاميم (للمعلمين)", "#cal الأجندة", "#exams جداول الاختبارات", "#cmap خريطة التواصل", "#ntf الإشعارات", "#bell الجدول الزمني للحصص", "#tp بوابة المعلم", "#subs حصص الانتظار", "#rev خطة المراجعة", "#tsk المهام الأدائية", "#login تسجيل الدخول"].map(x => "- " + x));
-  return out.join("\n\n").slice(0, 14000);
+  return out.join("\n\n").slice(0, lim);
 }
-async function handleAI(req, env) {
-  const u = await who(req, env); if (u.badTok) return bad("session", 401);
-  if (!env.AI) return bad("noai", 503);
-  const key = (u.tok && u.tok.id) || u.uid || "anon"; const now = Date.now(); const L = (aiRate.get(key) || []).filter(x => now - x < 36e5); if (L.length >= 40) return bad("rate", 429); L.push(now); aiRate.set(key, L);
-  const b = await req.json().catch(() => ({})); const q = String(b.q || "").slice(0, 800).trim(); if (!q) return bad("empty");
-  const hist = (Array.isArray(b.history) ? b.history : []).slice(-6).map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 1200) }));
-  const ctx = await aiContext(env, u);
-  const sys = `أنت «مساعد الأندلس»، المساعد الذكي لمنصة مدارس الأندلس الأهلية (المرحلة المتوسطة).
-قواعد صارمة:
-- أجب فقط من «بيانات المنصة» أدناه. لا تخترع أسماء أو تواريخ أو أرقاماً. إن لم تجد الجواب فقل بوضوح: «هذه المعلومة غير متوفرة لديّ في المنصة» واقترح الصفحة المناسبة.
-- البيانات أدناه هي كل ما يحق لهذا المستخدم رؤيته؛ لا تذكر وجود بيانات أخرى ولا تحاول الوصول إليها.
-- أجب بلغة السؤال (العربية افتراضياً)، باختصار ووضوح، ونظّم بنقاط عند الحاجة. افهم العامية.
-- عند الإشارة إلى صفحة أضف رابطها بصيغة [اسم الصفحة](#الرمز) مثل [الخطة الأسبوعية](#wp).
-- يمكنك التلخيص واقتراح إجراءات مناسبة بناءً على البيانات.
-اليوم ${todayKSA()}.
+/* =====================================================================================
+   «مساعد الأندلس الذكي».
+   With the secret ANTHROPIC_API_KEY set (wrangler secret put ANTHROPIC_API_KEY) the assistant is Claude (Anthropic), streamed word by word,
+   able to read an attached image and to help with real work: writing, lesson preparation, explaining, planning — in addition to
+   answering from the platform data the signed-in person is allowed to see. Without the key it falls back to the Cloudflare model.
+   Model: env.AI_CLAUDE_MODEL (default claude-sonnet-5-5).                                                                        */
+const AI_CLAUDE_DEF = "claude-sonnet-5-5";
+const AI_ROLE_AR = { admin: "إداري في المدرسة", staff: "معلم أو موظف في المدرسة", fam: "ولي أمر أو طالب", guest: "زائر غير مسجّل" };
+function aiSystem(u, ctx, claude) {
+  const role = u.level >= LV.admin ? "admin" : u.level >= LV.interact ? "staff" : u.fam ? "fam" : "guest";
+  const help = {
+    admin: "ساعد الإدارة في: قراءة مؤشرات المنصة وتحليلها، صياغة التعاميم والإعلانات والخطابات الرسمية ورسائل أولياء الأمور، إعداد خطط ومحاضر اجتماعات وتقارير، اقتراح حلول للمشكلات التربوية والإدارية.",
+    staff: "ساعد المعلم في: تحضير الدروس وكتابة الأهداف والأنشطة واستراتيجيات التدريس، إعداد أسئلة اختبارات وأوراق عمل وسلالم تقدير، صياغة رسائل لأولياء الأمور، شرح المفاهيم بطرق متنوعة، تنظيم وقته ومهامه في المنصة.",
+    fam: "ساعد ولي الأمر والطالب في: فهم الخطة الأسبوعية والواجبات، شرح الدروس والمفاهيم بأسلوب مبسّط مع أمثلة، وضع خطة مذاكرة، الاستعداد للاختبارات. مع الطالب: علّمه خطوة بخطوة وشجّعه على التفكير، ولا تكتفِ بإعطاء حلّ الواجب جاهزاً.",
+    guest: "عرّف الزائر بالمنصة وبالمدرسة وبكيفية الدخول والتسجيل، وأجب عن الأسئلة العامة."
+  }[role];
+  return `أنت «مساعد الأندلس»، المساعد الذكي لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
+المستخدم الآن: ${AI_ROLE_AR[role]}${u.tok && u.tok.n ? " – " + u.tok.n : ""}. اليوم ${todayKSA()}.
 
+كيف تعمل:
+- أنت مساعد حقيقي ومتمكّن، لست محرّك بحث في المنصة فقط. ${help}
+- أجب عن الأسئلة العامة (اللغة العربية، الرياضيات، العلوم، الإنجليزية، الدراسات الاجتماعية، المهارات الرقمية، التربية، الكتابة…) من معرفتك بدقة ووضوح.
+- معلومات المنصة والمدرسة (أسماء، خطط، مواعيد، أرقام، مهام، طلاب) تؤخذ فقط من «بيانات المنصة» أدناه. لا تخترع منها شيئاً. إن لم تجدها فقل ذلك بوضوح ودُلّ على الصفحة المناسبة.
+- البيانات أدناه هي كل ما يحق لهذا المستخدم رؤيته. لا تذكر وجود بيانات أخرى ولا تكشف بيانات شخصية لغير صاحب الحق.
+- في القرآن الكريم والمسائل الشرعية: كن دقيقاً، ولا تنسب لآية أو حديث نصاً لست متأكداً منه، وللفتوى أحِل إلى أهل العلم.
+- تواصل مع طلاب في عمر 12–15 سنة بلغة مناسبة لعمرهم، ولا تقدّم محتوى غير لائق.
+- إذا كان الطلب غامضاً فاسأل سؤالاً واحداً قصيراً، وإلا فأنجز المطلوب مباشرة.
+
+الأسلوب:
+- أجب بلغة السؤال (العربية افتراضياً، وافهم العامية). كن ودوداً ومباشراً، وابدأ بالجواب لا بالمقدمات.
+- اجعل الطول على قدر الحاجة: سؤال قصير ← جواب قصير، ومهمة كتابة أو تحضير ← عمل كامل منظّم.
+- استخدم Markdown عند الحاجة: عناوين قصيرة، نقاط، جداول، **تمييز**. لا تُكثر من التنسيق في الأجوبة القصيرة.
+- عند الإشارة إلى صفحة في المنصة أضف رابطها بصيغة [اسم الصفحة](#الرمز) مثل [الخطة الأسبوعية](#wp).
+${claude ? "- إذا أرفق المستخدم صورة (ورقة عمل، سؤال، جدول، صفحة من كتاب) فاقرأها واستعملها في الإجابة.\n" : ""}
 بيانات المنصة:
 ${ctx}`;
-  try {
-    const r = await env.AI.run(AI_MODEL, { messages: [{ role: "system", content: sys }, ...hist, { role: "user", content: q }], max_tokens: 900, temperature: 0.2 });
-    return json({ answer: String((r && (r.response || r.result || "")) || "").trim() || "لم أتمكن من صياغة إجابة. أعد صياغة السؤال." });
-  } catch (e) { return bad("ai " + String(e && e.message || e).slice(0, 120), 502); }
+}
+async function handleAI(req, env, ctx2) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  const claudeKey = env.ANTHROPIC_API_KEY || "", claude = !!claudeKey;
+  const b = await req.json().catch(() => ({}));
+  const wModel = env.AI_MODEL || AI_MODEL;
+  if (b.ping) return json({ engine: claude ? "claude" : env.AI ? "workers" : "none", model: claude ? (env.AI_CLAUDE_MODEL || AI_CLAUDE_DEF) : wModel, vision: claude || /gemma-4|gemma-3|llama-4|qwen3\.8|vision/.test(wModel) });
+  if (!claude && !env.AI) return bad("noai", 503);
+  const key = (u.tok && u.tok.id) || u.uid || "anon"; const now = Date.now(); const L = (aiRate.get(key) || []).filter(x => now - x < 36e5);
+  const cap = +(env.AI_HOURLY || (claude ? 40 : 20)); if (L.length >= cap) return bad("rate", 429); L.push(now); aiRate.set(key, L);
+  const q = String(b.q || "").slice(0, 6000).trim(); if (!q && !b.image) return bad("empty");
+  const hist = (Array.isArray(b.history) ? b.history : []).slice(claude ? -20 : -10).map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, claude ? 8000 : 2500) })).filter(m => m.content);
+  /* the conversation must alternate user/assistant and start with the user */
+  const msgs = []; for (const m of hist) { if (!msgs.length && m.role !== "user") continue; if (msgs.length && msgs[msgs.length - 1].role === m.role) msgs[msgs.length - 1].content += "\n\n" + m.content; else msgs.push({ ...m }); }
+  if (msgs.length && msgs[msgs.length - 1].role === "user") msgs.pop();
+  const ctx = await aiContext(env, u, claude ? 40000 : 16000); const sys = aiSystem(u, ctx, claude);
+  /* one optional image (jpeg/png/webp/gif, ≤ 5 MB) with the question */
+  const im = b.image && typeof b.image === "object" ? b.image : null;
+  if (im) { const mt = String(im.type || ""), data = String(im.data || ""); if (!/^image\/(jpeg|png|webp|gif)$/.test(mt) || !/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 7e6) return bad("image"); }
+  if (!claude) return aiWorkers(env, wModel, sys, msgs, q, im, !!b.stream);
+  const content = []; if (im) content.push({ type: "image", source: { type: "base64", media_type: im.type, data: im.data } });
+  content.push({ type: "text", text: q || "اشرح هذه الصورة وساعدني فيها." });
+  const body = { model: env.AI_CLAUDE_MODEL || AI_CLAUDE_DEF, max_tokens: +(env.AI_MAX_TOKENS || 3000), system: sys, messages: [...msgs, { role: "user", content }], stream: true };
+  let up; try { up = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": claudeKey, "anthropic-version": "2023-06-01" }, body: JSON.stringify(body) }); }
+  catch (e) { return bad("ai network", 502); }
+  if (!up.ok || !up.body) { const t = await up.text().catch(() => ""); return bad("ai " + up.status + " " + t.slice(0, 160), up.status === 429 ? 429 : 502); }
+  /* Anthropic's server-sent events → plain text chunks for the page */
+  const dec = new TextDecoder(), enc = new TextEncoder(); let buf = "";
+  const ts = new TransformStream({
+    transform(chunk, ctrl) { buf += dec.decode(chunk, { stream: true }); let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) { const ev = buf.slice(0, i); buf = buf.slice(i + 2); const line = ev.split("\n").find(l => l.startsWith("data:")); if (!line) continue;
+        let d; try { d = JSON.parse(line.slice(5)); } catch (e) { continue; }
+        if (d.type === "content_block_delta" && d.delta && d.delta.type === "text_delta") ctrl.enqueue(enc.encode(d.delta.text));
+        else if (d.type === "message_delta" && d.delta && d.delta.stop_reason === "max_tokens") ctrl.enqueue(enc.encode("\n\n_(توقفت الإجابة لطولها، اكتب «أكمل» للمتابعة)_"));
+        else if (d.type === "error") ctrl.enqueue(enc.encode("\n\n_(تعذّر إكمال الإجابة، حاول مرة أخرى)_")); } }
+  });
+  return new Response(up.body.pipeThrough(ts), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-engine": "claude" } });
+}
+
+/* the free model (Workers AI): streamed when the page asks for it; the reply may come in the Workers AI shape ({response})
+   or the OpenAI shape ({choices:[{delta|message:{content}}]}) – both are read. Reasoning text, if any, is never shown.
+   When the free daily allowance is used up the page is told so («quota») instead of a vague error. */
+const aiTxt = d => !d ? "" : typeof d.response === "string" ? d.response : d.choices && d.choices[0] ? ((d.choices[0].delta && d.choices[0].delta.content) || (d.choices[0].message && d.choices[0].message.content) || "") : "";
+const aiQuota = e => /neuron|quota|daily|4006|capacity|limit/i.test(String(e && e.message || e));
+async function aiWorkers(env, model, sys, msgs, q, im, stream) {
+  const userMsg = im ? { role: "user", content: [{ type: "text", text: q || "اشرح هذه الصورة وساعدني فيها." }, { type: "image_url", image_url: { url: `data:${im.type};base64,${im.data}` } }] } : { role: "user", content: q };
+  const run = (m, u) => env.AI.run(m, { messages: [{ role: "system", content: sys }, ...msgs, u], max_tokens: 1800, temperature: 0.4, stream });
+  let r, used = model;
+  try { r = await run(model, userMsg); }
+  catch (e) { if (aiQuota(e)) return bad("quota", 429);
+    try { used = AI_MODEL_FB; r = await run(AI_MODEL_FB, { role: "user", content: (im ? "(أرفق المستخدم صورة لا يمكنني قراءتها الآن) " : "") + (q || "") }); }   /* Gemma unavailable → the older model, text only */
+    catch (e2) { return aiQuota(e2) ? bad("quota", 429) : bad("ai " + String(e2 && e2.message || e2).slice(0, 120), 502); } }
+  if (r && typeof r.getReader === "function") {
+    const dec = new TextDecoder(), enc = new TextEncoder(); let buf = "";
+    const ts = new TransformStream({ transform(chunk, ctrl) { buf += dec.decode(chunk, { stream: true }); let i;
+      while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!line.startsWith("data:")) continue; const v = line.slice(5).trim(); if (!v || v === "[DONE]") continue;
+        try { const t = aiTxt(JSON.parse(v)); if (t) ctrl.enqueue(enc.encode(t)); } catch (e) { } } } });
+    return new Response(r.pipeThrough(ts), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-engine": "workers" } });
+  }
+  const answer = String(aiTxt(r) || (r && r.result) || "").trim() || "لم أتمكن من صياغة إجابة. أعد صياغة السؤال.";
+  if (stream) return new Response(answer, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-ai-engine": "workers" } });
+  return json({ answer, engine: "workers", model: used });
 }
 
 /* =====================================================================================

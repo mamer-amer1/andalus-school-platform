@@ -378,6 +378,17 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
 
   window.andalusLogout = () => logout(false);
   window.andalusApi = (path, body) => api(path, body);
+  /* streamed answers (the smart assistant): text arrives piece by piece; a JSON reply (errors, or the fallback model) is returned as {json} */
+  window.andalusStream = async (path, body, onText, signal) => {
+    const r = await fetch(path, { method:"POST", headers: headers(), body: JSON.stringify(body||{}), signal });
+    if(r.status === 401 && TOKEN){ sessionEnded(); }
+    if((r.headers.get("content-type")||"").includes("application/json")){ let j=null; try{ j=await r.json(); }catch(e){}
+      if(!r.ok){ const e=new Error((j&&j.error)||("HTTP "+r.status)); e.status=r.status; throw e; } return { json:j, engine:(j&&j.engine)||"" }; }
+    if(!r.ok||!r.body){ const e=new Error("HTTP "+r.status); e.status=r.status; throw e; }
+    const rd=r.body.getReader(), dec=new TextDecoder(); let all="";
+    for(;;){ const {done,value}=await rd.read(); if(done) break; all+=dec.decode(value,{stream:true}); onText(all); }
+    return { text:all, engine:r.headers.get("x-ai-engine")||"" };
+  };
   window.andalusTokId = () => { try{ if(!TOKEN) return ""; const p = JSON.parse(decodeURIComponent(escape(atob(TOKEN.split(".")[0].replace(/-/g,"+").replace(/_/g,"/"))))); return p && p.exp > Date.now() ? (p.id || "") : ""; }catch(e){ return ""; } };
   async function staffPass(body){
     if(isAdmin()) return true;
@@ -11058,35 +11069,80 @@ const famSecOf=s=>{ const t=normDigits(s.grade||""); const g=/ثالث|3/.test(t
 /* ================= المساعد الذكي ================= */
 const AI_PAGES=[["#wp","الخطة الأسبوعية","خطة ابني واجبات دروس الاسبوع"],["#ann","الإعلانات","اعلان اخبار"],["#circ","التعاميم","تعميم معلمين"],["#cal","الأجندة المدرسية","موعد اجازة مناسبة تقويم"],["#exams","جداول الاختبارات","اختبار امتحان"],["#cmap","خريطة التواصل","تواصل معلم مدير رقم جوال مرشد"],["#ntf","الإشعارات","تنبيه اشعار"],["#bell","الجدول الزمني للحصص","وقت الحصة جرس"],["#tp","بوابة المعلم","معلم تحضير خطتي"],["#subs","حصص الانتظار","انتظار احتياط"],["#rev","خطة المراجعة","مراجعة"],["#tsk","المهام الأدائية","مهمة مشروع"],["#admin-reports","مركز التقارير","تقرير احصاء"],["#wp-admin-board","لوحة متابعة الخطط","انجاز متابعة الخطط"]];
 function aiRole(){ if(S.admin) return "admin"; if(typeof staffProf==="function"&&staffProf()) return "staff"; if(S.session) return "fam"; return "guest"; }
-const AI_SUG={admin:["اعرض لي إنجاز الخطط الأسبوعية لهذا الأسبوع","من المعلمون الذين لم يكملوا خططهم؟","كم رسالة من أولياء الأمور بانتظار الرد؟","ما المواعيد القادمة في الأجندة؟"],staff:["ما المهام المسندة إليّ والتي لم أنجزها؟","كم حصة متبقية في خطتي هذا الأسبوع؟","هل لدي حصص انتظار قادمة؟","ما آخر التعاميم؟"],fam:["ما خطة ابني لهذا الأسبوع؟","ما الواجبات المطلوبة غداً؟","هل توجد اختبارات هذا الأسبوع؟","ما آخر إعلانات المدرسة؟"],guest:["ما مواعيد الأجندة القادمة؟","ما آخر إعلانات المدرسة؟","كيف أسجل الدخول؟"]};
-function aiMd(t){ let h=esc(t); h=h.replace(/\[([^\]]{1,80})\]\((#[\w-]{1,40})\)/g,'<a href="$2" data-aigo>$1</a>').replace(/\*\*([^*]{1,200})\*\*/g,"<b>$1</b>");
-  return h.split(/\n/).map(l=>/^\s*[-•*]\s+/.test(l)?`<li>${l.replace(/^\s*[-•*]\s+/,"")}</li>`:l.trim()?`<p>${l}</p>`:"").join("").replace(/(<li>.*?<\/li>)+/gs,m=>`<ul>${m}</ul>`); }
+const AI_SUG={admin:["لخّص لي إنجاز الخطط الأسبوعية لهذا الأسبوع","من المعلمون الذين لم يكملوا خططهم؟","اكتب تعميماً للمعلمين عن الاستعداد للاختبارات","صُغ رسالة شكر لأولياء الأمور على التعاون"],staff:["ما المهام المسندة إليّ والتي لم أنجزها؟","هل لدي حصص انتظار قادمة؟","حضّر لي درساً مدته 45 دقيقة مع أهداف وأنشطة","اكتب 10 أسئلة اختيار من متعدد مع الإجابات"],fam:["ما خطة ابني لهذا الأسبوع؟","ما الواجبات المطلوبة غداً؟","اشرح لي درس الكسور بطريقة مبسطة مع أمثلة","ضع لابني جدول مذاكرة لأسبوع الاختبارات"],guest:["ما هي منصة مدارس الأندلس؟","كيف يدخل ولي الأمر إلى المنصة؟","ما المواعيد القادمة في الأجندة؟"]};
+/* answers are Markdown: headings, lists (bulleted / numbered), tables, code, bold/italic, links to platform pages or the web. Everything is escaped first. */
+function aiMd(t){ const inl=s=>s.replace(/`([^`\n]{1,200})`/g,"<code>$1</code>").replace(/\[([^\]]{1,120})\]\((#[\w-]{1,40})\)/g,'<a href="$2" data-aigo>$1</a>').replace(/\[([^\]]{1,120})\]\((https?:\/\/[^\s)]{1,300})\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\*\*([^*\n]{1,300})\*\*/g,"<b>$1</b>").replace(/(^|[\s(])\*([^*\n]{1,200})\*(?=[\s).,،:]|$)/g,"$1<i>$2</i>").replace(/(^|[\s(])_([^_\n]{1,200})_(?=[\s).,،:]|$)/g,"$1<i>$2</i>");
+  const L=esc(String(t||"")).split("\n"), out=[]; let i=0;
+  while(i<L.length){ const l=L[i];
+    if(/^\s*```/.test(l)){ const b=[]; i++; while(i<L.length&&!/^\s*```/.test(L[i])) b.push(L[i++]); i++; out.push(`<pre dir="ltr"><code>${b.join("\n")}</code></pre>`); continue; }
+    if(/^\s*\|.*\|\s*$/.test(l)){ const rows=[]; while(i<L.length&&/^\s*\|.*\|\s*$/.test(L[i])) rows.push(L[i++]); const cells=r=>r.trim().replace(/^\||\|$/g,"").split("|").map(c=>inl(c.trim()));
+      const body=rows.filter(r=>!/^\s*\|[\s:|-]+\|\s*$/.test(r)); out.push(`<div class="ai-tw"><table><thead><tr>${cells(body[0]||"").map(c=>`<th>${c}</th>`).join("")}</tr></thead><tbody>${body.slice(1).map(r=>`<tr>${cells(r).map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`); continue; }
+    if(/^\s*[-•*]\s+/.test(l)){ const it=[]; while(i<L.length&&/^\s*[-•*]\s+/.test(L[i])) it.push(L[i++].replace(/^\s*[-•*]\s+/,"")); out.push(`<ul>${it.map(x=>`<li>${inl(x)}</li>`).join("")}</ul>`); continue; }
+    if(/^\s*\d{1,3}[.)\-]\s+/.test(l)){ const it=[]; while(i<L.length&&/^\s*\d{1,3}[.)\-]\s+/.test(L[i])) it.push(L[i++].replace(/^\s*\d{1,3}[.)\-]\s+/,"")); out.push(`<ol>${it.map(x=>`<li>${inl(x)}</li>`).join("")}</ol>`); continue; }
+    const h=l.match(/^\s*(#{1,4})\s+(.+)/); if(h){ out.push(`<h4 class="ai-h${h[1].length}">${inl(h[2])}</h4>`); i++; continue; }
+    if(/^\s*(---|\*\*\*)\s*$/.test(l)){ out.push("<hr>"); i++; continue; }
+    if(/^\s*&gt;\s?/.test(l)){ const q=[]; while(i<L.length&&/^\s*&gt;\s?/.test(L[i])) q.push(L[i++].replace(/^\s*&gt;\s?/,"")); out.push(`<blockquote>${inl(q.join("<br>"))}</blockquote>`); continue; }
+    out.push(l.trim()?`<p>${inl(l)}</p>`:""); i++; }
+  return out.join(""); }
 function aiLocal(q){ const n=arNorm(q); return AI_PAGES.filter(([,t,k])=>arNorm(t+" "+k).split(" ").some(w=>w.length>2&&n.includes(w))).slice(0,5); }
+/* a photo is reduced to 1568 px (what the model reads) before it is sent */
+const aiShrink=f=>new Promise((res,rej)=>{ const im=new Image(), u=URL.createObjectURL(f); im.onload=()=>{ const k=Math.min(1,1568/Math.max(im.width,im.height)); const c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+  c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); const d=c.toDataURL("image/jpeg",.85); res({type:"image/jpeg",data:d.split(",")[1],url:d}); }; im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("img")); }; im.src=u; });
 function aiOpen(seed){ let m=document.getElementById("aiDrawer"); if(m){ m.remove(); return; } S.aiHist=S.aiHist||[];
-  m=document.createElement("div"); m.id="aiDrawer"; m.className="ai-dr"; m.setAttribute("role","dialog"); m.setAttribute("aria-label","المساعد الذكي");
-  m.innerHTML=`<div class="ai-hd"><b>✨ مساعد الأندلس الذكي</b><span class="small">يجيب من بيانات المنصة وفق صلاحياتك</span><button class="btn sm ghost" id="aiX" aria-label="إغلاق">✕</button></div><div class="ai-body" id="aiBody" aria-live="polite"></div>
-    <div class="ai-sug" id="aiSugs">${(AI_SUG[aiRole()]||[]).map(x=>`<button class="chip sm" data-aisg>${esc(x)}</button>`).join("")}</div>
-    <form class="ai-f" id="aiF"><input class="in" id="aiQ" placeholder="اكتب سؤالك… مثال: ما خطة ابني لهذا الأسبوع؟" autocomplete="off" maxlength="800"><button class="btn primary" id="aiSend">إرسال</button></form>
-    <div class="ai-ft small muted">${S.aiHist.length?'<button class="btn sm ghost" id="aiNew">محادثة جديدة</button>':""} لا يطّلع المساعد إلا على ما يسمح به حسابك.</div>`;
-  document.body.append(m); const body=m.querySelector("#aiBody");
-  const draw=()=>{ body.innerHTML=S.aiHist.length?S.aiHist.map(x=>`<div class="ai-m ${x.role}">${x.role==="assistant"?aiMd(x.content):esc(x.content)}</div>`).join(""):`<div class="ai-m assistant"><p>أهلاً بك 👋 اسألني عن الخطط، والواجبات، والإعلانات، والمواعيد، والمهام، أو عن أي صفحة في المنصة.</p></div>`; body.scrollTop=body.scrollHeight;
-    body.querySelectorAll("[data-aigo]").forEach(a=>a.onclick=()=>{ if(matchMedia("(max-width:760px)").matches) m.remove(); }); };
-  draw(); const ask=async q=>{ q=String(q||"").trim(); if(!q) return; S.aiHist.push({role:"user",content:q}); draw(); body.insertAdjacentHTML("beforeend",'<div class="ai-m assistant ai-wait"><span class="ld-spin" style="width:20px;height:20px;border-width:3px;margin:0"></span> جارٍ البحث في بيانات المنصة…</div>'); body.scrollTop=body.scrollHeight;
-    m.querySelector("#aiSend").disabled=true;
-    try{ const r=await window.andalusApi("/api/ai",{q,history:S.aiHist.slice(0,-1).slice(-6)}); S.aiHist.push({role:"assistant",content:r.answer}); }
-    catch(e){ const loc=aiLocal(q); const why=/noai/.test(e.message)?"المساعد الذكي لم يُفعَّل بعد على الخادم.":/rate/.test(e.message)?"وصلت إلى حد الأسئلة لهذه الساعة، حاول لاحقاً.":"تعذّر الوصول إلى المساعد الآن.";
-      S.aiHist.push({role:"assistant",content:why+(loc.length?"\nقد تفيدك هذه الصفحات:\n"+loc.map(([h,t])=>`- [${t}](${h})`).join("\n"):"")}); }
-    m.querySelector("#aiSend").disabled=false; draw(); m.querySelector("#aiQ").focus(); };
-  m.querySelector("#aiF").onsubmit=e=>{ e.preventDefault(); const i=m.querySelector("#aiQ"); const v=i.value; i.value=""; ask(v); };
+  m=document.createElement("div"); m.id="aiDrawer"; m.className="ai-dr"+(S.aiWide?" wide":""); m.setAttribute("role","dialog"); m.setAttribute("aria-label","المساعد الذكي");
+  m.innerHTML=`<div class="ai-hd"><b>مساعد الأندلس الذكي</b><span class="small" id="aiEng">${S.aiEng==="claude"?"يعمل بنموذج Claude":"يجيب وفق صلاحياتك"}</span><button class="btn sm ghost" id="aiW" aria-label="توسيع النافذة" title="توسيع">⤢</button><button class="btn sm ghost" id="aiX" aria-label="إغلاق">✕</button></div><div class="ai-body" id="aiBody" aria-live="polite"></div>
+    <div class="ai-sug" id="aiSugs">${S.aiHist.length?"":(AI_SUG[aiRole()]||[]).map(x=>`<button class="chip sm" data-aisg>${esc(x)}</button>`).join("")}</div>
+    <div class="ai-att" id="aiAtt" hidden></div>
+    <form class="ai-f" id="aiF"><button type="button" class="btn sm ghost ai-clip" id="aiClip" title="إرفاق صورة" aria-label="إرفاق صورة" ${S.aiVis?"":"hidden"}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/></svg></button><input type="file" id="aiFile" accept="image/*" hidden>
+      <textarea class="in" id="aiQ" rows="1" placeholder="اكتب سؤالك أو اطلب مهمة… مثال: حضّر لي درساً عن الكسور" maxlength="6000"></textarea><button class="btn primary" id="aiSend">إرسال</button><button type="button" class="btn" id="aiStop" hidden>إيقاف</button></form>
+    <div class="ai-ft small muted">${S.aiHist.length?'<button class="btn sm ghost" id="aiNew">محادثة جديدة</button>':""} لا يطّلع المساعد إلا على ما يسمح به حسابك. راجع المعلومات المهمة قبل اعتمادها.</div>`;
+  document.body.append(m); const body=m.querySelector("#aiBody"), Q=m.querySelector("#aiQ"); let img=null, ctl=null;
+  if(S.aiEng===undefined){ S.aiEng=null; window.andalusApi("/api/ai",{ping:1}).then(r=>{ S.aiEng=r.engine; S.aiVis=!!r.vision; const e=document.getElementById("aiEng"); if(e) e.textContent=r.engine==="claude"?"يعمل بنموذج Claude":"يجيب وفق صلاحياتك ويساعدك في الكتابة والشرح"; const c=document.getElementById("aiClip"); if(c) c.hidden=!S.aiVis; }).catch(()=>{}); }
+  const msgHTML=(x,i)=>x.role==="assistant"?`<div class="ai-m assistant">${aiMd(x.content)}<div class="ai-ac"><button class="btn sm ghost" data-aicp="${i}">نسخ</button></div></div>`:`<div class="ai-m user">${x.img?`<img src="${x.img}" alt="صورة مرفقة">`:""}${esc(x.content)}</div>`;
+  const draw=()=>{ body.innerHTML=S.aiHist.length?S.aiHist.map(msgHTML).join(""):`<div class="ai-m assistant"><p>أهلاً بك. أستطيع الإجابة عن الخطط والواجبات والإعلانات والمواعيد والمهام في المنصة، وأساعدك أيضاً في الكتابة، وتحضير الدروس، وشرح الدروس، وإعداد الأسئلة، وتنظيم المذاكرة.</p></div>`; body.scrollTop=body.scrollHeight; bind(); };
+  const bind=()=>{ body.querySelectorAll("[data-aigo]").forEach(a=>a.onclick=()=>{ if(matchMedia("(max-width:760px)").matches) m.remove(); });
+    body.querySelectorAll("[data-aicp]").forEach(b=>b.onclick=async()=>{ const t=(S.aiHist[+b.dataset.aicp]||{}).content||""; try{ await navigator.clipboard.writeText(t); b.textContent="نُسخ ✓"; }catch(e){ const ta=document.createElement("textarea"); ta.value=t; document.body.append(ta); ta.select(); try{ document.execCommand("copy"); b.textContent="نُسخ ✓"; }catch(x){} ta.remove(); } setTimeout(()=>b.textContent="نسخ",1500); }); };
+  const fit=()=>{ Q.style.height="auto"; Q.style.height=Math.min(160,Q.scrollHeight)+"px"; }; Q.oninput=fit;
+  const busy=on=>{ m.querySelector("#aiSend").hidden=on; m.querySelector("#aiStop").hidden=!on; Q.disabled=on; };
+  const showAtt=()=>{ const a=m.querySelector("#aiAtt"); a.hidden=!img; a.innerHTML=img?`<img src="${img.url}" alt=""><span class="small">صورة مرفقة</span><button type="button" class="btn sm ghost" id="aiRmI">إزالة</button>`:""; if(img) a.querySelector("#aiRmI").onclick=()=>{ img=null; showAtt(); }; };
+  m.querySelector("#aiClip").onclick=()=>m.querySelector("#aiFile").click();
+  m.querySelector("#aiFile").onchange=async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ img=await aiShrink(f); showAtt(); Q.focus(); }catch(x){ toast("تعذّر قراءة الصورة","bad"); } };
+  draw();
+  const ask=async q=>{ q=String(q||"").trim(); if(!q&&!img) return; const im=img; img=null; showAtt(); m.querySelector("#aiSugs").innerHTML="";
+    S.aiHist.push({role:"user",content:q||"(صورة)",img:im?im.url:""}); draw(); busy(true);
+    const hist=S.aiHist.slice(0,-1).map(x=>({role:x.role,content:x.content}));
+    body.insertAdjacentHTML("beforeend",'<div class="ai-m assistant ai-live"><span class="ai-dots"><i></i><i></i><i></i></span></div>'); body.scrollTop=body.scrollHeight; const live=body.querySelector(".ai-live");
+    ctl=new AbortController(); let txt="";
+    try{ const r=await window.andalusStream("/api/ai",{q,history:hist,stream:true,image:im?{type:im.type,data:im.data}:undefined},t=>{ txt=t; live.innerHTML=aiMd(t); const nb=body.scrollHeight-body.scrollTop-body.clientHeight<120; if(nb) body.scrollTop=body.scrollHeight; },ctl.signal);
+      if(r.json) txt=r.json.answer||""; if(r.engine==="claude"&&S.aiEng!=="claude"){ S.aiEng="claude"; }
+      S.aiHist.push({role:"assistant",content:txt||"لم أتمكن من صياغة إجابة. أعد صياغة السؤال."}); }
+    catch(e){ if(e.name==="AbortError"){ S.aiHist.push({role:"assistant",content:(txt||"")+"\n\n_(أُوقفت الإجابة)_"}); }
+      else { const loc=aiLocal(q); const why=/noai/.test(e.message)?"المساعد الذكي لم يُفعَّل بعد على الخادم.":/quota/.test(e.message)?"انتهت الحصة المجانية اليومية للمساعد الذكي على مستوى المنصة. يعود المساعد للعمل غداً بإذن الله.":/rate/.test(e.message)?"وصلت إلى حد الأسئلة لهذه الساعة، حاول لاحقاً.":/image/.test(e.message)?"تعذّر قراءة الصورة المرفقة. جرّب صورة أخرى (JPG أو PNG).":"تعذّر الوصول إلى المساعد الآن. حاول بعد قليل.";
+        S.aiHist.push({role:"assistant",content:why+(loc.length?"\nقد تفيدك هذه الصفحات:\n"+loc.map(([h,t])=>`- [${t}](${h})`).join("\n"):"")}); } }
+    ctl=null; busy(false); draw(); Q.focus(); };
+  m.querySelector("#aiF").onsubmit=e=>{ e.preventDefault(); const v=Q.value; Q.value=""; fit(); ask(v); };
+  Q.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!matchMedia("(pointer:coarse)").matches){ e.preventDefault(); m.querySelector("#aiF").requestSubmit(); } });
+  m.querySelector("#aiStop").onclick=()=>{ if(ctl) ctl.abort(); };
   m.querySelectorAll("[data-aisg]").forEach(b=>b.onclick=()=>ask(b.textContent));
-  m.querySelector("#aiX").onclick=()=>m.remove(); m.querySelector("#aiNew")?.addEventListener("click",()=>{ S.aiHist=[]; m.remove(); aiOpen(); });
-  m.addEventListener("keydown",e=>{ if(e.key==="Escape") m.remove(); });
-  setTimeout(()=>m.querySelector("#aiQ").focus(),30); if(seed) ask(seed); }
+  m.querySelector("#aiW").onclick=()=>{ S.aiWide=!S.aiWide; m.classList.toggle("wide",S.aiWide); };
+  m.querySelector("#aiX").onclick=()=>{ if(ctl) ctl.abort(); m.remove(); }; m.querySelector("#aiNew")?.addEventListener("click",()=>{ S.aiHist=[]; m.remove(); aiOpen(); });
+  m.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(ctl) ctl.abort(); m.remove(); } });
+  setTimeout(()=>Q.focus(),30); if(seed) ask(seed); }
 (()=>{ const st=document.createElement("style"); st.textContent=`.ai-dr{position:fixed;inset-block:12px;inset-inline-start:12px;width:min(440px,calc(100vw - 24px));z-index:2147481000;background:var(--surface,#fff);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.3);display:flex;flex-direction:column;overflow:hidden;direction:rtl}
 .ai-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px;background:linear-gradient(135deg,var(--ds-primary,#17347e),#12a5c9);color:#fff}.ai-hd .small{opacity:.85;flex:1}.ai-hd .btn{color:#fff;border-color:transparent}
 .ai-body{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}.ai-m{border-radius:14px;padding:8px 12px;max-width:92%;line-height:1.8}.ai-m p{margin:0 0 4px}.ai-m ul{margin:4px 0;padding-inline-start:18px}
 .ai-m.user{align-self:flex-start;background:var(--ds-primary,#17347e);color:#fff}.ai-m.assistant{align-self:flex-end;background:var(--sunk,#f1f5f9)}.ai-m a{font-weight:700}.ai-wait{display:flex;gap:8px;align-items:center}
-.ai-sug{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 8px}.ai-f{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}.ai-ft{padding:0 12px 10px}
+.ai-sug{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 8px}.ai-f{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line);align-items:flex-end}.ai-ft{padding:0 12px 10px}
+.ai-f textarea{flex:1;resize:none;min-height:40px;max-height:160px;line-height:1.6;font:inherit}.ai-clip{padding:6px}.ai-clip[hidden],#aiStop[hidden],#aiSend[hidden]{display:none}
+.ai-dr.wide{width:min(880px,calc(100vw - 24px))}.ai-m{overflow-wrap:anywhere}.ai-m.assistant{max-width:100%;width:100%;box-sizing:border-box}
+.ai-m h4{margin:8px 0 4px;font-size:1rem;color:var(--ds-primary,#17347e)}.ai-m h4.ai-h1{font-size:1.1rem}.ai-m ol,.ai-m ul{margin:4px 0;padding-inline-start:22px}.ai-m li{margin:2px 0}
+.ai-m code{background:#e2e8f0;border-radius:5px;padding:0 4px;font-size:.88em}.ai-m pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:10px;overflow:auto;font-size:.85em}.ai-m pre code{background:none;padding:0;color:inherit}
+.ai-m blockquote{margin:6px 0;padding:4px 10px;border-inline-start:4px solid #c9a24a;background:#fffaf0;border-radius:6px}.ai-m hr{border:0;border-top:1px solid var(--line);margin:8px 0}
+.ai-tw{overflow:auto;margin:6px 0}.ai-m table{border-collapse:collapse;width:100%;font-size:.9em;background:#fff}.ai-m th,.ai-m td{border:1px solid #cbd5e1;padding:5px 8px;text-align:start;vertical-align:top}.ai-m th{background:#eef2f7}
+.ai-m.user img{display:block;max-width:220px;max-height:220px;border-radius:10px;margin-bottom:6px}.ai-ac{display:flex;justify-content:flex-start;margin-top:4px;opacity:.75}
+.ai-att{display:flex;align-items:center;gap:8px;padding:0 12px 6px}.ai-att[hidden]{display:none}.ai-att img{width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.ai-dots{display:inline-flex;gap:4px}.ai-dots i{width:7px;height:7px;border-radius:50%;background:#64748b;animation:aiDot 1s infinite}.ai-dots i:nth-child(2){animation-delay:.15s}.ai-dots i:nth-child(3){animation-delay:.3s}@keyframes aiDot{50%{opacity:.25;transform:translateY(-3px)}}
 @media (max-width:760px){.ai-dr{inset:0;width:100%;border-radius:0}}
 .ub-out{color:#b91c1c!important;font-weight:700}
 .ub-ai{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--surface,#fff);font:inherit;font-weight:700;cursor:pointer;color:var(--ds-primary,#17347e)}.ub-ai:hover{border-color:var(--ds-primary,#17347e)}
@@ -12165,7 +12221,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="133";
+const PLAT_VER="135";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
