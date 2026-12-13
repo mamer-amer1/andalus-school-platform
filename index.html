@@ -337,7 +337,7 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
   };
   const assets = {
     upload: async (file, opts) => {
-      if(file && file.size > 15*1024*1024){ const e = new Error("too_large"); e.code = "too_large"; throw e; }
+      if(file && file.size > (/^video\//.test(file.type||"")?25:15)*1024*1024){ const e = new Error("too_large"); e.code = "too_large"; throw e; }
       const r = await fetch("/api/upload", { method:"POST", headers: Object.assign({ "X-Uid": UID, "Content-Type": (opts&&opts.type) || file.type || "application/octet-stream" }, TOKEN ? { "Authorization":"Bearer "+TOKEN } : {}), body: file });
       const j = await r.json().catch(() => ({}));
       if(!r.ok){ const e = new Error(j.error || "upload failed"); e.code = j.error; throw e; }
@@ -13367,7 +13367,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="142";
+const PLAT_VER="143";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
@@ -14293,12 +14293,43 @@ function renderEXB(){ const app=$("#app"); document.body.classList.add("exb-on")
   exbLocalLoad().then(L=>{ if(L.length&&S.exbP) S.exbRedraw(); }).catch(()=>{});
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&route()==="exb") pull(); }); }
 
+/* an attachment of a visit report: a picture or a video shows itself, any other file is a link */
+function cvAttThumb(x){ const u=blob(x.id), t=String(x.type||""), n=esc(x.name||"ملف");
+  if(/^image\//.test(t)) return `<a href="${u}" target="_blank" rel="noopener" title="${n}"><img src="${u}" alt="${n}" loading="lazy"></a>`;
+  if(/^video\//.test(t)) return `<span class="cv-vid"><video src="${u}" controls preload="metadata" playsinline></video><small>🎥 ${n}</small></span>`;
+  return `<a class="pill" href="${u}" target="_blank" rel="noopener">📎 ${n}</a>`; }
+/* the camera inside the page: a photo, or a video of up to 3 minutes. Resolves to a File, null (closed) or false (no camera here → use the phone's own) */
+async function cvCam(kind,v){ const md=navigator.mediaDevices; if(!md||!md.getUserMedia) return false; const vid=kind==="video"; if(vid&&typeof MediaRecorder==="undefined") return false;
+  let face="environment", stream=null; const start=async()=>{ if(stream) stream.getTracks().forEach(t=>t.stop()); stream=await md.getUserMedia({video:{facingMode:{ideal:face},width:{ideal:1280},height:{ideal:720}},audio:vid}); return stream; };
+  try{ await start(); }catch(e){ if(e&&e.name==="NotAllowedError"){ toast("لم يُسمح بالوصول إلى الكاميرا؛ فعّل الإذن من إعدادات المتصفح","bad"); return null; } return false; }
+  const stamp=()=>{ const d=new Date(); return (v&&v.date||d.toISOString().slice(0,10))+"-"+String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0"); };
+  return new Promise(res=>{ let done=false, rec=null, chunks=[], tm=0, t0=0, out=null;
+    const m=cvModal(`<div class="mh"><h3>${vid?"🎥 تصوير فيديو للزيارة":"📷 التقاط صورة للزيارة"}</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack cv-cam"><div class="cv-cam-v"><video id="ccV" playsinline muted autoplay></video><img id="ccI" alt="" hidden><video id="ccR" playsinline controls hidden></video><span id="ccT" class="cv-cam-t" hidden>00:00</span></div>
+      <div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn sm ghost" id="ccF">🔄 تبديل الكاميرا</button><button class="btn primary" id="ccGo">${vid?"⏺️ بدء التسجيل":"📸 التقاط"}</button><button class="btn" id="ccRe" hidden>إعادة</button><button class="btn primary" id="ccUse" hidden>✓ إضافة للمستندات</button></div></div>`);
+    const V=m.querySelector("#ccV"), I=m.querySelector("#ccI"), R=m.querySelector("#ccR"), T=m.querySelector("#ccT"), go=m.querySelector("#ccGo"), use=m.querySelector("#ccUse"), re=m.querySelector("#ccRe"), fl=m.querySelector("#ccF");
+    const live=()=>{ V.srcObject=stream; V.hidden=false; I.hidden=true; R.hidden=true; go.hidden=false; fl.hidden=false; use.hidden=true; re.hidden=true; out=null; };
+    const finish=f=>{ if(done) return; done=true; clearInterval(tm); try{ rec&&rec.state!=="inactive"&&rec.stop(); }catch(e){} stream&&stream.getTracks().forEach(t=>t.stop()); if(R.src) setTimeout(()=>URL.revokeObjectURL(R.src),2000); m.remove(); res(f); };
+    new MutationObserver((_,o)=>{ if(!m.isConnected){ o.disconnect(); finish(null); } }).observe(document.body,{childList:true});
+    live();
+    fl.onclick=async()=>{ face=face==="environment"?"user":"environment"; try{ await start(); live(); }catch(e){ toast("تعذّر تبديل الكاميرا","bad"); } };
+    re.onclick=live; use.onclick=()=>finish(out);
+    go.onclick=()=>{ if(!vid){ const c=document.createElement("canvas"); const w=V.videoWidth||1280, h=V.videoHeight||720, k=Math.min(1,1920/Math.max(w,h)); c.width=Math.round(w*k); c.height=Math.round(h*k); c.getContext("2d").drawImage(V,0,0,c.width,c.height);
+        c.toBlob(b=>{ if(!b) return; out=new File([b],`صورة الزيارة ${stamp()}.jpg`,{type:"image/jpeg"}); out.cam=true; I.src=URL.createObjectURL(b); I.hidden=false; V.hidden=true; go.hidden=true; fl.hidden=true; use.hidden=false; re.hidden=false; },"image/jpeg",.85); return; }
+      if(rec&&rec.state==="recording"){ rec.stop(); return; }
+      const mt=["video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp8,opus","video/webm"].find(x=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(x))||"";
+      try{ rec=new MediaRecorder(stream,{...(mt?{mimeType:mt}:{}),videoBitsPerSecond:900000,audioBitsPerSecond:64000}); }catch(e){ rec=new MediaRecorder(stream); }
+      chunks=[]; rec.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); };
+      rec.onstop=()=>{ clearInterval(tm); T.hidden=true; const ty=(rec.mimeType||mt||"video/webm").split(";")[0]; const b=new Blob(chunks,{type:ty}); out=new File([b],`فيديو الزيارة ${stamp()}.${/mp4/.test(ty)?"mp4":"webm"}`,{type:ty}); out.cam=true;
+        R.src=URL.createObjectURL(b); R.hidden=false; V.hidden=true; go.hidden=true; go.textContent="⏺️ بدء التسجيل"; fl.hidden=true; use.hidden=false; re.hidden=false; };
+      rec.start(1000); t0=Date.now(); T.hidden=false; fl.hidden=true; go.textContent="⏹️ إيقاف التسجيل";
+      tm=setInterval(()=>{ const s=Math.floor((Date.now()-t0)/1000); T.textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); if(s>=180&&rec.state==="recording") rec.stop(); },500); };
+  }); }
 function cvModal(html,wide){ const m=document.createElement("div"); m.className="modal"; m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true"); m.innerHTML=`<div class="box" style="max-width:${wide?860:640}px">${html}</div>`; document.body.append(m); m.addEventListener("click",e=>{ if(e.target===m||e.target.closest("[data-x]")) m.remove(); }); m.addEventListener("keydown",e=>{ if(e.key==="Escape") m.remove(); }); return m; }
 function cvInfo(v,anon){ if(anon===undefined) anon=!S.admin&&!(v.me&&v.me.visitor); return `<div class="cv-info">${[["رقم الزيارة",v.no],["النوع",CV_T[v.type][0]],["اليوم",v.dayName],["التاريخ",v.date],["الحصة",v.pName],["الوقت",v.time],["الفصل",v.secLabel],["المادة",v.subj],["المعلم",v.teacher],["الزائر",anon?"إدارة المدرسة":cvVisNames(v)],["حالة الزيارة",(CV_ST[v.status]||[v.status])[0]],["المرحلة",CV_STG[cvStage(v)]]].map(([k,x])=>`<div><small>${k}</small><b>${esc(String(x??"—"))}</b></div>`).join("")}</div>`; }
 function cvRepView(v){ const r=v.report||{}; if(!r.state||r.state==="none") return '<div class="small muted">لم يُكتب التقرير بعد.</div>'; if(r.state==="hidden") return '<div class="small muted">التقرير غير منشور لك بعد.</div>';
   const f=(k,l)=>r[k]?`<div class="cv-rf"><small>${l}</small><p>${esc(r[k])}</p></div>`:"";
   const cd=r.rubric===CV_CARD_ID; return `<div class="stack" style="gap:6px">${cvCardView(r)}${f("goal","هدف الزيارة")}${f("strengths",cd?"نقاط القوة":"نقاط القوة والتميز")}${f("practices","الممارسات التعليمية المتميزة")}${f("dev",cd?"فرص التحسين":"الملاحظات التطويرية")}${f("recs","التوصيات والمقترحات")}${f("plan","خطة التحسين")}${r.rating?`<div class="cv-rf"><small>التقييم العام</small><p><b>${esc(r.rating)}</b></p></div>`:""}${f("extra","ملاحظات إضافية")}
-    ${(r.files||[]).length?`<div class="cv-rf"><small>المرفقات</small><p>${r.files.map(x=>`<a href="${blob(x.id)}" target="_blank" rel="noopener">📎 ${esc(x.name||"ملف")}</a>`).join(" ")}</p></div>`:""}<span class="small muted">الجهة المقيّمة: إدارة المدرسة ${r.submittedAt?"• رُفع "+esc(fmtTime(r.submittedAt)):""} ${r.approvedAt?"• اعتُمد "+esc(fmtTime(r.approvedAt)):""}</span></div>`; }
+    ${(r.files||[]).length?`<div class="cv-rf"><small>المرفقات</small><div class="cv-att">${r.files.map(x=>`<span class="cv-att-i">${cvAttThumb(x)}</span>`).join("")}</div></div>`:""}<span class="small muted">الجهة المقيّمة: إدارة المدرسة ${r.submittedAt?"• رُفع "+esc(fmtTime(r.submittedAt)):""} ${r.approvedAt?"• اعتُمد "+esc(fmtTime(r.approvedAt)):""}</span></div>`; }
 function cvSignView(v){ const s=v.sign||{}; if(!s.at&&!s.seenAt) return '<span class="small muted">لم يطّلع المعلم بعد.</span>';
   return `<div class="cv-sig">${s.img?`<img src="${s.img}" alt="توقيع ${esc(s.name||v.teacher)}">`:""}<div><b>${esc(s.name||"")}</b><span class="small">${s.at?"✅ وقّع في "+esc(fmtTime(s.at)):"👁️ اطّلع في "+esc(fmtTime(s.seenAt))}</span>${s.comment?`<span class="small">تعليق المعلم: ${esc(s.comment)}</span>`:""}</div></div>`; }
 function cvOpen(id){ const v=(S.cvVisits||[]).find(x=>cvVid(x)===id); if(!v) return; const adm=!!S.admin; const me=v.me||{}; const isVis=adm||me.visitor; const r=(v.report||{}).state||"none";
@@ -14368,10 +14399,15 @@ function cvReport(v){ if(cvMulti(v)){ const mine=cvMyEv(v); const base=v.report|
   const m=cvModal(`<div class="mh"><h3>📝 تقرير زيارة صفية</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:10px">${cvInfo(v)}${r.returnNote?`<div class="note warn small">ملاحظة الإدارة: ${esc(r.returnNote)}</div>`:""}
     ${ta("goal","هدف الزيارة","مثال: متابعة تفعيل استراتيجيات التعلم النشط")}${ta("strengths","نقاط القوة والتميز")}${ta("practices","الممارسات التعليمية المتميزة")}${ta("dev","الملاحظات التطويرية")}${ta("recs","التوصيات والمقترحات")}${ta("plan","خطة التحسين (إن وجدت)")}
     <label class="f">التقييم العام للزيارة<select class="in" data-rk="rating"><option value="">— اختر —</option>${CV_RATE.map(x=>`<option ${r.rating===x?"selected":""}>${x}</option>`).join("")}</select></label>${ta("extra","ملاحظات إضافية")}
-    <div class="f"><span>صور أو ملفات داعمة</span><div id="rpF" class="row" style="gap:6px"></div><label class="btn sm" style="width:max-content">📎 إرفاق ملف<input type="file" id="rpUp" hidden multiple accept="image/*,application/pdf,.doc,.docx,.ppt,.pptx,.xlsx"></label></div>
+    <div class="f"><span>صور أو فيديو أو ملفات داعمة <small class="muted">(اختياري)</small></span><div id="rpF" class="cv-att"></div><div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" id="rpCamP">📷 التقاط صورة</button><button type="button" class="btn sm" id="rpCamV">🎥 تصوير فيديو</button><label class="btn sm ghost" style="width:max-content">📎 إرفاق ملف<input type="file" id="rpUp" hidden multiple accept="image/*,video/*,application/pdf,.doc,.docx,.ppt,.pptx,.xlsx"></label>
+      <input type="file" id="rpCapP" hidden accept="image/*" capture="environment"><input type="file" id="rpCapV" hidden accept="video/*" capture="environment"></div><small class="muted">الفيديو حتى 3 دقائق (25 ميجابايت).</small></div>
     <div class="row" style="gap:8px"><button class="btn" id="rpDraft">💾 حفظ كمسودة</button><button class="btn primary" id="rpSend">📤 إرسال للإدارة</button><span class="small" id="rpM"></span></div></div>`,true);
-  const drawF=()=>{ m.querySelector("#rpF").innerHTML=files.map((f,i)=>`<span class="pill">📎 ${esc(f.name)} <button class="btn sm ghost" data-rf="${i}" style="padding:0 6px" aria-label="إزالة">✕</button></span>`).join("")||'<span class="small muted">لا مرفقات.</span>'; m.querySelectorAll("[data-rf]").forEach(b=>b.onclick=()=>{ files.splice(+b.dataset.rf,1); drawF(); }); }; drawF();
-  m.querySelector("#rpUp").onchange=async e=>{ for(const f of [...e.target.files]){ m.querySelector("#rpM").textContent="جارٍ الرفع…"; try{ const u=await S.assets.upload(f,{type:f.type}); files.push({id:u.id,name:f.name,type:f.type}); }catch(err){ toast("تعذّر رفع "+f.name,"bad"); } } m.querySelector("#rpM").textContent=""; e.target.value=""; drawF(); };
+  const drawF=()=>{ m.querySelector("#rpF").innerHTML=files.map((f,i)=>`<span class="cv-att-i">${cvAttThumb(f)}<button type="button" class="btn sm ghost" data-rf="${i}" aria-label="إزالة ${esc(f.name)}">✕</button></span>`).join("")||'<span class="small muted">لا مرفقات.</span>'; m.querySelectorAll("[data-rf]").forEach(b=>b.onclick=()=>{ files.splice(+b.dataset.rf,1); drawF(); }); }; drawF();
+  const up=async L=>{ for(const f of L){ if(/^video\//.test(f.type||"")&&f.size>25*1024*1024){ toast("الفيديو أكبر من 25 ميجابايت؛ صوّر مقطعاً أقصر","bad"); continue; } m.querySelector("#rpM").textContent="جارٍ رفع "+f.name+"…"; try{ const u=await S.assets.upload(f,{type:(f.type||"").split(";")[0]}); files.push({id:u.id,name:f.name,type:(f.type||"").split(";")[0],size:f.size,cam:!!f.cam}); }catch(err){ toast("تعذّر رفع "+f.name+(err&&err.code==="too_large"?" (الحجم كبير)":""),"bad"); } } m.querySelector("#rpM").textContent=""; drawF(); };
+  m.querySelector("#rpUp").onchange=async e=>{ const L=[...e.target.files]; e.target.value=""; await up(L); };
+  ["P","V"].forEach(k=>{ const inp=m.querySelector("#rpCap"+k); inp.onchange=async e=>{ const L=[...e.target.files]; e.target.value=""; await up(L); };
+    /* the camera opens inside the page (any device); where it cannot, the phone's own camera is used */
+    m.querySelector("#rpCam"+k).onclick=async()=>{ const f=await cvCam(k==="V"?"video":"photo",v); if(f===false) inp.click(); else if(f) await up([f]); }; });
   const read=()=>{ m.querySelectorAll("[data-rk]").forEach(i=>{ try{ r[i.dataset.rk]=i.dataset.json?JSON.parse(i.value||"{}"):i.value.trim(); }catch(e){ r[i.dataset.rk]={}; } }); r.files=files; return r; };
   const send=async submit=>{ read(); if(submit&&!(r.strengths||r.dev||r.recs)){ m.querySelector("#rpM").textContent="اكتب نقاط القوة أو الملاحظات أو التوصيات قبل الإرسال"; return; }
     m.querySelector("#rpM").textContent="جارٍ الحفظ…";
@@ -14483,6 +14519,11 @@ function cvTeacher(app){ const V=S.cvVisits||[]; const tab=S.cvTT||"mine"; const
 .cv-wk td,.cv-mo td{vertical-align:top;min-width:110px}.cv-mo td.out{opacity:.4}.cv-mo td.today{background:#eef2ff}
 .cv-chip{display:flex;flex-direction:column;text-align:start;width:100%;border:0;border-inline-start:4px solid var(--c);background:color-mix(in srgb,var(--c) 8%,#fff);border-radius:8px;padding:4px 6px;margin:2px 0;font:inherit;cursor:pointer}.cv-chip small{color:var(--muted)}
 .cv-info{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.cv-info div{background:var(--sunk,#f1f5f9);border-radius:10px;padding:6px 10px;display:flex;flex-direction:column}.cv-info small{color:var(--muted)}
+.cv-att{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin-top:4px}.cv-att-i{position:relative;display:inline-flex;align-items:flex-start;gap:4px}.cv-att-i img{width:96px;height:72px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;display:block}
+.cv-vid{display:grid;gap:2px;max-width:220px}.cv-vid video{width:220px;max-width:100%;border-radius:10px;background:#000}.cv-vid small{color:var(--muted);font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-att-i>.btn[data-rf]{position:absolute;top:4px;inset-inline-end:4px;padding:0 7px;background:rgba(255,255,255,.95)!important;border-radius:8px;min-height:0;box-shadow:0 1px 4px rgba(0,0,0,.25);z-index:1}
+.cv-cam-v{position:relative;background:#0b1220;border-radius:14px;overflow:hidden;display:grid;place-items:center;min-height:220px}.cv-cam-v video,.cv-cam-v img{width:100%;max-height:62vh;object-fit:contain;display:block}
+.cv-cam-t{position:absolute;top:10px;inset-inline-start:10px;background:#dc2626;color:#fff;border-radius:999px;padding:2px 10px;font-weight:800;font-size:.85rem}
 .cv-rf small{color:var(--muted);font-weight:700}.cv-rf p{margin:2px 0 0;white-space:pre-wrap}
 .cv-sig{display:flex;gap:12px;align-items:center}.cv-sig img{height:60px;border:1px solid var(--line);border-radius:8px;background:#fff}.cv-sig div{display:flex;flex-direction:column}
 .cv-pad{width:100%;max-width:520px;height:auto;aspect-ratio:520/170;border:2px dashed #94a3b8;border-radius:12px;background:#fff;touch-action:none;display:block}

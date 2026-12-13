@@ -2454,13 +2454,15 @@ async function handleUpload(req, env) {
   const type = (req.headers.get("content-type") || "application/octet-stream").slice(0, 100);
   const audio = /^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|m4a)(;.*)?$/i.test(type);   /* recitations for «ورتّل القرآن ترتيلاً» */
   if (u.level < LV.interact && !audio && !/^(image\/(png|jpe?g|webp|heic)|application\/pdf)$/i.test(type)) return bad("type", 415);
-  if (u.level < LV.admin && !audio && !/^(image\/(png|jpe?g|webp|gif|heic)|application\/(pdf|msword|vnd\.openxmlformats-officedocument\.[\w.]+|vnd\.ms-(excel|powerpoint)))$/i.test(type)) return bad("type", 415);
+  /* a class-visit report may carry a short video taken with the camera (staff only, up to 25 MB) */
+  const video = u.level >= LV.interact && /^video\/(mp4|webm|quicktime|3gpp)$/i.test(type.split(";")[0].trim());
+  if (u.level < LV.admin && !audio && !video && !/^(image\/(png|jpe?g|webp|gif|heic)|application\/(pdf|msword|vnd\.openxmlformats-officedocument\.[\w.]+|vnd\.ms-(excel|powerpoint)))$/i.test(type)) return bad("type", 415);
   const buf = await req.arrayBuffer();
-  if (buf.byteLength > (u.level < LV.interact ? 5 : u.level < LV.admin ? 10 : 15) * 1024 * 1024) return bad("too_large", 413);
+  if (buf.byteLength > (video ? 25 : u.level < LV.interact ? 5 : u.level < LV.admin ? 10 : 15) * 1024 * 1024) return bad("too_large", 413);
   const u8 = new Uint8Array(buf); let s = "";
   for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
-  await putAsset(env, id, type, btoa(s));
+  await putAsset(env, id, video ? type.split(";")[0].trim() : type, btoa(s));
   return json({ id, url: "/_blob/" + id });
 }
 async function handleBlob(req, env, ctx, id) {
