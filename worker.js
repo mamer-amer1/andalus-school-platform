@@ -2245,7 +2245,8 @@ async function handleCV(req, env, ctx, p) {
       const data2 = { ...v, report: { ...cur, applied: b.report.applied }, log: cvLog(v, u, "تحديث تطبيق الممارسات المكتسبة") };
       await upsert(env, [{ id, col: "cvisit", data: data2, updated_at: now }]); return json({ ok: true });
     }
-    const rep = { ...cur }; for (const k of CV_REP_FIELDS) if (b.report && b.report[k] !== undefined) rep[k] = k === "files" ? (Array.isArray(b.report.files) ? b.report.files.slice(0, 12).map(f => ({ id: String(f.id || "").slice(0, 80), name: String(f.name || "").slice(0, 120), type: String(f.type || "").slice(0, 60) })) : []) : CV_OBJ.includes(k) ? (b.report[k] && typeof b.report[k] === "object" && JSON.stringify(b.report[k]).length < 20000 ? b.report[k] : {}) : String(b.report[k] ?? "").slice(0, 4000);
+    /* pictures, videos and attachments of a report are added by the administration only: a visitor's save keeps them as they are */
+    const rep = { ...cur }; for (const k of CV_REP_FIELDS) if (b.report && b.report[k] !== undefined && (k !== "files" || me.adm)) rep[k] = k === "files" ? (Array.isArray(b.report.files) ? b.report.files.slice(0, 12).map(f => ({ id: String(f.id || "").slice(0, 80), name: String(f.name || "").slice(0, 120), type: String(f.type || "").slice(0, 60) })) : []) : CV_OBJ.includes(k) ? (b.report[k] && typeof b.report[k] === "object" && JSON.stringify(b.report[k]).length < 20000 ? b.report[k] : {}) : String(b.report[k] ?? "").slice(0, 4000);
     rep.by = (u.tok && u.tok.n) || rep.by || ""; rep.updatedAt = now;
     Object.assign(rep, cvCardFix(rep));
     if (b.submit) { rep.state = v.needApproval === false ? "approved" : "submitted"; rep.submittedAt = now; if (rep.state === "approved") rep.approvedAt = now; } else if (!rep.state || rep.state === "none" || rep.state === "returned") rep.state = "draft";
@@ -2454,8 +2455,8 @@ async function handleUpload(req, env) {
   const type = (req.headers.get("content-type") || "application/octet-stream").slice(0, 100);
   const audio = /^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|m4a)(;.*)?$/i.test(type);   /* recitations for «ورتّل القرآن ترتيلاً» */
   if (u.level < LV.interact && !audio && !/^(image\/(png|jpe?g|webp|heic)|application\/pdf)$/i.test(type)) return bad("type", 415);
-  /* a class-visit report may carry a short video taken with the camera (staff only, up to 25 MB) */
-  const video = u.level >= LV.interact && /^video\/(mp4|webm|quicktime|3gpp)$/i.test(type.split(";")[0].trim());
+  /* a class-visit report may carry a short video taken with the camera (the administration only, up to 25 MB) */
+  const video = u.level >= LV.admin && /^video\/(mp4|webm|quicktime|3gpp)$/i.test(type.split(";")[0].trim());
   if (u.level < LV.admin && !audio && !video && !/^(image\/(png|jpe?g|webp|gif|heic)|application\/(pdf|msword|vnd\.openxmlformats-officedocument\.[\w.]+|vnd\.ms-(excel|powerpoint)))$/i.test(type)) return bad("type", 415);
   const buf = await req.arrayBuffer();
   if (buf.byteLength > (video ? 25 : u.level < LV.interact ? 5 : u.level < LV.admin ? 10 : 15) * 1024 * 1024) return bad("too_large", 413);
