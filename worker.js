@@ -2689,7 +2689,7 @@ async function gbCtx(env, u, G) {
     const b = books.get(id) || { id, sec: s.id, secLabel: s.label || s.id, grade: s.grade, subj, teachers: [], slots: [] }; if (c.t && !b.teachers.some(t => exSameName(t, c.t))) b.teachers.push(String(c.t)); b.slots.push({ d, p, t: String(c.t || "") }); books.set(id, b); }));
   /* a log is tied to class + subject, never to a teacher: whoever teaches it in the timetable now owns it.
      Logs whose class/subject left the timetable are kept and shown to the administration (nothing is deleted). */
-  if (admin) { const r = await sb(env, "/rest/v1/app_docs?select=id,data&col=eq.gbb&limit=20000"); if (r.ok) for (const x of await r.json()) { const id = x.id.slice(4), d = x.data || {}; if (books.has(id) || d.movedTo) continue;
+  if (admin) { const r = await sb(env, "/rest/v1/app_docs?select=id,sec:data->>sec,subj:data->>subj,movedTo:data->>movedTo&col=eq.gbb&limit=20000"); if (r.ok) for (const x of await r.json()) { const id = x.id.slice(4), d = x; if (books.has(id) || d.movedTo) continue;
     const sc = T.secs.find(z => z.id === d.sec) || {}; books.set(id, { id, sec: d.sec || id.split("_")[0], secLabel: sc.label || d.sec || "", grade: sc.grade, subj: d.subj || "", teachers: [], slots: [], orphan: true }); } }
   const mine = new Set(), roView = new Set(); for (const b of books.values()) if (admin || (staff && b.teachers.some(t => exSameName(t, name)))) mine.add(b.id);
   if (staff && !admin && G) for (const r of G.roles.filter(r => exSameName(r.name, name))) for (const b of books.values()) {
@@ -2708,14 +2708,22 @@ const gbMin = t => { const m = String(t || "").match(/(\d{1,2})\s*[:٫.]\s*(\d{2
 async function gbSubFor(env, X, id, date, p) { const bk = X.books.get(id); if (!bk) return false; const S = await getDoc(env, "wpsub/" + date).catch(() => null);
   return !!(S && (S.items || []).some(it => it.sec === bk.sec && +it.p === +p && it.status !== "cancelled" && it.status !== "unassigned" && exSameName(it.subName || it.sub || "", X.name))); }
 async function gbDayClosed(env, G, date) { if (!G.dayLock) return false; const lim = new Date(Date.parse(exToday() + "T12:00:00Z") - G.dayLock * 864e5).toISOString().slice(0, 10); if (date >= lim) return false; return !(await getDoc(env, "gbopen/" + date).catch(() => null)); }
-async function gbDaySlots(env, X, G, date, scope, onlyT) {
+/* everything a range of days needs, in five queries (D1 allows few queries per request): the calendar, the substitutions,
+   the excuses, the lesson records and the logs' states — not one query per day or per log */
+async function gbLoadRange(env, X, from, to) {
+  const q = async col => { const r = await sb(env, `/rest/v1/app_docs?select=id,data&col=eq.${col}&data->>date=gte.${from}&data->>date=lte.${to}&limit=50000`); return r.ok ? await r.json() : []; };
+  const ids = [...X.books.values()].filter(b => !b.orphan).map(b => "gbb/" + b.id);
+  const [cal, subs, exs, recs, bst] = await Promise.all([sbRows(env, "col", ["calendar"], "id,data").catch(() => []), q("wpsub"), q("gbex"), q("gbd"), ids.length ? sbRows(env, "id", ids, "id,status:data->>status").catch(() => []) : []]);
+  const by = (L, f) => { const m = new Map(); for (const r of L) { const k = f(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return m; };
+  return { cal: cal.map(r => r.data || {}), subs: new Map(subs.map(r => [(r.data || {}).date, r.data || {}])), ex: by(exs.map(r => ({ ...(r.data || {}), _id: r.id.slice(5) })), r => r.date), recs: by(recs, r => (r.data || {}).date), bst: new Map(bst.map(r => [r.id.slice(4), r.status || "draft"])) }; }
+async function gbDaySlots(env, X, G, date, scope, onlyT, pre) {
   const T = X.T, d = exDayIdx(date), nowK = exNow(), today = nowK.toISOString().slice(0, 10), nowMin = nowK.getUTCHours() * 60 + nowK.getUTCMinutes();
   if (!T.schoolDays.includes(d)) return { date, off: "ليس يوماً دراسياً", slots: [] };
+  if (!pre) pre = await gbLoadRange(env, X, date, date);
   /* a holiday in the school calendar */
-  const cal = (await sbRows(env, "col", ["calendar"], "id,data").catch(() => [])).map(r => r.data || {}).find(e => (e.type === "hol" || e.type === "hol-l" || /إجازة|اجازة|عطلة/.test(e.title || "")) && !/عودة|استئناف|بدء الدراسة|بداية الدراسة|انتهاء الإجازة|نهاية الإجازة/.test(e.title || "") && String(e.start || "").slice(0, 10) <= date && String(e.end || e.start || "").slice(0, 10) >= date);
+  const cal = pre.cal.find(e => (e.type === "hol" || e.type === "hol-l" || /إجازة|اجازة|عطلة/.test(e.title || "")) && !/عودة|استئناف|بدء الدراسة|بداية الدراسة|انتهاء الإجازة|نهاية الإجازة/.test(e.title || "") && String(e.start || "").slice(0, 10) <= date && String(e.end || e.start || "").slice(0, 10) >= date);
   if (cal) return { date, off: "إجازة: " + (cal.title || ""), slots: [] };
-  const [subD, exL, recs] = await Promise.all([getDoc(env, "wpsub/" + date).catch(() => null), gbPrefix(env, "gbex", date + "_"),
-    (async () => { const r = await sb(env, `/rest/v1/app_docs?select=id,data&col=eq.gbd&id=like.${encodeURIComponent("gbd/*_" + date + "_")}*&limit=20000`); return r.ok ? (await r.json()).filter(x => x.id.includes("_" + date + "_")) : []; })()]);
+  const subD = pre.subs.get(date) || null, exL = pre.ex.get(date) || [], recs = (pre.recs.get(date) || []).filter(x => x.id.includes("_" + date + "_"));
   if (exL.some(e => e.kind === "holiday" && !e.teacher && !e.sec)) return { date, off: "يوم مستثنى: " + (exL.find(e => e.kind === "holiday").note || "إجازة"), slots: [], ex: exL };
   const rec = new Map(recs.map(r => [r.id.slice(4), r.data || {}])); const subs = ((subD && subD.items) || []).filter(it => it.status !== "cancelled" && it.status !== "unassigned" && (it.subName || it.sub));
   const bookIds = []; const slots = [];
@@ -2732,7 +2740,7 @@ async function gbDaySlots(env, X, G, date, scope, onlyT) {
         late: (st === "missing" || st === "partial") && over && lateBy >= (G.lateMin || 0), lateMin: over ? Math.max(0, lateBy) : 0, by: r ? r.by || "" : "", at: r ? r.at || "" : "", first: r ? r.first || r.at || "" : "", abs: r ? (r.abs || []).length : 0, recSub: r ? r.sub || "" : "" });
       bookIds.push(b.id); } }
   /* the log's state turns a completed lesson into «waiting for approval» / «approved» */
-  const st = new Map((await sbRows(env, "id", [...new Set(bookIds)].map(id => "gbb/" + id), "id,data")).map(r => [r.id.slice(4), (r.data || {}).status || "draft"]));
+  const st = pre.bst;
   slots.forEach(s => { const bs = st.get(s.book) || "draft"; s.bst = bs; if (s.st === "done" && bs === "pending") s.st = "pending"; if (s.st === "done" && bs === "approved") s.st = "approved"; });
   /* the same class, day and lesson recorded in two logs */
   const seen = new Map(); for (const r of recs) { const [bk, , pp] = r.id.slice(4).split(/_(?=\d{4}-\d{2}-\d{2}_)|_(?=\d+$)/); const sec = (r.data || {}).sec; const k = sec + "|" + (r.data || {}).p; if (!seen.has(k)) seen.set(k, []); seen.get(k).push(r.id.slice(4)); }
@@ -2743,10 +2751,9 @@ const GB_EXK = { absent: "غياب المعلم", cancel: "حصة ملغاة", b
 function gbDayByTeacher(slots) { const m = {}; for (const s of slots) { const k = s.t || "—"; const o = m[k] = m[k] || { due: 0, done: 0, partial: 0, missing: 0, up: 0, ex: 0 };
   if (s.st === "upcoming") o.up++; else if (s.st === "excused") o.ex++; else { o.due++; if (["done", "pending", "approved"].includes(s.st)) o.done++; else if (s.st === "partial") o.partial++; else o.missing++; } } return m; }
 /* was each reminder delivered (in the teacher's notifications) and read */
-async function gbRemRead(env, L) { if (!L.length) return L; const names = [...new Set(L.map(r => r.to))]; const keys = new Map();
-  for (const n of names) { const R = await resolveTo(env, { names: [n] }).catch(() => new Map()); keys.set(n, [...R.keys()]); }
+async function gbRemRead(env, L) { if (!L.length) return L; const keys = new Map(L.map(r => [r.to, r.keys || []]));
   const all = [...new Set([...keys.values()].flat())]; const feeds = new Map((await sbRows(env, "id", all.map(k => "ntf/" + k), "id,data")).map(r => [r.id.slice(4), (r.data || {}).items || []]));
-  return L.map(r => { const ks = keys.get(r.to) || []; const items = ks.flatMap(k => feeds.get(k) || []).filter(x => x.id === r.nid); return { ...r, delivered: items.length > 0 || r.n > 0, read: items.some(x => x.read) }; }); }
+  return L.map(r => { const ks = r.keys || keys.get(r.to) || []; const items = ks.flatMap(k => feeds.get(k) || []).filter(x => x.id === r.nid); return { ...r, delivered: items.length > 0 || r.n > 0, read: items.some(x => x.read) }; }); }
 /* the gentle reminder before the school day ends: lessons owed and not recorded (once per teacher per day) */
 async function gbNudge(env) { const G = await gbCfg(env); if (!G.nudgeMin) return; const nowK = exNow(), today = nowK.toISOString().slice(0, 10), d = exDayIdx(today); const T = await exTT(env); if (!T.schoolDays.includes(d)) return;
   const times = ((T.dayTimes || {})[d] || T.periods || []).map(x => gbMin((x || [])[1])).filter(x => x != null); if (!times.length) return; const endMin = Math.max(...times); const nowMin = nowK.getUTCHours() * 60 + nowK.getUTCMinutes();
@@ -2815,7 +2822,7 @@ async function handleGB(req, env, ctx, p) {
     const todayP = []; if (X.T.schoolDays.includes(d)) for (const x of L) x.slots.filter(s => s.d === d && (X.admin ? true : exSameName(s.t, X.name))).forEach(s => { const P = ((X.T.dayTimes || {})[d] || [])[s.p] || (X.T.periods || [])[s.p] || []; todayP.push({ p: s.p, from: P[0] || "", to: P[1] || "", book: x.id, sec: x.sec, secLabel: x.secLabel, subj: x.subj }); });
     todayP.sort((a, c) => a.p - c.p);
     /* today's records already made (to show what is done) */
-    const done = today ? new Set((await Promise.all(L.map(x => gbPrefix(env, "gbd", x.id + "_" + today + "_")))).flat().map(r => r._id)) : new Set();
+    const done = new Set(); if (todayP.length && !X.admin) { const r = await sb(env, `/rest/v1/app_docs?select=id&col=eq.gbd&data->>date=eq.${today}&limit=20000`); if (r.ok) (await r.json()).forEach(x => done.add(x.id.slice(4))); }
     todayP.forEach(t => { t.done = done.has(t.book + "_" + today + "_" + t.p); });
     const students = X.admin ? X.studs.map(s => ({ id: s.id, name: s.name, sec: s.sec, no: s.sid2 })) : [...new Set(L.map(x => x.sec))].flatMap(sec => studsOf(sec).map(s => ({ ...s, sec })));
     return json({ role: { admin: X.admin, name: X.name, kind: X.role, dash: X.admin || (G.roles || []).some(r => exSameName(r.name, X.name)) }, today, day: d, books, todayP: X.admin ? [] : todayP, students, beh: GB_BEH, pos: GB_POS, cfg: G, secLabels: Object.fromEntries(X.T.secs.map(s => [s.id, s.label || s.id])) });
@@ -2859,27 +2866,32 @@ async function handleGB(req, env, ctx, p) {
   /* ===================== لوحة متابعة الإدارة ===================== */
   const dashOk = X.admin || (G.roles || []).some(r => exSameName(r.name, X.name));
   if (p === "/api/gb/dash") { if (!dashOk) return gbDeny(); const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : exToday();
-    const scope = X.admin ? null : X.mine; const D = await gbDaySlots(env, X, G, date, scope);
+    const scope = X.admin ? null : X.mine;
     /* the last 5 school days before it (regularity, repeated lateness, the week grid) */
     const days = []; let dd = date; for (let i = 0; i < 14 && days.length < 5; i++) { dd = new Date(Date.parse(dd + "T12:00:00Z") - 864e5).toISOString().slice(0, 10); if (X.T.schoolDays.includes(exDayIdx(dd))) days.push(dd); }
-    const week = []; for (const w of days.reverse()) { const W = await gbDaySlots(env, X, G, w, scope); week.push({ date: w, off: W.off, t: gbDayByTeacher(W.slots) }); }
-    const ex = await gbPrefix(env, "gbex", date + "_"); const rem = (await gbPrefix(env, "gbrem", date.replace(/-/g, ""))).sort((a, c) => String(c.at).localeCompare(String(a.at)));
+    const pre = await gbLoadRange(env, X, days.length ? days[days.length - 1] : date, date); const D = await gbDaySlots(env, X, G, date, scope, null, pre);
+    const week = []; for (const w of days.reverse()) { const W = await gbDaySlots(env, X, G, w, scope, null, pre); week.push({ date: w, off: W.off, t: gbDayByTeacher(W.slots) }); }
+    const ex = pre.ex.get(date) || []; const rem = (await gbPrefix(env, "gbrem", date.replace(/-/g, ""))).sort((a, c) => String(c.at).localeCompare(String(a.at)));
     const notes = X.admin ? (await sbRows(env, "col", ["gbtn"], "id,data")).map(r => r.data || {}) : [];
     const allT = [...new Set([...X.books.values()].filter(x => !x.orphan && (!scope || scope.has(x.id))).flatMap(x => x.teachers))].sort();
     return json({ ...D, allT, week, ex, rem: await gbRemRead(env, rem.slice(0, 80)), notes, cfg: { lateMin: G.lateMin, dayLock: G.dayLock, green: G.green, yellow: G.yellow }, closed: await gbDayClosed(env, G, date), opened: !!(await getDoc(env, "gbopen/" + date).catch(() => null)), admin: X.admin, scopeName: X.admin ? "" : X.name }); }
   if (p === "/api/gb/dashrange") { if (!dashOk) return gbDeny(); const from = String(b.from || ""), to = String(b.to || ""); if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return bad("range");
-    const out = []; let dd = from; const scope = X.admin ? null : X.mine; for (let i = 0; i < 62 && dd <= to; i++) { if (X.T.schoolDays.includes(exDayIdx(dd))) { const W = await gbDaySlots(env, X, G, dd, scope); out.push({ date: dd, off: W.off, slots: W.slots.map(s => ({ t: s.t, orig: s.orig, subj: s.subj, sec: s.sec, secLabel: s.secLabel, grade: s.grade, p: s.p, st: s.st, late: s.late, why: s.why })) }); } dd = new Date(Date.parse(dd + "T12:00:00Z") + 864e5).toISOString().slice(0, 10); }
+    const out = []; let dd = from; const scope = X.admin ? null : X.mine; const lim = new Date(Date.parse(from + "T12:00:00Z") + 61 * 864e5).toISOString().slice(0, 10); const pre = await gbLoadRange(env, X, from, to < lim ? to : lim);
+    for (let i = 0; i < 62 && dd <= to; i++) { if (X.T.schoolDays.includes(exDayIdx(dd))) { const W = await gbDaySlots(env, X, G, dd, scope, null, pre); out.push({ date: dd, off: W.off, slots: W.slots.map(s => ({ t: s.t, orig: s.orig, subj: s.subj, sec: s.sec, secLabel: s.secLabel, grade: s.grade, p: s.p, st: s.st, late: s.late, why: s.why })) }); } dd = new Date(Date.parse(dd + "T12:00:00Z") + 864e5).toISOString().slice(0, 10); }
     return json({ days: out }); }
   /* reminders and messages to teachers: the platform's notifications, logged; the same reminder is not repeated within the hour */
   if (p === "/api/gb/remind") { if (!dashOk) return gbDeny(); const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : exToday(); const kind = ["rem", "missing", "thanks", "msg"].includes(b.kind) ? b.kind : "msg";
     const text = gbS(b.text, 600); if (!text) return bad("text"); const to = [...new Set((Array.isArray(b.to) ? b.to : []).map(x => gbS(x, 80)).filter(Boolean))].slice(0, 200); if (!to.length) return bad("to");
     if (!X.admin) { const mineT = new Set([...X.mine].flatMap(id => (X.books.get(id) || {}).teachers || []).map(nName)); if (to.some(t => !mineT.has(nName(t)))) return gbDeny(); }
-    const prev = await gbPrefix(env, "gbrem", date.replace(/-/g, "")); const out = [];
+    const prev = await gbPrefix(env, "gbrem", date.replace(/-/g, "")); const out = [], send = [];
     for (const t of to) { const last = prev.filter(r => exSameName(r.to, t) && r.kind === kind).sort((a, c) => String(c.at).localeCompare(String(a.at)))[0];
-      if (last && !b.force && Date.now() - Date.parse(last.at) < 60 * 60e3) { out.push({ to: t, skipped: true, last: last.at }); continue; }
-      const key = `gbrem:${date}:${kind}:${nName(t)}:${now}`; const r = await notifyUsers(env, { key, title: kind === "thanks" ? "🌟 شكر من الإدارة" : kind === "msg" ? "✉️ رسالة من الإدارة" : "📒 تذكير: المتابعة اليومية", body: text, url: "#gb", kind: kind === "msg" ? "admin" : "task", imp: kind === "missing" ? "high" : "normal", exp: new Date(Date.parse(date + "T12:00:00Z") + 3 * 864e5).toISOString().slice(0, 10) }, { names: [t] }).catch(e => ({ err: String(e && e.message || e) }));
-      const nid = (await sha256hex(key)).slice(0, 16); const rid = date.replace(/-/g, "") + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      const L = { to: t, kind, text, date, by, at: new Date().toISOString(), nid, n: r.n || 0, pushed: r.pushed || 0, err: r.err || "" }; await qnPut(env, "gbrem", rid, L); out.push({ to: t, ok: !!r.n, n: r.n || 0 }); }
+      if (last && !b.force && Date.now() - Date.parse(last.at) < 60 * 60e3) out.push({ to: t, skipped: true, last: last.at }); else send.push(t); }
+    if (send.length) { const R = await resolveTo(env, { names: send }).catch(() => new Map()); const keysOf = t => [...R.entries()].filter(([, n]) => nName(n) === nName(t)).map(([k]) => k);
+      const key = `gbrem:${date}:${kind}:${now}`; const r = await notifyUsers(env, { key, title: kind === "thanks" ? "🌟 شكر من الإدارة" : kind === "msg" ? "✉️ رسالة من الإدارة" : "📒 تذكير: المتابعة اليومية", body: text, url: "#gb", kind: kind === "msg" ? "admin" : "task", imp: kind === "missing" ? "high" : "normal", exp: new Date(Date.parse(date + "T12:00:00Z") + 3 * 864e5).toISOString().slice(0, 10) }, { names: send }).catch(e => ({ err: String(e && e.message || e) }));
+      const nid = (await sha256hex(key)).slice(0, 16); const at = new Date().toISOString(); const rows = [];
+      send.forEach((t, i) => { const ks = keysOf(t); const rid = date.replace(/-/g, "") + "_" + Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 4);
+        rows.push({ id: "gbrem/" + rid, col: "gbrem", data: { to: t, kind, text, date, by, at, nid, keys: ks, n: ks.length, err: r.err || "" }, updated_at: at }); out.push({ to: t, ok: ks.length > 0 && !r.err, n: ks.length }); });
+      if (rows.length) await upsert(env, rows); }
     return json({ ok: true, out }); }
   /* excuses and exceptions: a lesson that is not owed (teacher absent, lesson cancelled, blocked by the administration, holiday, a substitute) */
   if (p === "/api/gb/ex") { if (!X.admin) return gbDeny(); const date = String(b.date || ""); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad("date");
@@ -2898,8 +2910,9 @@ async function handleGB(req, env, ctx, p) {
     if (!X.admin && !exSameName(b.teacher || X.name, X.name)) return gbDeny(); return json({ notes: ((await getDoc(env, "gbtn/" + tid).catch(() => null)) || {}).notes || [] }); }
   /* the teacher's own day: his lessons today, what is left from the last days, what waits for approval, the latest notes */
   if (p === "/api/gb/mydash") { const date = exToday(); const mineS = new Set([...X.mine].filter(id => !X.roView.has(id)));
-    const D = await gbDaySlots(env, X, G, date, mineS, X.name); const back = []; let dd = date;
-    for (let i = 0; i < 14 && back.length < 5; i++) { dd = new Date(Date.parse(dd + "T12:00:00Z") - 864e5).toISOString().slice(0, 10); if (X.T.schoolDays.includes(exDayIdx(dd))) { const W = await gbDaySlots(env, X, G, dd, mineS, X.name); back.push(...W.slots.filter(s => s.st === "missing" || s.st === "partial").map(s => ({ ...s, date: dd }))); } }
+    const pre = await gbLoadRange(env, X, new Date(Date.parse(date + "T12:00:00Z") - 14 * 864e5).toISOString().slice(0, 10), date);
+    const D = await gbDaySlots(env, X, G, date, mineS, X.name, pre); const back = []; let dd = date; let nd = 0;
+    for (let i = 0; i < 14 && nd < 5; i++) { dd = new Date(Date.parse(dd + "T12:00:00Z") - 864e5).toISOString().slice(0, 10); if (X.T.schoolDays.includes(exDayIdx(dd))) { nd++; const W = await gbDaySlots(env, X, G, dd, mineS, X.name, pre); back.push(...W.slots.filter(s => s.st === "missing" || s.st === "partial").map(s => ({ ...s, date: dd }))); } }
     const docs = await sbRows(env, "id", [...mineS].map(id => "gbb/" + id), "id,data"); const pend = docs.filter(r => (r.data || {}).status === "pending").map(r => ({ id: r.id.slice(4), subj: (X.books.get(r.id.slice(4)) || {}).subj, secLabel: (X.books.get(r.id.slice(4)) || {}).secLabel }));
     const ssN = docs.flatMap(r => ((r.data || {}).ssN || []).map(n => ({ ...n, book: r.id.slice(4), subj: (X.books.get(r.id.slice(4)) || {}).subj, secLabel: (X.books.get(r.id.slice(4)) || {}).secLabel })));
     const tn = (((await getDoc(env, "gbtn/t" + gbH(nName(X.name))).catch(() => null)) || {}).notes || []).map(n => ({ ...n, admin: true }));
@@ -2990,11 +3003,11 @@ async function handleGB(req, env, ctx, p) {
   if (p === "/api/gb/admin") { if (!X.admin) return gbDeny();
     if (b.cfg) { const c = gbCfgClean({ ...G, ...b.cfg }); await upsert(env, [{ id: "gbcfg/main", col: "gbcfg", data: { ...c, updatedAt: now }, updated_at: now }]); return json({ ok: true, cfg: c }); }
     const today = exToday(), d = exDayIdx(today); const docs = await sbRows(env, "col", ["gbb"], "id,data"); const dm = new Map(docs.map(r => [r.id.slice(4), r.data || {}]));
-    const daysToday = new Set((await Promise.all([...X.books.keys()].map(id => gbPrefix(env, "gbd", id + "_" + today + "_")))).flat().map(r => r.book));
+    const daysToday = new Set(); { const r = await sb(env, `/rest/v1/app_docs?select=id,book:data->>book&col=eq.gbd&data->>date=eq.${today}&limit=20000`); if (r.ok) (await r.json()).forEach(x => daysToday.add(x.book)); }
     const rows = [...X.books.values()].map(x => { const D = dm.get(x.id) || {}; const tests = ((D.cfg || {}).tests || []); const S1 = X.bySec.get(x.sec) || [];
       const unrec = tests.filter(t => S1.some(s => { const v = ((D.scores || {})[t.id] || {})[s.id]; return v === undefined || v === ""; })).length;
       return { id: x.id, sec: x.sec, secLabel: x.secLabel, subj: x.subj, teachers: x.teachers, n: S1.length, tests: tests.length, unrec, status: D.status || "draft", locked: !!D.locked, updatedAt: D.updatedAt || "", today: x.slots.some(s => s.d === d), followed: daysToday.has(x.id) }; });
-    const plans = (await sbRows(env, "col", ["gbplan"], "id,data")).length, hon = (await sbRows(env, "col", ["gbhon"], "id,data")).length;
+    const plans = (await sbRows(env, "col", ["gbplan"], "id")).length, hon = (await sbRows(env, "col", ["gbhon"], "id")).length;
     return json({ rows, cfg: G, today, plans, hon, subjects: [...new Set([...X.books.values()].map(x => x.subj))].sort((a, c) => a.localeCompare(c, "ar")), staff: [...new Set([...X.books.values()].flatMap(x => x.teachers))].sort((a, c) => a.localeCompare(c, "ar")) }); }
   /* import from the platform's existing «إدخال الدرجات» (exam grade entry): the same class + subject, any type/term */
   if (p === "/api/gb/ga") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny(); const M = X.books.get(id); const gc = (await getDoc(env, "gacfg/main").catch(() => null)) || {};
