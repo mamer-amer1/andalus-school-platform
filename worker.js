@@ -9,7 +9,7 @@ const LV = { view: 0, interact: 1, admin: 2 };
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
 /* official (external) registration reports: each family writes its own; reviews are admin-only (readable by status id) */
 /* family contact map: the public directory, and each family's own message thread (staff read and reply) */
-RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ntflog", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
+RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
 RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"], ["pmsg", "admin", "admin"], ["pmcfg", "admin", "admin"]);
 RULES.push(["rtpl", "admin", "admin"], ["extreg", "admin", "admin"], ["extreg/{self}", "view", "view"], ["extrev", "view", "admin"]);
 RULES.push(...CHESS_RULES.map(([p, r, w]) => [p ? "chess/t/" + p : "chess", r, w]));
@@ -499,6 +499,8 @@ async function upsert(env, rows) {
     method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(rows)
   });
   if (!r.ok) throw new Error("db " + r.status + " " + (await r.text()).slice(0, 200));
+  /* central notifications: a write to an event's document updates the notices that event created */
+  for (const row of rows) if (row && NTF_TRACK.has(String(row.id || "").split("/")[0])) await ntfReconcile(env, row.id, row.data).catch(() => {});
 }
 
 // ---------- handlers ----------
@@ -770,6 +772,7 @@ async function handleWrite(req, env, ctx) {
   if (b.op === "delete") {
     const r = await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!r.ok) return bad("db " + r.status, 502);
+    if (NTF_TRACK.has(segs(id)[0])) await ntfReconcile(env, id, null).catch(() => {});      /* the event is gone: so are its notices */
     return json({ ok: true });
   }
   const top0 = segs(id)[0];
@@ -792,6 +795,7 @@ async function handleWrite(req, env, ctx) {
     const res = await patchDoc(env, id, col, b.patch);
     if (res.tooLarge) return bad("too large");
     if (res.busy) return bad("busy", 409);
+    if (NTF_TRACK.has(segs(id)[0])) await ntfReconcile(env, id, res.data).catch(() => {});
     if (ctx && ["announcements", "calendar", "wppub", "rwppub", "wpsub", "pln"].includes(segs(id)[0])) ctx.waitUntil(autoNotify(env, id, res.data, u));
     if (ctx && ["wpt", "rwpt"].includes(segs(id)[0])) {          /* handed in → the teacher's subject supervisor is told */
       const sub = {}; b.patch.forEach(([k, v]) => { if (k[0] === "meta" && k[2] === "secs" && k[3] && v && v.submittedAt) (sub[k[1]] = sub[k[1]] || []).push(k[3]); if (k[0] === "meta" && k.length === 3 && k[2] === "submittedAt" && v) sub[k[1]] = sub[k[1]] || [""]; });
@@ -832,6 +836,8 @@ async function handleWrite(req, env, ctx) {
     if (Object.keys(xc).length) { const k = nName(data.teacher); const hit = Object.keys(xc).some(x => nName(x) === k || nName((xc[x] || {}).name) === k);
       if (hit) { const old = await getDoc(env, id).catch(() => null); if (!old || nName(old.teacher) !== k) return json({ error: "teacher-excluded", teacher: data.teacher }, 409); } }
   }
+  if (segs(id)[0] === "ntf" && data && typeof data === "object") { const cur = (await getDoc(env, id).catch(() => null)) || { items: [] }; const mine = new Map((Array.isArray(data.items) ? data.items : []).map(x => [x && x.id, x || {}]));
+    data.items = (cur.items || []).map(x => { const c = mine.get(x.id); return c ? { ...x, read: !!c.read || !!x.read, ...(c.del ? { del: true } : {}) } : x; }); }
   if (segs(id)[0] === "cvisit" && data) delete data.force;
   if (segs(id)[0] === "cvisit" && data && data.evals && typeof data.evals === "object" && Object.keys(data.evals).length) Object.assign(data, cvUnify(data));
   else if (segs(id)[0] === "cvisit" && data && data.report) data.report = cvCardFix(data.report);
@@ -989,9 +995,9 @@ function pmOut(m, c) {               // what each side may see of a message
 async function pmNotify(env, m, kind) {
   const base = { url: "#pm", kind: "msg", exp: addD(todayKSA(), 30) };
   const stu = m.stu || "الطالب";
-  if (kind === "toParent") await notifyUsers(env, { ...base, key: "pm:p:" + m.id + ":" + (m.v || 1), title: m.dir === "a2p" ? "✉️ رسالة من إدارة المدرسة" : "✉️ رسالة من معلم " + stu, body: String(m.text || "").slice(0, 160) }, { keys: m.famKeys || [] }).catch(() => {});
-  if (kind === "toTeacher") await notifyUsers(env, { ...base, key: "pm:t:" + m.id + ":" + (m.v || 1), title: m.dir === "p2t" ? "✉️ رسالة من ولي أمر " + stu : "✉️ " + (m.status === "rejected" ? "رُفضت رسالتك" : "رسالة من الإدارة") + " – " + stu, body: String(m.dir === "t2p" && m.status === "rejected" ? (m.rejectWhy || "") : m.text || "").slice(0, 160) }, { names: [m.teacher] }).catch(() => {});
-  if (kind === "toAdmin") await notifyUsers(env, { ...base, url: "#pm-admin", key: "pm:a:" + m.id + ":" + (m.v || 1), title: m.dir === "t2p" ? "📥 رسالة معلم بانتظار الاعتماد" : "✉️ رسالة ولي أمر – " + stu, body: (m.teacher ? m.teacher + ": " : "") + String(m.text || "").slice(0, 140) }, { roles: ["adm"] }).catch(() => {});
+  if (kind === "toParent") await notifyUsers(env, { ...base, src: "pmsg/" + m.id, ev: "p", key: "pm:p:" + m.id + ":" + (m.v || 1), title: m.dir === "a2p" ? "✉️ رسالة من إدارة المدرسة" : "✉️ رسالة من معلم " + stu, body: String(m.text || "").slice(0, 160) }, { keys: m.famKeys || [] }).catch(() => {});
+  if (kind === "toTeacher") await notifyUsers(env, { ...base, src: "pmsg/" + m.id, ev: "t", key: "pm:t:" + m.id + ":" + (m.v || 1), title: m.dir === "p2t" ? "✉️ رسالة من ولي أمر " + stu : "✉️ " + (m.status === "rejected" ? "رُفضت رسالتك" : "رسالة من الإدارة") + " – " + stu, body: String(m.dir === "t2p" && m.status === "rejected" ? (m.rejectWhy || "") : m.text || "").slice(0, 160) }, { names: [m.teacher] }).catch(() => {});
+  if (kind === "toAdmin") await notifyUsers(env, { ...base, url: "#pm-admin", src: "pmsg/" + m.id, ev: "a", key: "pm:a:" + m.id + ":" + (m.v || 1), title: m.dir === "t2p" ? "📥 رسالة معلم بانتظار الاعتماد" : "✉️ رسالة ولي أمر – " + stu, body: (m.teacher ? m.teacher + ": " : "") + String(m.text || "").slice(0, 140) }, { roles: ["adm"] }).catch(() => {});
 }
 async function handlePM(req, env, ctx) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
@@ -1222,9 +1228,11 @@ function notifyUsers(env, msg, to) { const run = ntfChain.then(() => notifyUsers
 async function notifyUsers0(env, msg, to) {
   /* each notice is claimed once, atomically, before anything is sent: a second save, a retry or a parallel
      request finds the claim and stops, so the same notice never goes out twice */
-  if (msg.key && !(await claimOnce(env, "srv/sent/" + (await sha256hex(msg.key)).slice(0, 40)))) return { dup: true, n: 0 };
+  if (msg.src) { const doc = msg.doc !== undefined ? msg.doc : await getDoc(env, msg.src).catch(() => null); if (!ntfKeep(msg.src, msg.ev || "", msg.sig || "", doc, todayKSA())) return { stale: true, n: 0 }; }
+  const kh = msg.key ? (await sha256hex(msg.key)).slice(0, 40) : "";
+  if (msg.key && !(await claimOnce(env, "srv/sent/" + kh))) return { dup: true, n: 0 };
   const R = await resolveTo(env, to); const keys = [...R.keys()]; const now = new Date().toISOString();
-  const item = { id: (msg.key ? (await sha256hex(msg.key)).slice(0, 16) : Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), title: String(msg.title || "").slice(0, 120), body: String(msg.body || "").slice(0, 400), url: msg.url || "#", kind: msg.kind || "info", imp: msg.imp || "normal", at: now, exp: String(msg.exp || addD(todayKSA(), 7)).slice(0, 10) };
+  const item = { ...(msg.src ? { src: msg.src, ev: msg.ev || "", sig: String(msg.sig || "") } : {}), id: (msg.key ? kh.slice(0, 16) : Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), title: String(msg.title || "").slice(0, 120), body: String(msg.body || "").slice(0, 400), url: msg.url || "#", kind: msg.kind || "info", imp: msg.imp || "normal", at: now, exp: String(msg.exp || addD(todayKSA(), 7)).slice(0, 10) };
   /* 1) the in-platform notification centre (works even without phone notifications) */
   for (let i = 0; i < keys.length; i += 60) {
     const part = keys.slice(i, i + 60); const cur = new Map((await sbRows(env, "id", part.map(k => "ntf/" + k), "id,data")).map(r => [r.id, r.data || {}]));
@@ -1239,15 +1247,111 @@ async function notifyUsers0(env, msg, to) {
     for (const id of gone) await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
   }
   const devs = pushed + failed;
+  if (msg.src && keys.length) await ntfRegister(env, msg.src, keys.map(rk => ({ rk, id: item.id, ev: item.ev, sig: item.sig, kh }))).catch(() => {});
   if (msg.log !== false) await upsert(env, [{ id: "ntflog/" + (msg.logId || ("a_" + item.id + "_" + Date.now().toString(36))), col: "ntflog", data: { title: item.title, body: item.body, url: item.url, kind: item.kind, imp: item.imp, auto: !msg.logId, by: msg.by || "تلقائي", state: "sent", createdAt: msg.createdAt || now, sentAt: now, n: keys.length, pushed, failed, devices: devs, names: [...R.values()].filter(Boolean).slice(0, 300) }, updated_at: now }]).catch(() => {});
   return { n: keys.length, pushed, failed };
 }
+/* =====================================================================================================
+   CENTRAL NOTIFICATIONS — every notice is tied to the event (document) that created it:
+     item.src = the event's document ("cvisit/…", "announcements/…", "pmsg/…") • item.ev = what happened • item.sig = the state it was sent for
+     ntfsrc/<hash(src)> = { src, refs:[{rk, id, ev, sig, kh}] }   who received which notice of that event (admin only)
+   • a notice is sent only while its event is valid (ntfKeep) — no notice for a draft, an unapproved, a finished or a deleted event
+   • any write or delete of the event re-checks its notices (ntfReconcile): the ones that no longer hold are removed from every
+     recipient's feed, their send-once claim is released (so a later valid state can notify again) and the log marks them «revoked»
+   • each feed is also checked when its owner opens the platform (/api/ntf/sync) and by a background sweep — this also clears the
+     old notices sent before this ledger existed (matched to their event by their key; unmatched visit/announcement notices go)
+   ===================================================================================================== */
+const NTF_TRACK = new Set(["cvisit", "announcements", "calendar", "wpsub", "wppub", "rwppub", "pln", "fammsg", "pmsg"]);
+function ntfKeep(src, ev, sig, d, today) {
+  if (!d || d.deleted || d.status === "deleted" || d.status === "purged") return false;
+  const col = String(src).split("/")[0]; sig = String(sig || "");
+  if (col === "cvisit") { const repDone = ["submitted", "approved"].includes((d.report || {}).state);
+    if (ev === "sched" || ev === "rem") return !!d.pub && d.status === "scheduled" && String(d.date || "") >= today && !repDone && sig === d.date + "|" + d.p;
+    if (ev === "repdue") return !!d.pub && d.status !== "cancelled" && !repDone;
+    if (ev === "cancel") return d.status === "cancelled";
+    if (ev === "sign") return d.signReq !== false && cvRepVisible(d) && (d.report || {}).state === "approved" && !(d.sign && d.sign.at);
+    if (ev === "bank") return !!d.bankReq && !d.consent;
+    if (ev === "meet") return !!(d.meet && d.meet.at && !d.meet.docAt) && sig === String(d.meet.at);
+    return !!d.pub; }
+  if (col === "announcements") { const end = String(d.end || "").slice(0, 10); return !!(d.sealed || d.status === "pub" || d.published) && !(end && end < today); }
+  if (col === "calendar") return sig === String(d.start || "") && !(String(d.end || d.start || "").slice(0, 10) < today);
+  if (col === "wpsub") { if (ev !== "sub") return true; const [itid, sub] = sig.split("|"); return String(d.date || "") >= today && (d.items || []).some(it => String(it.id) === itid && String(it.sub) === sub && it.status !== "cancelled" && it.status !== "unassigned"); }
+  if (col === "wppub" || col === "rwppub") return !d.hidden;
+  if (col === "pln") { if (ev === "rev" || ev === "ss") return d.status === "review" && sig === String(d.submittedAt || ""); if (ev === "pub") return d.status === "published"; if (ev === "st") return d.status === sig; return true; }
+  if (col === "pmsg") { if (ev === "a" && d.dir === "t2p") return d.status === "pending"; if (ev === "p") return d.status !== "rejected" && d.status !== "pending"; return true; }
+  return true;
+}
+const ntfRegId = async src => "ntfsrc/" + (await sha256hex("src|" + src)).slice(0, 32);
+async function ntfRegister(env, src, refs) { const id = await ntfRegId(src); const d = (await getDoc(env, id).catch(() => null)) || { src, refs: [] };
+  const seen = new Set(d.refs.map(r => r.rk + "|" + r.id)); for (const r of refs) if (!seen.has(r.rk + "|" + r.id)) { d.refs.push(r); seen.add(r.rk + "|" + r.id); }
+  await upsert(env, [{ id, col: "ntfsrc", data: { src, refs: d.refs.slice(-20000), updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }]); }
+/* remove notices from the feeds that hold them; release their send-once claims; mark them in the log */
+async function ntfDrop(env, byRk, why) { const now = new Date().toISOString(); const rks = [...byRk.keys()]; let n = 0;
+  for (let i = 0; i < rks.length; i += 60) { const part = rks.slice(i, i + 60); const cur = new Map((await sbRows(env, "id", part.map(k => "ntf/" + k), "id,data")).map(r => [r.id, r.data || {}]));
+    const rows = []; for (const k of part) { const d = cur.get("ntf/" + k); if (!d || !Array.isArray(d.items)) continue; const ids = byRk.get(k); const items = d.items.filter(x => !ids.has(x.id));
+      if (items.length !== d.items.length) { n += d.items.length - items.length; rows.push({ id: "ntf/" + k, col: "ntf", data: { ...d, items, updatedAt: now }, updated_at: now }); } }
+    if (rows.length) await upsert(env, rows); }
+  return n; }
+async function ntfRelease(env, khs, ids, why) { const now = new Date().toISOString();
+  for (const kh of new Set(khs)) if (kh) await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent("srv/sent/" + kh)}`, { method: "DELETE" }).catch(() => {});
+  for (const id of new Set(ids)) { const r = await sb(env, `/rest/v1/app_docs?select=id,data&col=eq.ntflog&id=like.${encodeURIComponent("ntflog/a_" + id + "_")}*`).catch(() => null);
+    const L = r && r.ok ? await r.json().catch(() => []) : []; if (L.length) await upsert(env, L.map(x => ({ id: x.id, col: "ntflog", data: { ...(x.data || {}), state: "revoked", revokedAt: now, why }, updated_at: now }))).catch(() => {}); } }
+async function ntfReconcile(env, src, doc) {
+  const rid = await ntfRegId(src); const reg = await getDoc(env, rid).catch(() => null); if (!reg || !Array.isArray(reg.refs) || !reg.refs.length) return 0;
+  const today = todayKSA(); const drop = reg.refs.filter(r => !ntfKeep(src, r.ev, r.sig, doc, today)); if (!drop.length) return 0;
+  const byRk = new Map(); for (const r of drop) (byRk.get(r.rk) || byRk.set(r.rk, new Set()).get(r.rk)).add(r.id);
+  const n = await ntfDrop(env, byRk); await ntfRelease(env, drop.map(r => r.kh), drop.map(r => r.id), doc ? "تغيّرت حالة الحدث" : "حُذف الحدث");
+  const keep = reg.refs.filter(r => !drop.includes(r)); const now = new Date().toISOString();
+  if (keep.length) await upsert(env, [{ id: rid, col: "ntfsrc", data: { src, refs: keep, updatedAt: now }, updated_at: now }]);
+  else await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent(rid)}`, { method: "DELETE" }).catch(() => {});
+  return n; }
+/* one feed checked against the events it refers to (also clears notices sent before the ledger existed) */
+const NTF_LEGACY = [[/زيارة صفية مجدولة لك/, "cv", "sched"], [/زيارة صفية مسندة إليك/, "cv", "sched"], [/تذكير: زيارة صفية غداً/, "cv", "rem"], [/أُلغيت زيارة صفية/, "cv", "cancel"], [/تقرير زيارتك الصفية بانتظار/, "cv", "sign"], [/ممارستك المتميزة مرشحة/, "cv", "bank"], [/لقاء ما بعد الزيارة/, "cv", "meet"], [/ارفع تقرير زيارة اليوم/, "cv", "repdue"],
+  [/^(📣 إعلان جديد|📋 تعميم جديد)/, "ann", "ann"], [/موعد في الأجندة/, "cal", "cal"], [/حصة انتظار مسندة إليك/, "sub", "sub"]];
+async function ntfCtx(env) { const C = { cols: new Map(), acc: null };
+  C.col = async c => { if (!C.cols.has(c)) C.cols.set(c, new Map((await sbRows(env, "col", [c], "id,data")).map(r => [r.id, r.data || {}]))); return C.cols.get(c); };
+  C.doc = async path => { const c = String(path).split("/")[0]; if (["cvisit", "announcements", "calendar", "wpsub"].includes(c)) return (await C.col(c)).get(path) || null; if (!C.cols.has("1:" + path)) C.cols.set("1:" + path, await getDoc(env, path).catch(() => null)); return C.cols.get("1:" + path); };
+  C.accts = async () => C.acc || (C.acc = new Map((await sbRows(env, "col", ["accts"], "id,data")).map(r => [String(r.id).split("/").pop(), r.data || {}])));
+  C.h16 = async k => (await sha256hex(k)).slice(0, 16); return C; }
+/* the event a pre-ledger notice belongs to: its id is the hash of its key, so the current valid keys of each event are tried */
+async function ntfLegacyMatch(env, C, rk, x, cls, ev, today) {
+  const cands = [];
+  if (cls === "cv") { const acc = await C.accts(); const keyOf = async p => { const a = p.aid && acc.get(p.aid); return a && a.phone && a.status === "active" ? await staffKey(a.phone) : p.key || ""; };
+    for (const [id, v] of await C.col("cvisit")) { const ppl = [{ aid: v.teacherAid, key: v.teacherKey }, ...(v.visitors || []).map(y => ({ aid: y.aid, key: y.key }))]; let mine = false; for (const p of ppl) if ((await keyOf(p)) === rk) { mine = true; break; }
+      const P = (v.report || {}).state === "submitted" && Array.isArray(v.report.pend) ? v.report.pend : (v.visitors || []).map(y => y.name);
+      const ks = [[`cv:${id}:${v.date}:${v.p}:t`, "sched", v.date + "|" + v.p], [`cv:${id}:${v.date}:${v.p}:v`, "sched", v.date + "|" + v.p], ["cvrem:" + id + ":" + v.date, "rem", v.date + "|" + v.p], ["cvx:" + id, "cancel", ""], ["cvsign:" + id, "sign", ""], ["cvbank:" + id, "bank", ""], ...(v.meet && v.meet.at ? [["cvmeet:" + id + ":" + v.meet.at, "meet", String(v.meet.at)]] : []), ["cvdone:" + id + ":" + P.map(nName).sort().join(","), "repdue", ""]];
+      for (const [k, e, sig] of ks) if ((await C.h16(k)) === x.id) return { src: id, ev: e, sig, kh: (await sha256hex(k)).slice(0, 40) };
+      /* an older wording of the same notice: accepted only if this person has a valid visit of that kind on the date it names */
+      const dt = (String(x.body || "").match(/\d{4}-\d{2}-\d{2}/) || [])[0];
+      if (mine && dt && dt === v.date && (ev === "sched" || ev === "rem") && ntfKeep(id, ev, v.date + "|" + v.p, v, today)) cands.push({ src: id, ev, sig: v.date + "|" + v.p, kh: "" }); } }
+  if (cls === "ann") for (const [id] of await C.col("announcements")) { const k = "ann:" + id; if ((await C.h16(k)) === x.id) return { src: id, ev: "ann", sig: "", kh: (await sha256hex(k)).slice(0, 40) }; }
+  if (cls === "cal") for (const [id, d] of await C.col("calendar")) { const k = "cal:" + id + ":" + d.start; if ((await C.h16(k)) === x.id) return { src: id, ev: "cal", sig: String(d.start || ""), kh: (await sha256hex(k)).slice(0, 40) }; }
+  if (cls === "sub") for (const [id, d] of await C.col("wpsub")) for (const it of d.items || []) { const k = "sub:" + d.date + ":" + it.id + ":" + it.sub; if ((await C.h16(k)) === x.id) return { src: id, ev: "sub", sig: it.id + "|" + it.sub, kh: (await sha256hex(k)).slice(0, 40) }; }
+  return cands[0] || null; }
+async function ntfValidateFeed(env, rk, C) {
+  const fid = "ntf/" + rk; const d = await getDoc(env, fid).catch(() => null); if (!d || !Array.isArray(d.items) || !d.items.length) return { removed: 0 };
+  const today = todayKSA(); const out = [], gone = [], reg = []; let changed = false;
+  for (const x of d.items) {
+    if (x.src) { if (ntfKeep(x.src, x.ev, x.sig, await C.doc(x.src), today)) out.push(x); else { gone.push(x); changed = true; } continue; }
+    const L = NTF_LEGACY.find(([re]) => re.test(String(x.title || ""))); if (!L) { out.push(x); continue; }
+    const m = await ntfLegacyMatch(env, C, rk, x, L[1], L[2], today);
+    if (m && ntfKeep(m.src, m.ev, m.sig, await C.doc(m.src), today)) { out.push({ ...x, src: m.src, ev: m.ev, sig: m.sig }); reg.push({ ...m, rk, id: x.id }); changed = true; }
+    else { gone.push(x); changed = true; } }
+  if (changed) { const now = new Date().toISOString(); await upsert(env, [{ id: fid, col: "ntf", data: { ...d, items: out, updatedAt: now }, updated_at: now }]);
+    for (const r of reg) await ntfRegister(env, r.src, [{ rk: r.rk, id: r.id, ev: r.ev, sig: r.sig, kh: r.kh }]).catch(() => {});
+    if (gone.length) await ntfRelease(env, [], gone.map(x => x.id), "إشعار لا يطابق حالة حدثه"); }
+  return { removed: gone.length }; }
+/* background sweep: a few feeds per run, round and round (also clears the old wrong notices of people who do not open the platform) */
+async function ntfSweep(env) { const st = (await getDoc(env, "srv/ntfsweep").catch(() => null)) || {}; const r = await sb(env, "/rest/v1/app_docs?select=id&col=eq.ntf&order=id.asc&limit=20000"); if (!r.ok) return;
+  const ids = (await r.json()).map(x => x.id.slice(4)).sort(); if (!ids.length) return; let i = Math.max(0, ids.findIndex(x => x > (st.last || ""))); const C = await ntfCtx(env); let n = 0, last = st.last || "";
+  for (let k = 0; k < Math.min(40, ids.length); k++) { const rk = ids[(i + k) % ids.length]; await ntfValidateFeed(env, rk, C).catch(() => {}); last = rk; n++; }
+  await srvSet(env, "ntfsweep", { last: last === ids[ids.length - 1] ? "" : last, at: new Date().toISOString() }).catch(() => {}); }
 /* automatic, targeted notifications when the school publishes something (each one sent only once) */
 const AUD_ROLE = { par: "par", stu: "stu", tea: "tea", adm: "adm", "أولياء الأمور": "par", "الطلاب": "stu", "المعلمون": "tea", "الإدارة": "adm" };
 async function autoNotify(env, id, d, u) {
   try {
     const s = segs(id), t = s[0]; if (!d) return;
-    if (t === "announcements" && d.sealed) { await notifyUsers(env, { key: "ann:" + id, title: "📋 تعميم جديد", body: "صدر تعميم جديد للمعلمين. افتح المنصة للاطلاع عليه.", url: "#circ", kind: "circ" }, { roles: ["tea"] }); return; }
+    if (t === "announcements" && d.sealed) { await notifyUsers(env, { src: id, ev: "ann", doc: d, key: "ann:" + id, title: "📋 تعميم جديد", body: "صدر تعميم جديد للمعلمين. افتح المنصة للاطلاع عليه.", url: "#circ", kind: "circ" }, { roles: ["tea"] }); return; }
     const today = todayKSA(), day = x => String(x || "").slice(0, 10);
     if (t === "announcements" && ((d.end && day(d.end) < today) || (d.start && day(d.start) < addD(today, -7)))) return;   // old / finished: no notice
     if (t === "calendar" && day(d.end || d.start) && day(d.end || d.start) < today) return;
@@ -1255,40 +1359,40 @@ async function autoNotify(env, id, d, u) {
     if (t === "wpsub" && d.date && day(d.date) < today) return;
     if (t === "announcements" && (d.status === "pub" || d.published) && (!d.start || Date.parse(d.start) <= Date.now() + 6e4)) {
       const aud = (d.aud || []).map(a => AUD_ROLE[a]).filter(Boolean); const circ = aud.length && !aud.some(a => a === "par" || a === "stu");
-      await notifyUsers(env, { key: "ann:" + id, title: (circ ? "📋 تعميم جديد: " : "📣 إعلان جديد: ") + (d.title || ""), body: String(d.body || "").slice(0, 160), url: circ ? "#circ" : "#ann", kind: circ ? "circ" : "ann", imp: d.urgent ? "urgent" : "normal", exp: day(d.end) || addD(today, 14) }, { roles: aud.length ? aud : ["par", "stu"], grades: d.grades || [], secs: d.secs || [] });
+      await notifyUsers(env, { src: id, ev: "ann", doc: d, key: "ann:" + id, title: (circ ? "📋 تعميم جديد: " : "📣 إعلان جديد: ") + (d.title || ""), body: String(d.body || "").slice(0, 160), url: circ ? "#circ" : "#ann", kind: circ ? "circ" : "ann", imp: d.urgent ? "urgent" : "normal", exp: day(d.end) || addD(today, 14) }, { roles: aud.length ? aud : ["par", "stu"], grades: d.grades || [], secs: d.secs || [] });
     }
     /* agenda: saving or importing events sends nothing (an imported agenda would flood families);
        only an event added or moved to the next two days is announced now. The rest come as ONE reminder
        the day before (see calendarDigest). */
     if (t === "calendar" && d.published && !d.sealed && d.title && day(d.start) >= today && day(d.start) <= addD(today, 1)) {
       const aud = (d.aud || []).map(a => AUD_ROLE[a]).filter(Boolean);
-      await notifyUsers(env, { key: "cal:" + id + ":" + d.start, title: "📆 موعد في الأجندة: " + d.title, body: (d.start || "") + (d.time ? " • " + d.time : ""), url: "#cal", kind: "cal", exp: day(d.end || d.start) || addD(today, 7) }, { roles: aud.length ? aud : ["par", "stu", "tea"], grades: d.grades || [] });
+      await notifyUsers(env, { src: id, ev: "cal", sig: d.start, doc: d, key: "cal:" + id + ":" + d.start, title: "📆 موعد في الأجندة: " + d.title, body: (d.start || "") + (d.time ? " • " + d.time : ""), url: "#cal", kind: "cal", exp: day(d.end || d.start) || addD(today, 7) }, { roles: aud.length ? aud : ["par", "stu", "tea"], grades: d.grades || [] });
     }
     /* a plan scheduled for later is announced at its publishing time (by the 5-minute job), not when it is scheduled */
     if ((t === "wppub" || t === "rwppub") && d.publishAt && Date.parse(d.publishAt) > Date.now() + 6e4) return;
     if ((t === "wppub" || t === "rwppub") && !d.hidden && d.sec) {
-      await notifyUsers(env, { key: "wp:" + id, title: "📅 نُشرت الخطة الأسبوعية", body: "خطة الأسبوع " + (d.wk || "") + " لفصل ابنك متاحة الآن، مع الواجبات والاختبارات.", url: "#wp", kind: "plan", exp: addD(today, 7) }, { secs: [d.sec] });
+      await notifyUsers(env, { src: id, ev: "pub", doc: d, key: "wp:" + id, title: "📅 نُشرت الخطة الأسبوعية", body: "خطة الأسبوع " + (d.wk || "") + " لفصل ابنك متاحة الآن، مع الواجبات والاختبارات.", url: "#wp", kind: "plan", exp: addD(today, 7) }, { secs: [d.sec] });
     }
     if (t === "wpsub" && Array.isArray(d.items)) {
       for (const it of d.items) { if (!it.sub || it.status === "cancelled" || it.status === "unassigned") continue;
-        await notifyUsers(env, { key: "sub:" + d.date + ":" + it.id + ":" + it.sub, title: "⏱️ حصة انتظار مسندة إليك", body: `${d.date} • الحصة ${(+it.p || 0) + 1} • ${it.s || ""} (${it.sec || ""})`, url: "#subs", kind: "sub", imp: "high", exp: day(d.date) || addD(today, 2) }, { names: [it.subName || it.sub] }); }
+        await notifyUsers(env, { src: id, ev: "sub", sig: it.id + "|" + it.sub, doc: d, key: "sub:" + d.date + ":" + it.id + ":" + it.sub, title: "⏱️ حصة انتظار مسندة إليك", body: `${d.date} • الحصة ${(+it.p || 0) + 1} • ${it.s || ""} (${it.sec || ""})`, url: "#subs", kind: "sub", imp: "high", exp: day(d.date) || addD(today, 2) }, { names: [it.subName || it.sub] }); }
     }
     if (t === "fammsg" && Array.isArray(d.thread) && d.thread.length) {
       const last = d.thread[d.thread.length - 1];
-      if (last.from === "school" && d.phone) await notifyUsers(env, { key: "msg:" + id + ":" + d.thread.length, title: "✉️ رد من المدرسة", body: String(last.text || "").slice(0, 160), url: "#cmap", kind: "msg", exp: addD(today, 30) }, { keys: [await famKey(d.phone)] });
+      if (last.from === "school" && d.phone) await notifyUsers(env, { src: id, ev: "msg", doc: d, key: "msg:" + id + ":" + d.thread.length, title: "✉️ رد من المدرسة", body: String(last.text || "").slice(0, 160), url: "#cmap", kind: "msg", exp: addD(today, 30) }, { keys: [await famKey(d.phone)] });
       if (last.from === "fam") { const dir = last.to ? await getDoc(env, "commap/" + last.to).catch(() => null) : null;
-        await notifyUsers(env, { key: "fmsg:" + id + ":" + d.thread.length, title: "✉️ رسالة من " + (d.name || "ولي أمر"), body: String(last.text || "").slice(0, 160), url: "#cmap-dir", kind: "msg" }, dir && dir.phone ? { phones: [dir.phone] } : last.toName ? { names: [String(last.toName)] } : { roles: ["adm"] }); }
+        await notifyUsers(env, { src: id, ev: "msg", doc: d, key: "fmsg:" + id + ":" + d.thread.length, title: "✉️ رسالة من " + (d.name || "ولي أمر"), body: String(last.text || "").slice(0, 160), url: "#cmap-dir", kind: "msg" }, dir && dir.phone ? { phones: [dir.phone] } : last.toName ? { names: [String(last.toName)] } : { roles: ["adm"] }); }
     }
     if (t === "pln" && PLN_KINDS.includes(d.kind) && d.teacher) {
       const per = d.period || "";
-      if (d.status === "review" && d.submittedAt) await notifyUsers(env, { key: "plnrev:" + id + ":" + d.submittedAt, title: "📝 " + plnTitle(d.kind) + " بانتظار الاعتماد", body: d.teacher + (per ? " • " + per : ""), url: "#" + plnRoute(d.kind) + "-admin-review", kind: "plan", imp: "high", exp: addD(today, 7) }, { roles: ["adm"] });
+      if (d.status === "review" && d.submittedAt) await notifyUsers(env, { src: id, ev: "rev", sig: d.submittedAt, doc: d, key: "plnrev:" + id + ":" + d.submittedAt, title: "📝 " + plnTitle(d.kind) + " بانتظار الاعتماد", body: d.teacher + (per ? " • " + per : ""), url: "#" + plnRoute(d.kind) + "-admin-review", kind: "plan", imp: "high", exp: addD(today, 7) }, { roles: ["adm"] });
         const ssTo = await plnSupsFor(env, d.teacher).catch(() => []);
-        if (ssTo.length) await notifyUsers(env, { key: "plnss:" + id + ":" + d.submittedAt, title: "📥 " + plnTitle(d.kind) + " جديدة للمراجعة", body: "أرسل " + d.teacher + " خطته للمراجعة.", url: "#" + plnRoute(d.kind) + "-ss", kind: "plan", exp: addD(today, 10) }, { names: ssTo });
+        if (ssTo.length) await notifyUsers(env, { src: id, ev: "ss", sig: d.submittedAt, doc: d, key: "plnss:" + id + ":" + d.submittedAt, title: "📥 " + plnTitle(d.kind) + " جديدة للمراجعة", body: "أرسل " + d.teacher + " خطته للمراجعة.", url: "#" + plnRoute(d.kind) + "-ss", kind: "plan", exp: addD(today, 10) }, { names: ssTo });
       if (d.status === "published" && d.publishedAt) { const grades = [...new Set((d.pubRows || []).map(r => r.g).filter(Boolean))];
-        await notifyUsers(env, { key: "plnpub:" + id + ":" + d.publishedAt, title: "📚 نُشرت " + plnTitle(d.kind), body: "خطة أ. " + d.teacher + " متاحة الآن لأولياء الأمور والطلاب.", url: "#" + plnRoute(d.kind), kind: "plan", exp: addD(today, 14) }, { roles: ["par", "stu"], grades }); }
+        await notifyUsers(env, { src: id, ev: "pub", doc: d, key: "plnpub:" + id + ":" + d.publishedAt, title: "📚 نُشرت " + plnTitle(d.kind), body: "خطة أ. " + d.teacher + " متاحة الآن لأولياء الأمور والطلاب.", url: "#" + plnRoute(d.kind), kind: "plan", exp: addD(today, 14) }, { roles: ["par", "stu"], grades }); }
     }
     if (t === "pln" && d.teacher && d.status && ["returned", "approved", "assigned"].includes(d.status)) {
-      await notifyUsers(env, { key: "pln:" + id + ":" + d.status + ":" + (d.updatedAt || ""), title: d.status === "approved" ? "✅ اعتُمدت خطتك" : d.status === "returned" ? "↩️ أُعيدت خطتك للتعديل" : "🧩 مهمة جديدة مسندة إليك", body: String(d.title || d.kind || ""), url: d.kind === "review" ? "#rev" : "#tsk", kind: "task", imp: d.status === "returned" ? "high" : "normal", exp: addD(today, 30) }, { names: [d.teacher] });
+      await notifyUsers(env, { src: id, ev: "st", sig: d.status, doc: d, key: "pln:" + id + ":" + d.status + ":" + (d.updatedAt || ""), title: d.status === "approved" ? "✅ اعتُمدت خطتك" : d.status === "returned" ? "↩️ أُعيدت خطتك للتعديل" : "🧩 مهمة جديدة مسندة إليك", body: String(d.title || d.kind || ""), url: d.kind === "review" ? "#rev" : "#tsk", kind: "task", imp: d.status === "returned" ? "high" : "normal", exp: addD(today, 30) }, { names: [d.teacher] });
     }
   } catch (e) { }
 }
@@ -1319,6 +1423,7 @@ async function wpPubDue(env) {
 async function runQueue(env) {
   await calendarDigest(env).catch(() => {});
   await cvDaily(env).catch(() => {});
+  await ntfSweep(env).catch(() => {});
   await exDaily(env).catch(() => {});
   await exArchDaily(env).catch(() => {});
   await ssLateDaily(env).catch(() => {});
@@ -2197,7 +2302,7 @@ async function handleCV(req, env, ctx, p) {
     data = { ...v, consent: { ok: !!b.ok, at: now }, log: cvLog(v, u, b.ok ? "موافقة المعلم على نشر الممارسة" : "اعتذار المعلم عن نشر الممارسة") };
   } else return bad("not found", 404);
   await upsert(env, [{ id, col: "cvisit", data, updated_at: now }]);
-  if (note && ctx) ctx.waitUntil(notifyUsers(env, { key: "cvn:" + id + ":" + note.title + ":" + now, ...note, url: "#cv", kind: "task", exp: addD(todayKSA(), 14), log: false }, note.to).catch(() => {}));
+  if (note && ctx) ctx.waitUntil(notifyUsers(env, { src: id, ev: "note", doc: data, key: "cvn:" + id + ":" + note.title + ":" + now, ...note, url: "#cv", kind: "task", exp: addD(todayKSA(), 14), log: false }, note.to).catch(() => {}));
   /* the visited teacher hears about the report as soon as it is visible to him (no waiting for another save) */
   if (ctx && data && cvRepVisible(data)) ctx.waitUntil(cvNotify(env, id, data).catch(() => {}));
   return json({ ok: true });
@@ -2213,15 +2318,15 @@ async function cvNotify(env, id, d) {
   const tk = await cvKeys(env, [{ aid: d.teacherAid, key: d.teacherKey }]); const vk = await cvKeys(env, (d.visitors || []).map(x => ({ aid: x.aid, key: x.key })));
   const when = `${d.dayName || ""} ${d.date} • الحصة ${d.pName || ((+d.p || 0) + 1)}${d.time ? " (" + d.time + ")" : ""}`;
   if (d.status === "scheduled" && d.date >= today) {
-    await notifyUsers(env, { key: `cv:${id}:${d.date}:${d.p}:t`, title: "📋 زيارة صفية مجدولة لك", body: `${when} • ${d.subj || ""} ${d.secLabel || ""} • الزائر: إدارة المدرسة`, url: "#cv", kind: "task", exp: d.date }, { keys: tk, names: tk.length ? [] : [d.teacher] });
-    await notifyUsers(env, { key: `cv:${id}:${d.date}:${d.p}:v`, title: "👁️ زيارة صفية مسندة إليك", body: `${when} • ${d.teacher} • ${d.subj || ""} ${d.secLabel || ""}`, url: "#cv", kind: "task", exp: d.date }, { keys: vk, names: vk.length ? [] : (d.visitors || []).map(x => x.name) });
+    await notifyUsers(env, { src: id, ev: "sched", sig: d.date + "|" + d.p, doc: d, key: `cv:${id}:${d.date}:${d.p}:t`, title: "📋 زيارة صفية مجدولة لك", body: `${when} • ${d.subj || ""} ${d.secLabel || ""} • الزائر: إدارة المدرسة`, url: "#cv", kind: "task", exp: d.date }, { keys: tk, names: tk.length ? [] : [d.teacher] });
+    await notifyUsers(env, { src: id, ev: "sched", sig: d.date + "|" + d.p, doc: d, key: `cv:${id}:${d.date}:${d.p}:v`, title: "👁️ زيارة صفية مسندة إليك", body: `${when} • ${d.teacher} • ${d.subj || ""} ${d.secLabel || ""}`, url: "#cv", kind: "task", exp: d.date }, { keys: vk, names: vk.length ? [] : (d.visitors || []).map(x => x.name) });
   }
-  if (d.status === "cancelled") await notifyUsers(env, { key: `cvx:${id}`, title: "🚫 أُلغيت زيارة صفية", body: when + (d.cancelReason ? " • " + d.cancelReason : ""), url: "#cv", kind: "task", exp: addD(today, 3) }, { keys: [...tk, ...vk], names: [d.teacher, ...(d.visitors || []).map(x => x.name)] });
-  if (d.bankReq && !d.consent) await notifyUsers(env, { key: `cvbank:${id}`, title: "🌟 ممارستك المتميزة مرشحة لبنك الممارسات", body: "وافق على نشرها للزملاء من «زياراتي الصفية».", url: "#cv", kind: "task", exp: addD(today, 14) }, { keys: tk, names: tk.length ? [] : [d.teacher] });
-  if (d.meet && d.meet.at && !d.meet.docAt) await notifyUsers(env, { key: `cvmeet:${id}:${d.meet.at}`, title: "🗣️ لقاء ما بعد الزيارة", body: `${d.meet.at} • ${d.meet.place || ""}`, url: "#cv", kind: "task", exp: addD(today, 14) }, { keys: [...tk, ...vk], names: [d.teacher, ...(d.visitors || []).map(x => x.name)] });
+  if (d.status === "cancelled") await notifyUsers(env, { src: id, ev: "cancel", doc: d, key: `cvx:${id}`, title: "🚫 أُلغيت زيارة صفية", body: when + (d.cancelReason ? " • " + d.cancelReason : ""), url: "#cv", kind: "task", exp: addD(today, 3) }, { keys: [...tk, ...vk], names: [d.teacher, ...(d.visitors || []).map(x => x.name)] });
+  if (d.bankReq && !d.consent) await notifyUsers(env, { src: id, ev: "bank", doc: d, key: `cvbank:${id}`, title: "🌟 ممارستك المتميزة مرشحة لبنك الممارسات", body: "وافق على نشرها للزملاء من «زياراتي الصفية».", url: "#cv", kind: "task", exp: addD(today, 14) }, { keys: tk, names: tk.length ? [] : [d.teacher] });
+  if (d.meet && d.meet.at && !d.meet.docAt) await notifyUsers(env, { src: id, ev: "meet", sig: d.meet.at, doc: d, key: `cvmeet:${id}:${d.meet.at}`, title: "🗣️ لقاء ما بعد الزيارة", body: `${d.meet.at} • ${d.meet.place || ""}`, url: "#cv", kind: "task", exp: addD(today, 14) }, { keys: [...tk, ...vk], names: [d.teacher, ...(d.visitors || []).map(x => x.name)] });
   /* the visited teacher is told only once the school has APPROVED the report */
   if (d.signReq !== false && cvRepVisible(d) && (d.report || {}).state === "approved" && !(d.sign && d.sign.at))
-    await notifyUsers(env, { key: `cvsign:${id}`, title: "✍️ تقرير زيارتك الصفية بانتظار اطلاعك وتوقيعك", body: when, url: "#cv", kind: "task", imp: "high", exp: addD(today, 14) }, { keys: tk, names: tk.length ? [] : [d.teacher] });
+    await notifyUsers(env, { src: id, ev: "sign", doc: d, key: `cvsign:${id}`, title: "✍️ تقرير زيارتك الصفية بانتظار اطلاعك وتوقيعك", body: when, url: "#cv", kind: "task", imp: "high", exp: addD(today, 14) }, { keys: tk, names: tk.length ? [] : [d.teacher] });
 }
 /* daily (afternoon): remind tomorrow's visits, ask today's visitors for their report, flag late reports */
 async function cvDaily(env) {
@@ -2229,13 +2334,13 @@ async function cvDaily(env) {
   const today = todayKSA(), tom = addD(today, 1);
   /* no single daily claim: each notice has its own once-only key, and a run sends at most a few new ones,
      so a large school is served over several 5-minute runs instead of one long (and fragile) run */
-  let budget = 6; const send = async (msg, to) => { if (budget <= 0) return; const r = await notifyUsers(env, msg, to); if (!r.dup) budget--; };
+  let budget = 6; const send = async (msg, to) => { if (budget <= 0) return; const r = await notifyUsers(env, msg, to); if (!r.dup && !r.stale) budget--; };
   const V = (await sbRows(env, "col", ["cvisit"], "id,data")).map(r => ({ id: r.id, ...(r.data || {}) })).filter(v => v.pub && v.status !== "cancelled");
-  for (const v of V.filter(v => v.date === tom)) { const ks = await cvKeys(env, [{ aid: v.teacherAid, key: v.teacherKey }, ...(v.visitors || []).map(x => ({ aid: x.aid, key: x.key }))]);
-    await send({ key: "cvrem:" + v.id + ":" + v.date, title: "⏰ تذكير: زيارة صفية غداً", body: `${v.dayName || ""} ${v.date} • الحصة ${v.pName || ""} • ${v.teacher} • ${v.subj || ""}`, url: "#cv", kind: "task", exp: v.date }, { keys: ks, names: ks.length ? [] : [v.teacher, ...(v.visitors || []).map(x => x.name)] }); }
+  for (const v of V.filter(v => v.date === tom && v.status === "scheduled")) { const ks = await cvKeys(env, [{ aid: v.teacherAid, key: v.teacherKey }, ...(v.visitors || []).map(x => ({ aid: x.aid, key: x.key }))]);
+    await send({ src: v.id, ev: "rem", sig: v.date + "|" + v.p, doc: v, key: "cvrem:" + v.id + ":" + v.date, title: "⏰ تذكير: زيارة صفية غداً", body: `${v.dayName || ""} ${v.date} • الحصة ${v.pName || ""} • ${v.teacher} • ${v.subj || ""}`, url: "#cv", kind: "task", exp: v.date }, { keys: ks, names: ks.length ? [] : [v.teacher, ...(v.visitors || []).map(x => x.name)] }); }
   const pendOf = v => { const r = v.report || {}; if (r.state === "approved") return []; if (r.state === "submitted") return Array.isArray(r.pend) ? r.pend : []; return (v.visitors || []).map(x => x.name); };
   for (const v of V.filter(v => v.date === today && pendOf(v).length)) { const P = pendOf(v); const who = (v.visitors || []).filter(x => P.some(n => nName(n) === nName(x.name))); const ks = await cvKeys(env, who.map(x => ({ aid: x.aid, key: x.key })));
-    await send({ key: "cvdone:" + v.id + ":" + P.map(nName).sort().join(","), title: "📝 ارفع تقرير زيارة اليوم", body: `${v.teacher} • ${v.subj || ""} • الحصة ${v.pName || ""}`, url: "#cv", kind: "task", imp: "high", exp: addD(today, 7) }, { keys: ks, names: ks.length ? [] : who.map(x => x.name) }); }
+    await send({ src: v.id, ev: "repdue", doc: v, key: "cvdone:" + v.id + ":" + P.map(nName).sort().join(","), title: "📝 ارفع تقرير زيارة اليوم", body: `${v.teacher} • ${v.subj || ""} • الحصة ${v.pName || ""}`, url: "#cv", kind: "task", imp: "high", exp: addD(today, 7) }, { keys: ks, names: ks.length ? [] : who.map(x => x.name) }); }
   const late = V.filter(v => v.date < today && !(v.report && ["submitted", "approved"].includes(v.report.state)));
   if (late.length) await send({ key: "cvlate:" + today, title: `⚠️ تقارير زيارات صفية متأخرة (${late.length})`, body: late.slice(0, 5).map(v => `${v.teacher} (${v.date})`).join(" • "), url: "#cv-track", kind: "task", exp: addD(today, 1) }, { roles: ["adm"] });
 }
@@ -2584,15 +2689,21 @@ async function gbCtx(env, u, G) {
   if (staff && !admin && G) for (const r of G.roles.filter(r => exSameName(r.name, name))) for (const b of books.values()) {
     if (mine.has(b.id) && !roView.has(b.id)) continue; const okS = !r.subjects.length || r.subjects.some(x => nName(b.subj).includes(nName(x)) || nName(x).includes(nName(b.subj))); const okG = !r.grades.length || r.grades.includes(+b.grade);
     if (okS && okG) { mine.add(b.id); if (!r.edit) roView.add(b.id); else roView.delete(b.id); } }
+  /* المشرفون التخصصيون: the same supervisors and teachers as the weekly plan; they read their teachers' logs of their subject */
+  let ss = null; if (staff && !admin) { const sc = await plnScope(env, u).catch(() => null); if (sc && !sc.admin && sc.me) { ss = sc; for (const id of gbSSBooks(books, sc)) if (!mine.has(id)) { mine.add(id); roView.add(id); } } }
   const bySec = new Map(); studs.forEach(s => { (bySec.get(s.sec) || bySec.set(s.sec, []).get(s.sec)).push(s); }); for (const L of bySec.values()) L.sort((a, b) => a.name.localeCompare(b.name, "ar"));
-  return { T, admin, staff, name: admin && (!name || name === "staff") ? "الإدارة" : name, books, mine, roView, bySec, studs, role: admin ? "admin" : roView.size || (G && G.roles.some(r => exSameName(r.name, name))) ? "role" : "teacher" };
+  return { T, admin, staff, name: admin && (!name || name === "staff") ? "الإدارة" : name, books, mine, roView, bySec, studs, ss, role: admin ? "admin" : ss ? "ss" : roView.size || (G && G.roles.some(r => exSameName(r.name, name))) ? "role" : "teacher" };
 }
+/* a supervisor's logs: his teachers (or all), and his subject when his teachers have logs in it */
+function gbSSBooks(books, sc) { const L = [...books.values()].filter(b => !b.orphan && b.teachers.some(t => !sc.names || sc.names.some(n => exSameName(n, t))));
+  const sn = nName(sc.me && sc.me.subjName || ""); const subjOk = b => sn && (nName(b.subj).includes(sn) || sn.includes(nName(b.subj)) || nName(b.subj).replace(/^ال/, "").includes(sn.replace(/^ال/, "")));
+  const S2 = L.filter(subjOk); return (S2.length ? S2 : L).map(b => b.id); }
 async function gbGetBook(env, X, id) { const meta = X.books.get(id); if (!meta) return null; let d = (await getDoc(env, "gbb/" + id).catch(() => null)) || {};
   /* this class/subject came back to the timetable after its marks were linked elsewhere: start clean, keep the old copy */
   let bak = null; if (d.movedTo && !meta.orphan) { bak = d; d = { tHist: d.tHist || [] }; }
   const cfg = d.cfg || {}; return { ...d, meta, cfg: { items: Array.isArray(cfg.items) && cfg.items.length ? cfg.items : GB_DEF_ITEMS(), tests: cfg.tests || [], tasks: cfg.tasks || [], groups: cfg.groups || [], partFrom: cfg.partFrom || "", partTo: cfg.partTo || "" }, scores: d.scores || {}, notes: d.notes || {}, status: d.status || "draft", locked: !!d.locked, _bak: bak }; }
 async function gbPutBook(env, id, B) { if (B._bak) { await qnPut(env, "gbbak", id + "_" + Date.now().toString(36), B._bak); B._bak = null; } const tHist = [...(B.tHist || [])]; for (const t of B.meta.teachers || []) if (!tHist.some(x => exSameName(x, t))) tHist.push(t);
-  await qnPut(env, "gbb", id, { sec: B.meta.sec, subj: B.meta.subj, tHist, movedTo: B.movedTo || "", movedFrom: B.movedFrom || [], cfg: B.cfg, scores: B.scores, notes: B.notes, status: B.status, locked: B.locked, lockAt: B.lockAt || "", deadline: B.deadline || "", by: B.by || "", subAt: B.subAt || "", apprBy: B.apprBy || "", apprAt: B.apprAt || "" }); }
+  await qnPut(env, "gbb", id, { sec: B.meta.sec, subj: B.meta.subj, tHist, ssN: (B.ssN || []).slice(-50), movedTo: B.movedTo || "", movedFrom: B.movedFrom || [], cfg: B.cfg, scores: B.scores, notes: B.notes, status: B.status, locked: B.locked, lockAt: B.lockAt || "", deadline: B.deadline || "", by: B.by || "", subAt: B.subAt || "", apprBy: B.apprBy || "", apprAt: B.apprAt || "" }); }
 async function gbPrefix(env, col, prefix) { const r = await sb(env, `/rest/v1/app_docs?select=id,data&col=eq.${col}&id=like.${encodeURIComponent(col + "/" + prefix)}*&order=id.asc&limit=20000`); if (!r.ok) return [];
   return (await r.json()).filter(x => x.id.startsWith(col + "/" + prefix)).map(x => ({ ...(x.data || {}), _id: x.id.split("/").pop() })); }
 /* cleaning a saved configuration: ids stay, names/marks are checked, totals cannot exceed their item */
@@ -2652,7 +2763,7 @@ async function handleGB(req, env, ctx, p) {
   if (p === "/api/gb/book") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny(); const B = await gbGetBook(env, X, id);
     const days = await gbPrefix(env, "gbd", id + "_");
     const plans = (await gbPrefix(env, "gbplan", id + "_")); const hon = (await gbPrefix(env, "gbhon", id + "_")); const arch = (await gbPrefix(env, "gbarch", id + "_")).map(a => ({ _id: a._id, at: a.at, by: a.by, status: a.status }));
-    return json({ book: { id, sec: B.meta.sec, secLabel: B.meta.secLabel, grade: B.meta.grade, subj: B.meta.subj, teachers: B.meta.teachers, prevT: (B.tHist || []).filter(t => !(B.meta.teachers || []).some(x => exSameName(x, t))), orphan: !!B.meta.orphan, cfg: B.cfg, scores: B.scores, notes: B.notes, status: B.status, locked: B.locked, deadline: B.deadline || "", pastDl: pastDl(B), apprBy: B.apprBy || "", apprAt: B.apprAt || "" }, students: studsOf(B.meta.sec), days, plans, hon, arch, editable: editable(B), view: X.roView.has(id), admin: X.admin, cfg: G }); }
+    return json({ book: { id, sec: B.meta.sec, secLabel: B.meta.secLabel, grade: B.meta.grade, subj: B.meta.subj, teachers: B.meta.teachers, ssN: (B.ssN || []).slice(-6), prevT: (B.tHist || []).filter(t => !(B.meta.teachers || []).some(x => exSameName(x, t))), orphan: !!B.meta.orphan, cfg: B.cfg, scores: B.scores, notes: B.notes, status: B.status, locked: B.locked, deadline: B.deadline || "", pastDl: pastDl(B), apprBy: B.apprBy || "", apprAt: B.apprAt || "" }, students: studsOf(B.meta.sec), days, plans, hon, arch, editable: editable(B), view: X.roView.has(id), admin: X.admin, cfg: G }); }
   if (p === "/api/gb/cfg") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny(); const B = await gbGetBook(env, X, id); if (!editable(B)) return bad("locked", 423);
     const r = gbCleanCfg(b.cfg || {}, B.cfg); if (r.err) return json({ error: r.err, ...r }, 400);
     /* removed tests/tasks keep their marks in the log only if confirmed: a deleted test's column is dropped from the marks */
@@ -2692,6 +2803,31 @@ async function handleGB(req, env, ctx, p) {
       const sc = X.T.secs.find(z => z.id === D.sec) || {}; const cfg = D.cfg || {};
       out.push({ id: oid, prev: true, into: x.id, subj: D.subj || x.subj, sec: D.sec, secLabel: sc.label || D.sec, teachers: D.tHist || [], cfg: { items: Array.isArray(cfg.items) && cfg.items.length ? cfg.items : GB_DEF_ITEMS(), tests: cfg.tests || [], tasks: cfg.tasks || [], groups: cfg.groups || [], partFrom: "", partTo: "" }, scores: mine, notes: (D.notes || {})[sid] || null, status: D.status || "draft", days: [], sessions: 0 }); } }
     return json({ student: { id: s.id, name: s.name, sec: s.sec, secLabel: (X.T.secs.find(z => z.id === s.sec) || {}).label || s.sec, no: s.sid2 }, books: out }); }
+  /* المشرفون التخصصيون: the supervisor's board (the admin sees every supervisor and can open the board «as» one of them) */
+  if (p === "/api/gb/ss") { let sc = X.ss, sups = null;
+    if (X.admin) { const c = await ssCfg(env), ros = await ssRoster(env, false);
+      sups = Object.entries(c.sups || {}).filter(([, x]) => x && x.active !== false && x.name).map(([aid, x]) => ({ aid, name: x.name, subj: x.subj || "", subjName: SS_SUBJ[x.subj] || x.subj || "", canApprove: !!x.canApprove, all: !!x.all,
+        names: x.all ? null : ros.filter(t => (x.tids || []).includes(t.id)).flatMap(t => [t.name, ...(t.aliases || [])]).filter(Boolean) }));
+      const a = sups.find(x => x.aid === String(b.as || "")); sc = a ? { me: { name: a.name, subjName: a.subjName, canApprove: a.canApprove, all: a.all }, names: a.names } : null;
+      sups = sups.map(x => ({ ...x, nBooks: gbSSBooks(X.books, { me: x, names: x.names }).length, nT: x.all ? null : (x.names || []).length })); }
+    if (!sc) return X.admin ? json({ admin: true, sups, me: null, books: [] }) : json({ admin: false, me: null, books: [] });
+    const ids = gbSSBooks(X.books, sc); const docs = await sbRows(env, "id", ids.map(i => "gbb/" + i), "id,data"); const dm = new Map(docs.map(r => [r.id.slice(4), r.data || {}]));
+    const books = ids.map(id => { const x = X.books.get(id), D = dm.get(id) || {}; const tests = ((D.cfg || {}).tests || []); const st = X.bySec.get(x.sec) || []; const sc2 = D.scores || {};
+      const unrec = tests.filter(t => st.some(s => (sc2[t.id] || {})[s.id] === undefined || (sc2[t.id] || {})[s.id] === "")).length;
+      /* the class average over the recorded tests (each student: his marks ÷ the maxima of the tests he sat) */
+      const pcs = st.map(s => { let a = 0, m = 0; for (const t of tests) { const v = (sc2[t.id] || {})[s.id]; if (v === undefined || v === "" || v === "ع") continue; a += v === "غ" ? 0 : +v || 0; m += +t.max || 0; } return m ? a / m * 100 : null; }).filter(v => v != null);
+      const avg = pcs.length ? Math.round(pcs.reduce((p, q) => p + q, 0) / pcs.length * 10) / 10 : null;
+      return { id, subj: x.subj, sec: x.sec, secLabel: x.secLabel, grade: x.grade, teachers: x.teachers, n: st.length, tests: tests.length, unrec, avg, low: pcs.filter(v => v < G.yellow).length, status: D.status || "draft", locked: !!D.locked, updatedAt: D.updatedAt || "", ssLast: (D.ssN || []).slice(-1)[0] || null }; });
+    return json({ admin: X.admin, sups, me: sc.me, books }); }
+  if (p === "/api/gb/ssnote") { const id = String(b.id || ""); const inS = X.admin || (X.ss && gbSSBooks(X.books, X.ss).includes(id)); if (!inS || !X.books.get(id)) return gbDeny();
+    const res = ["note", "reviewed", "revise"].includes(b.res) ? b.res : "note"; const text = gbS(b.text, 1500); if (!text && res === "note") return bad("text", 400);
+    const B = await gbGetBook(env, X, id); B.ssN = [...(B.ssN || []), { by, at: now, text, res, sup: !X.admin }];
+    if (res === "revise" && B.status === "pending") B.status = "draft";
+    await gbPutBook(env, id, B); await log(B, "*", "ss", "", res, "ملاحظة المشرف التخصصي");
+    if (B.meta.teachers.length) await notifyUsers(env, { src: "gbb/" + id, ev: "note", key: "gbss:" + id + ":" + now, title: "📒 ملاحظة المشرف التخصصي", body: `${by} على سجل ${B.meta.subj} – ${B.meta.secLabel}: ${res === "revise" ? "أُعيد للتعديل. " : res === "reviewed" ? "تمت المراجعة. " : ""}${text}`.slice(0, 300), url: "#gb-b-" + id, kind: "gb" }, { names: B.meta.teachers }).catch(() => {});
+    return json({ ok: true, ssN: B.ssN.slice(-6), status: B.status }); }
+  /* the administration previews exactly what a parent sees */
+  if (p === "/api/gb/parent") { if (!X.admin) return gbDeny(); const r = await gbParent(env, { fam: { sids: [String(b.sid || "")] } }, { ...G, parentOn: true }, p); const j = await r.json(); return json({ ...j, preview: true, realOn: G.parentOn }); }
   if (p === "/api/gb/carry") { const sid = String(b.sid || ""), to = String(b.to || ""), from = String(b.from || ""); if (!canBook(to)) return gbDeny(); const B = await gbGetBook(env, X, to); if (!editable(B)) return bad("locked", 423);
     if (!studsOf(B.meta.sec).some(s => s.id === sid)) return bad("student", 404); if (!from.endsWith("_" + gbH(B.meta.subj)) || from === to) return bad("from", 400);
     const F = (await getDoc(env, "gbb/" + from).catch(() => null)) || {}; const FS = F.scores || {}, FC = F.cfg || {};
@@ -3116,6 +3252,7 @@ export default {
         if (p.startsWith("/api/pln/")) return await handlePln(req, env, ctx, p);
         if (p.startsWith("/api/qn/")) return await handleQN(req, env, ctx, p);
         if (p.startsWith("/api/gb/")) return await handleGB(req, env, ctx, p);
+    if (p === "/api/ntf/sync") { const u = await who(req, env); if (u.badTok || !(u.tok && u.tok.id)) return json({ removed: 0 }); return json(await ntfValidateFeed(env, String(u.tok.id), await ntfCtx(env))); }
         if (p === "/api/login") return await handleLogin(req, env);
         if (p === "/api/import") return await handleImport(req, env);
         if (p === "/api/acct") return await handleAcct(req, env);
