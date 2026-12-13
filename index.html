@@ -1299,6 +1299,15 @@ body.on-admin.side-open .shell{grid-template-columns:262px minmax(0,1fr)}
 .ub-me{position:relative}
 .ub-av{all:unset;box-sizing:border-box;width:44px;height:44px;border-radius:50%;overflow:hidden;cursor:pointer;display:grid;place-items:center;background:linear-gradient(135deg,#123885,#17a9d9);color:#fff;font-weight:800;font-size:1.1rem;box-shadow:0 0 0 2px var(--ds-surface,#fff),0 0 0 4px #17a9d955}
 .ub-av img{width:100%;height:100%;object-fit:cover}
+.ub-here{position:relative}.uh-btn{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;cursor:pointer;padding:4px 10px 4px 6px;border-radius:999px;border:1px solid var(--ds-line,#e2e8f0);background:#fff;min-height:44px}.uh-btn:hover{box-shadow:0 4px 14px rgba(15,105,178,.12)}
+.uh-st{display:flex;flex-direction:row-reverse}.uh-av{position:relative;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#123885,#17a9d9);color:#fff;font-weight:800;font-size:.72rem;border:2px solid #fff;margin-inline-start:-9px;flex:none;letter-spacing:-.5px}.uh-st .uh-av:last-child{margin-inline-start:0}
+.uh-av img{width:100%;height:100%;object-fit:cover;border-radius:50%}.uh-av.on::after{content:"";position:absolute;bottom:-1px;inset-inline-end:-1px;width:10px;height:10px;border-radius:50%;background:#22c55e;border:2px solid #fff}.uh-av.more{background:#e2e8f0;color:#334155}.uh-av.none{background:#f1f5f9;color:#94a3b8}
+.uh-tx{display:grid;line-height:1.1}.uh-tx small{font-size:.68rem;color:#64748b;font-weight:700}.uh-tx b{font-size:1rem;color:#17347e}
+.uh-pop{position:absolute;top:calc(100% + 8px);inset-inline-start:0;z-index:60;width:min(360px,92vw);max-height:70vh;overflow:auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 18px 40px rgba(15,23,42,.18);padding:8px}
+.uh-h{display:flex;justify-content:space-between;align-items:baseline;padding:4px 6px 8px;border-bottom:1px solid #eef2f7;margin-bottom:4px}.uh-h small{color:#94a3b8;font-size:.7rem}
+.uh-row{display:flex;gap:10px;align-items:center;padding:6px;border-radius:10px}.uh-row:hover{background:#f8fbff}.uh-row .uh-av{width:38px;height:38px;margin:0;font-size:.8rem}.uh-row.off{opacity:.6}.uh-who{display:grid;flex:1;min-width:0}.uh-who small{color:#64748b;font-size:.74rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.uh-when{display:grid;justify-items:end;font-size:.7rem;color:#64748b}
+.uh-sub{font-size:.74rem;font-weight:800;color:#94a3b8;padding:8px 6px 2px}
+@media(max-width:760px){.uh-tx{display:none}.uh-btn{padding:3px;min-height:40px}.uh-st .uh-av:nth-child(n+3){display:none}}
 .ub-id{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;cursor:pointer;border:1px solid var(--ds-line,#e2e8f0);border-radius:999px;padding:3px 4px 3px 10px;background:var(--ds-surface,#fff);max-width:260px;transition:background .15s,border-color .15s}
 .ub-id:hover,.ub-id[aria-expanded="true"]{background:var(--ds-raised,#f1f5f9);border-color:var(--ds-line-2,#cbd5e1)}.ub-id:focus-visible{outline:2px solid #17a9d9;outline-offset:2px}
 .ub-id .ub-av{width:40px;height:40px;font-size:1rem;flex:none;cursor:inherit;letter-spacing:-.5px}
@@ -10647,6 +10656,31 @@ const ubTokId=()=>{ try{ return (window.andalusTokId&&window.andalusTokId())||""
   addEventListener("hashchange",off); })();
 const ubIni=n=>{ const w=String(n||"").replace(/^(ولي أمر|أ\.|د\.|م\.)\s*/,"").trim().split(/\s+/).filter(x=>x&&!/^(أ\.|د\.|م\.|بن|ابن|عبد)$/.test(x)); const f=x=>x.replace(/^ال(?=..)/,"")[0]; return w.length?f(w[0])+(w.length>1?" "+f(w[w.length-1]):""):"؟"; };
 const ubAvHTML=(ph,nm)=>ph?`<img src="${ph}" alt="">`:`<span>${esc(ubIni(nm))}</span>`;
+
+/* ===== «المتواجدون الآن»: every staff page says «I am here» each minute; the administration sees, at the top of the page, who is on the platform ===== */
+(()=>{ const dev=()=>matchMedia("(max-width:760px)").matches||/iPhone|Android|Mobile/i.test(navigator.userAgent)?"m":"d";
+  const pageOf=()=>{ const r=String(location.hash||"#home").slice(1).split(/[-~?]/)[0]||"home"; const a=document.querySelector(`nav a[href="#${r}"]`); return (a&&a.textContent.replace(/\s+/g," ").trim())||({home:"الرئيسية",me:"حسابي",ntf:"الإشعارات"})[r]||r; };
+  let lastSent=0, lastPage="";
+  const beat=force=>{ if(!window.andalusTokId||!window.andalusTokId()||!window.andalusApi) return; let st=false; try{ st=isStaff()||!!S.admin; }catch(e){} if(!st||document.visibilityState!=="visible") return;
+    const pg=pageOf(); if(!force&&Date.now()-lastSent<55e3&&pg===lastPage) return; lastSent=Date.now(); lastPage=pg; window.andalusApi("/api/here",{page:pg,dev:dev()}).catch(()=>{}); };
+  setInterval(()=>beat(false),4e3); setTimeout(()=>beat(true),1500); addEventListener("hashchange",()=>setTimeout(()=>beat(false),400)); document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") beat(true); });
+  window.platHereBye=()=>{ try{ window.andalusApi&&window.andalusApi("/api/here",{bye:true}).catch(()=>{}); }catch(e){} };
+  /* the administration: a row of circles at the top, and the list behind it */
+  const ago=(iso,now)=>{ const m=Math.max(0,Math.round(((now||Date.now())-Date.parse(iso))/60e3)); return m<1?"الآن":m<60?`${m} د`:`${Math.floor(m/60)} س ${m%60?m%60+" د":""}`.trim(); };
+  const av=x=>`<span class="uh-av${x.on?" on":""}" title="${esc(x.n)}">${x.photo?`<img src="${blob(x.photo)}" alt="">`:`<span>${esc(ubIni(x.n))}</span>`}</span>`;
+  let D=null, busy=false;
+  const draw=()=>{ const tools=document.querySelector("#ubar .ub-tools"); if(!tools) return; let el=document.getElementById("ubHere");
+    if(!S.admin){ el&&el.remove(); return; }
+    if(!el){ tools.insertAdjacentHTML("afterbegin",`<div class="ub-here" id="ubHere"><button type="button" class="uh-btn" id="uhBtn" aria-haspopup="dialog" aria-expanded="false"></button><div class="uh-pop" id="uhPop" hidden></div></div>`); el=document.getElementById("ubHere");
+      const btn=el.querySelector("#uhBtn"), pop=el.querySelector("#uhPop"); btn.onclick=e=>{ e.stopPropagation(); pop.hidden=!pop.hidden; btn.setAttribute("aria-expanded",pop.hidden?"false":"true"); if(!pop.hidden) load(); };
+      document.addEventListener("click",e=>{ if(!e.target.closest("#ubHere")){ pop.hidden=true; btn.setAttribute("aria-expanded","false"); } }); }
+    const on=(D&&D.on)||[], rec=(D&&D.recent)||[];
+    el.querySelector("#uhBtn").innerHTML=`<span class="uh-st">${on.slice(0,5).map(av).join("")}${on.length>5?`<span class="uh-av more"><span>+${on.length-5}</span></span>`:""}${on.length?"":'<span class="uh-av none"><span>0</span></span>'}</span><span class="uh-tx"><small>متواجدون الآن</small><b>${on.length}</b></span>`;
+    el.querySelector("#uhBtn").setAttribute("aria-label",`المتواجدون الآن على المنصة: ${on.length}`);
+    const row=x=>`<div class="uh-row${x.on?"":" off"}">${av(x)}<div class="uh-who"><b>${esc(x.n)}</b><small>${esc(x.role||"")}${x.page?` • ${esc(x.page)}`:""}</small></div><div class="uh-when"><small>${(()=>{ const a=ago(x.on?x.since:x.at,D.now); return x.on?(a==="الآن"?"دخل الآن":"منذ "+a):(a==="الآن"?"خرج الآن":"آخر ظهور قبل "+a); })()}</small><span>${x.dev==="m"?"📱":"💻"}</span></div></div>`;
+    el.querySelector("#uhPop").innerHTML=`<div class="uh-h"><b>المتواجدون الآن على المنصة</b><small>يتحدّث كل نصف دقيقة</small></div>${on.length?on.map(row).join(""):'<div class="small muted" style="padding:8px">لا أحد متصل الآن غيرك.</div>'}${rec.length?`<div class="uh-sub">قبل قليل (آخر 30 دقيقة)</div>${rec.map(row).join("")}`:""}`; };
+  const load=async()=>{ if(busy||!S.admin||document.visibilityState!=="visible") { draw(); return; } busy=true; try{ D=await window.andalusApi("/api/here/list",{}); }catch(e){} busy=false; draw(); };
+  setInterval(load,30e3); setTimeout(load,3000); setInterval(draw,3000); })();
 /* the person signed in, for every section of the platform: name, photo, role (read only) */
 window.platMe=()=>({ name:ubName(), photo:ubPhoto(), role:(S.ubProf&&S.ubProf.role)||"", nick:(S.ubProf&&S.ubProf.nick)||"" });
 async function ubLoadProf(){ const tid=ubTokId(); S.ubTid=tid; if(!tid){ S.ubProf=null; ubRefresh(true); return; }
@@ -10705,7 +10739,7 @@ function buildUserBar(){
     <a class="ub-school" href="#home">${logo?`<img src="${logo}" alt="شعار مدارس الأندلس الأهلية">`:""}<span>المرحلة المتوسطة</span></a></div></div></div>`);
   const pop=document.getElementById("ubPop");
   /* one sign-out for every account type, inside the account menu */
-  document.getElementById("ubOut").onclick=()=>{ pop.hidden=true; const adm=!!S.admin; const sess=!!S.session||!!(window.andalusTokId&&window.andalusTokId());
+  document.getElementById("ubOut").onclick=()=>{ pop.hidden=true; try{ window.platHereBye&&window.platHereBye(); }catch(e){} const adm=!!S.admin; const sess=!!S.session||!!(window.andalusTokId&&window.andalusTokId());
     if(sess){ try{ acctLogout(); }catch(e){} } try{ window.andalusDropFam&&window.andalusDropFam(); }catch(e){}
     if(adm&&window.platAdminOut){ window.platAdminOut(); return; } if(!sess){ location.hash="#login"; } };
   const btn=document.getElementById("ubAv"); const setOpen=o=>{ pop.hidden=!o; btn.setAttribute("aria-expanded",o?"true":"false"); };
@@ -13367,7 +13401,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="145";
+const PLAT_VER="146";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];

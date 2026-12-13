@@ -9,7 +9,7 @@ const LV = { view: 0, interact: 1, admin: 2 };
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
 /* official (external) registration reports: each family writes its own; reviews are admin-only (readable by status id) */
 /* family contact map: the public directory, and each family's own message thread (staff read and reply) */
-RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
+RULES.push(["wpsubcfg/sup", "interact", "admin"], ["here", "admin", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
 RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"], ["pmsg", "admin", "admin"], ["pmcfg", "admin", "admin"]);
 RULES.push(["rtpl", "admin", "admin"], ["extreg", "admin", "admin"], ["extreg/{self}", "view", "view"], ["extrev", "view", "admin"]);
 RULES.push(...CHESS_RULES.map(([p, r, w]) => [p ? "chess/t/" + p : "chess", r, w]));
@@ -3207,6 +3207,31 @@ async function handleQN(req, env, ctx, p) {
    Name, role, phone and linked children always come from the school's records and cannot be changed here. ---------- */
 RULES.push(["uprof", "admin", "admin"]);
 const PROF_ROLE = { teacher: "معلم", supervisor: "مشرف تربوي", principal: "مدير المدرسة", deputy: "وكيل المدرسة", admin: "إداري", coordinator: "منسق", staff: "موظف", subjsup: "مشرف تخصصي" };
+/* =====================================================================================================
+   «المتواجدون الآن»: each signed-in staff page says «I am here» every minute while it is open (here/<feed id>);
+   the administration sees who is on the platform now (photo or initials, since when, which section).  admin-only collection.
+   ===================================================================================================== */
+async function handleHere(req, env, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401); const t = u.tok || {};
+  const b = await req.json().catch(() => ({})); const now = Date.now(), iso = new Date(now).toISOString();
+  if (p === "/api/here") {
+    if (u.fam || u.level < LV.interact || !t.id) return json({ ok: false });
+    const key = String(t.id).replace(/[^\w-]/g, "").slice(0, 60); const id = "here/" + key; const cur = (await getDoc(env, id).catch(() => null)) || {};
+    if (b.bye) { if (cur.at) await upsert(env, [{ id, col: "here", data: { ...cur, out: iso }, updated_at: iso }]); return json({ ok: true }); }      /* signed out: no longer «now», still in «a little while ago» */
+    const last = Date.parse(cur.at || "") || 0; const page = String(b.page || "").replace(/[<>]/g, "").slice(0, 60), dev = b.dev === "m" ? "m" : "d";
+    if (now - last < 40e3 && cur.page === page) return json({ ok: true, same: true });          /* at most one write a minute per person */
+    let role = cur.role || "", aid = String(t.aid || ""); if (!role || cur.aid !== aid) { const a = aid ? await getDoc(env, "accts/" + aid.replace(/[^\w-]/g, "")).catch(() => null) : null; role = t.r === "admin" ? "الإدارة" : (a && (PROF_ROLE[a.role] || a.role)) || "منسوب المدرسة"; }
+    await upsert(env, [{ id, col: "here", data: { n: t.n === "staff" ? "منسوب المدرسة" : String(t.n || "").slice(0, 80), role, aid, admin: u.level >= LV.admin, page, dev, at: iso, since: now - last > 10 * 60e3 ? iso : (cur.since || iso) }, updated_at: iso }]);
+    return json({ ok: true }); }
+  /* the list: the administration only */
+  if (u.level < LV.admin) return bad("forbidden", 403);
+  const rows = (await sbRows(env, "col", ["here"], "id,data")).map(r => ({ key: r.id.slice(5), ...(r.data || {}) })).filter(x => x.at && now - Date.parse(x.at) < 30 * 60e3);
+  const ph = new Map((await sbRows(env, "id", rows.map(x => "uprof/" + x.key), "id,data")).map(r => [r.id.slice(6), (r.data || {}).photo || ""]));
+  const me = String(t.id || "");
+  const out = rows.filter(x => x.key !== me).map(x => ({ n: x.n, role: x.role, page: x.page, dev: x.dev, admin: !!x.admin, since: x.since, at: x.out || x.at, on: now - Date.parse(x.at) < 150e3 && !x.out, photo: ph.get(x.key) || "" }))
+    .sort((a, c) => (c.on - a.on) || String(c.at).localeCompare(String(a.at)));
+  return json({ now, on: out.filter(x => x.on), recent: out.filter(x => !x.on) });
+}
 async function handleProf(req, env) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   const t = u.tok; if (!t) return bad("forbidden", 403);
@@ -3268,7 +3293,8 @@ export default {
         if (p === "/api/pm") return await handlePM(req, env, ctx);
         if (p === "/api/upload") return await handleUpload(req, env);
         if (p === "/api/prof") return await handleProf(req, env);
-        if (p === "/api/time") return json({ now: Date.now() });   /* one clock for everyone (Saudi time is computed from it) */
+        if (p === "/api/time") return json({ now: Date.now() });
+        if (p === "/api/here" || p === "/api/here/list") return await handleHere(req, env, p);   /* one clock for everyone (Saudi time is computed from it) */
         return bad("not found", 404);
       }
       return env.ASSETS.fetch(req);
