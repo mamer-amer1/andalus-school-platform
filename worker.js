@@ -3,7 +3,7 @@
 // Secrets (Cloudflare → Settings → Variables and Secrets): SUPABASE_SECRET, ADMIN_PASSWORD, STAFF_PASSWORD
 // Plain var (wrangler.jsonc): SUPABASE_URL
 
-const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"]];
+const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
 /* «شطرنج أندلس» lives under chess/… with the rules it had on Claude ("owner" → platform admin). */
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
@@ -2452,7 +2452,7 @@ async function qnCfg(env) {
     hideTeachers: Array.isArray(c.hideTeachers) ? c.hideTeachers : [], logToParents: c.logToParents !== false, parentMsg: c.parentMsg !== false, remindDays: +c.remindDays || 14,
     board: { on: true, names: "full", grade: true, ...(c.board || {}) }, periods: Array.isArray(c.periods) ? c.periods : [], comp: c.comp || { name: "المسابقة القرآنية السنوية", on: true },
     cycle: { type: QN_CYC.includes((c.cycle || {}).type) ? c.cycle.type : "2week", days: +((c.cycle || {}).days) || 14, start: (c.cycle || {}).start || "" }, desc: c.desc || "", descPar: c.descPar || "",
-    tpl: c.tpl || "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)), updatedAt: c.updatedAt || "" };
+    tpl: c.tpl || "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)), bgOp: Math.max(10, Math.min(100, c.bgOp == null ? 45 : +c.bgOp)), updatedAt: c.updatedAt || "" };
 }
 /* the evaluation cycle the school sets: each student is evaluated once in every window */
 const QN_CYC = ["week", "2week", "month", "days", "term"];
@@ -2535,6 +2535,167 @@ function qnEnrCalc(e, c) {
   const C = c.cert || {}; e.certOk = e.attPct >= (+C.att || 0) && (!(c.post || []).length || (+e.post || 0) >= (+C.post || 0)) && ["paid", "free", "waived"].includes(e.payState);
   return e;
 }
+/* =====================================================================================================
+   «سجل متابعة الطالب والتحصيل الدراسي» (gb)
+   One log per class + subject («كتاب»), found from the in-person timetable: a teacher sees only the classes/subjects the timetable
+   gives him (it follows timetable changes by itself); the administration sees all. Families: not in this phase.
+   gbb/<book>            settings (evaluation items, tests, tasks, calculation groups) + all marks {col:{sid:v}} + notes + status
+   gbd/<book>_<date>_<p> one period: absences, participation, behaviour (negative / positive)
+   gblog/<time>          every change of a mark: old, new, who, when, why (restorable)
+   gbpre/<owner>_<id>    saved «طرق الاحتساب المعتمدة» (a teacher's own, or the school's)                                     */
+const GB_BEH = ["سلوك غير لائق", "النوم أثناء الحصة", "عدم الانتباه", "عدم حل ورقة العمل", "التأخر عن الحصة", "التأخر في الحمام", "التحدث بكلام غير لائق", "عدم المشاركة أثناء الحصة"];
+const GB_POS = ["متعاون مع زملائه", "ملتزم بالتعليمات", "مبادر في المشاركة", "يساعد الآخرين", "يحافظ على نظافة الفصل", "يتميز بالانضباط", "ينجز المهام بإتقان"];
+const GB_METH = ["sum", "avg", "max", "last", "top2", "top2avg", "droplow", "weighted"];
+const gbH = s => { let h = 5381; for (const ch of nName(s)) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0; return h.toString(36); };
+const gbBookId = (sec, subj) => String(sec).replace(/[^\w-]/g, "") + "_" + gbH(subj);
+const gbS = (v, n) => String(v == null ? "" : v).replace(/[<>]/g, "").slice(0, n || 120).trim();
+const gbNum = (v, lo, hi, d) => { const x = +v; return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
+const gbId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+/* the default evaluation items – every one renamable, hideable, re-orderable; marks are kept under the item's id, never its name */
+const GB_DEF_ITEMS = () => [
+  { id: "part", kind: "part", name: "المشاركة", max: 10, on: true },
+  { id: "hw", kind: "hw", name: "الواجبات", max: 10, on: true, sub: [{ id: "book", name: "واجبات الكتاب", max: 5 }, { id: "cls", name: "واجبات كلاسيرا", max: 5 }] },
+  { id: "tasks", kind: "tasks", name: "المهام الأدائية", max: 20, on: true },
+  { id: "tests", kind: "tests", name: "الاختبارات", max: 60, on: true }];
+async function gbCfg(env) { const c = (await getDoc(env, "gbcfg/main").catch(() => null)) || {};
+  return { green: gbNum(c.green, 1, 100, 80), yellow: gbNum(c.yellow, 0, 99, 60), absWarn: gbNum(c.absWarn, 1, 99, 3), behWarn: gbNum(c.behWarn, 1, 99, 3), decimals: gbNum(c.decimals, 0, 3, 2) }; }
+/* who is asking and which logs he may open – rebuilt from the timetable on every request */
+async function gbCtx(env, u) {
+  const T = await exTT(env); const name = (u.tok && u.tok.n) || ""; const admin = u.level >= LV.admin, staff = u.level >= LV.interact && !u.fam;
+  const studs = (await sbRows(env, "col", ["students"], "id,data")).map(r => { const d = r.data || {}; return { id: r.id.split("/").pop(), name: d.name || "", sec: secOf(d), sid2: d.sid || d.nid || d.no || "", archived: !!d.archived }; }).filter(s => s.name && !s.archived && s.sec);
+  const books = new Map();
+  for (const s of T.secs) (s.days || []).forEach((row, d) => (row || []).forEach((c, p) => { if (!c || !c.s || !c.t) return; if (T.dayPeriods[d] != null && p >= +T.dayPeriods[d]) return;
+    const subj = String(c.s).trim(); if (/^(نشاط|فسحة|صلاة|ريادة)$/.test(nName(subj))) return; const id = gbBookId(s.id, subj);
+    const b = books.get(id) || { id, sec: s.id, secLabel: s.label || s.id, grade: s.grade, subj, teachers: [], slots: [] }; if (!b.teachers.some(t => exSameName(t, c.t))) b.teachers.push(String(c.t)); b.slots.push({ d, p, t: String(c.t) }); books.set(id, b); }));
+  const mine = new Set(); for (const b of books.values()) if (admin || (staff && b.teachers.some(t => exSameName(t, name)))) mine.add(b.id);
+  const bySec = new Map(); studs.forEach(s => { (bySec.get(s.sec) || bySec.set(s.sec, []).get(s.sec)).push(s); }); for (const L of bySec.values()) L.sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  return { T, admin, staff, name: admin && (!name || name === "staff") ? "الإدارة" : name, books, mine, bySec, studs };
+}
+async function gbGetBook(env, X, id) { const meta = X.books.get(id); if (!meta) return null; const d = (await getDoc(env, "gbb/" + id).catch(() => null)) || {};
+  const cfg = d.cfg || {}; return { ...d, meta, cfg: { items: Array.isArray(cfg.items) && cfg.items.length ? cfg.items : GB_DEF_ITEMS(), tests: cfg.tests || [], tasks: cfg.tasks || [], groups: cfg.groups || [], partFrom: cfg.partFrom || "", partTo: cfg.partTo || "" }, scores: d.scores || {}, notes: d.notes || {}, status: d.status || "draft", locked: !!d.locked }; }
+async function gbPutBook(env, id, B) { await qnPut(env, "gbb", id, { sec: B.meta.sec, subj: B.meta.subj, cfg: B.cfg, scores: B.scores, notes: B.notes, status: B.status, locked: B.locked, lockAt: B.lockAt || "", deadline: B.deadline || "", by: B.by || "", subAt: B.subAt || "", apprBy: B.apprBy || "", apprAt: B.apprAt || "" }); }
+async function gbPrefix(env, col, prefix) { const r = await sb(env, `/rest/v1/app_docs?select=id,data&col=eq.${col}&id=like.${encodeURIComponent(col + "/" + prefix)}*&order=id.asc&limit=20000`); if (!r.ok) return [];
+  return (await r.json()).filter(x => x.id.startsWith(col + "/" + prefix)).map(x => ({ ...(x.data || {}), _id: x.id.split("/").pop() })); }
+/* cleaning a saved configuration: ids stay, names/marks are checked, totals cannot exceed their item */
+function gbCleanCfg(c, old) {
+  const items = (Array.isArray(c.items) ? c.items : []).slice(0, 30).map(x => ({ id: gbS(x.id, 24).replace(/[^\w-]/g, "") || gbId(), kind: ["part", "hw", "tasks", "tests", "man"].includes(x.kind) ? x.kind : "man", name: gbS(x.name, 60) || "عنصر", max: gbNum(x.max, 0, 1000, 10), on: x.on !== false,
+    sub: x.kind === "hw" ? (Array.isArray(x.sub) ? x.sub : []).slice(0, 6).map(s => ({ id: gbS(s.id, 24).replace(/[^\w-]/g, "") || gbId(), name: gbS(s.name, 60) || "واجب", max: gbNum(s.max, 1, 100, 5) })) : undefined }));
+  const seen = new Set(); for (const x of items) { if (seen.has(x.id)) x.id = gbId(); seen.add(x.id); }
+  const tests = (Array.isArray(c.tests) ? c.tests : []).slice(0, 80).map(t => ({ id: gbS(t.id, 24).replace(/[^\w-]/g, "") || gbId(), name: gbS(t.name, 60) || "اختبار", type: gbS(t.type, 30) || "قصير", max: gbNum(t.max, 0.5, 1000, 20), date: /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") ? t.date : "" }));
+  const tn = new Set(); for (const t of tests) { const k = nName(t.name); if (tn.has(k)) return { err: "dupTest", name: t.name }; tn.add(k); }
+  const tIds = new Set(tests.map(t => t.id));
+  const tasks = (Array.isArray(c.tasks) ? c.tasks : []).slice(0, 40).map(t => ({ id: gbS(t.id, 24).replace(/[^\w-]/g, "") || gbId(), name: gbS(t.name, 80) || "مهمة", pts: gbNum(t.pts, 0, 1000, 1) }));
+  const tItem = items.find(x => x.kind === "tasks"); if (tItem && tasks.reduce((a, t) => a + t.pts, 0) > tItem.max + 1e-9) return { err: "tasksOver", max: tItem.max };
+  const groups = (Array.isArray(c.groups) ? c.groups : []).slice(0, 20).map(g => ({ id: gbS(g.id, 24).replace(/[^\w-]/g, "") || gbId(), name: gbS(g.name, 60) || "مجموعة", method: GB_METH.includes(g.method) ? g.method : "avg", target: g.target === "" || g.target == null ? null : gbNum(g.target, 0, 1000, 20),
+    tests: (Array.isArray(g.tests) ? g.tests : []).filter(id => tIds.has(id)), excl: (Array.isArray(g.excl) ? g.excl : []).filter(id => tIds.has(id)), w: Object.fromEntries(Object.entries(g.w || {}).filter(([k]) => tIds.has(k)).map(([k, v]) => [k, gbNum(v, 0, 100, 1)])), preset: gbS(g.preset, 40) }));
+  const gItem = items.find(x => x.kind === "tests"); const gSum = groups.reduce((a, g) => a + (g.target || 0), 0); if (gItem && gItem.on && groups.length && gSum > gItem.max + 1e-9) return { err: "groupsOver", max: gItem.max };
+  return { cfg: { items, tests, tasks, groups, partFrom: /^\d{4}-\d{2}-\d{2}$/.test(c.partFrom || "") ? c.partFrom : "", partTo: /^\d{4}-\d{2}-\d{2}$/.test(c.partTo || "") ? c.partTo : "" } };
+}
+/* one mark: "" (not recorded) • a number within the column's maximum • «غ» absent (counts 0) • «ع» excused (not counted) */
+function gbCellOk(B, col, v) {
+  if (v === "" || v == null) return { v: "" };
+  const t = B.cfg.tests.find(x => x.id === col); const hw = col.startsWith("hw:") ? ((B.cfg.items.find(x => x.kind === "hw") || {}).sub || []).find(s => "hw:" + s.id === col) : null;
+  const task = col.startsWith("task:") ? B.cfg.tasks.find(x => "task:" + x.id === col) : null; const man = col.startsWith("man:") ? B.cfg.items.find(x => "man:" + x.id === col && x.kind === "man") : null;
+  if (task) return { v: v === true || v === 1 || v === "1" ? 1 : v === 0 || v === "0" || v === false ? 0 : "" };
+  if (t && (v === "غ" || v === "ع")) return { v };
+  const mx = t ? t.max : hw ? hw.max : man ? man.max : col === "part" ? ((B.cfg.items.find(x => x.kind === "part") || {}).max || 10) : null; if (mx == null) return { err: "col" };
+  const x = +String(v).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫", "."); if (!Number.isFinite(x) || x < 0) return { err: "num" }; if (x > mx + 1e-9) return { err: "over", max: mx };
+  return { v: Math.round(x * 1000) / 1000 };
+}
+const gbDeny = () => bad("forbidden", 403);
+async function handleGB(req, env, ctx, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401); if (u.level < LV.interact || u.fam) return gbDeny();
+  const b = await req.json().catch(() => ({})); const now = new Date().toISOString(); const X = await gbCtx(env, u); const G = await gbCfg(env);
+  const canBook = id => X.mine.has(id); const by = X.name || "—";
+  const studsOf = sec => (X.bySec.get(sec) || []).map(s => ({ id: s.id, name: s.name, no: s.sid2 }));
+  const editable = B => X.admin || (!B.locked && B.status !== "approved");
+  const log = async (B, sid, col, oldV, newV, why) => { const id = now.replace(/\D/g, "").slice(0, 17) + Math.random().toString(36).slice(2, 6);
+    await qnPut(env, "gblog", id, { book: B.meta.id, sec: B.meta.sec, subj: B.meta.subj, sid, col, old: oldV === undefined ? "" : oldV, nv: newV, by, at: now, why: gbS(why, 200) }); };
+  if (p === "/api/gb/me") {
+    const today = exToday(), d = exDayIdx(today); const L = [...X.mine].map(id => X.books.get(id)).sort((a, c) => a.subj.localeCompare(c.subj, "ar") || a.sec.localeCompare(c.sec, undefined, { numeric: true }));
+    const docs = await sbRows(env, "id", L.map(x => "gbb/" + x.id), "id,data"); const dm = new Map(docs.map(r => [r.id.slice(4), r.data || {}]));
+    const books = L.map(x => { const D = dm.get(x.id) || {}; const tests = ((D.cfg || {}).tests || []); const n = (X.bySec.get(x.sec) || []).length;
+      const unrec = tests.filter(t => { const col = (D.scores || {})[t.id] || {}; return (X.bySec.get(x.sec) || []).some(s => col[s.id] === undefined || col[s.id] === ""); }).length;
+      return { id: x.id, sec: x.sec, secLabel: x.secLabel, subj: x.subj, teachers: x.teachers, n, tests: tests.length, unrec, status: D.status || "draft", locked: !!D.locked, updatedAt: D.updatedAt || "" }; });
+    const todayP = []; if (X.T.schoolDays.includes(d)) for (const x of L) x.slots.filter(s => s.d === d && (X.admin ? true : exSameName(s.t, X.name))).forEach(s => { const P = ((X.T.dayTimes || {})[d] || [])[s.p] || (X.T.periods || [])[s.p] || []; todayP.push({ p: s.p, from: P[0] || "", to: P[1] || "", book: x.id, sec: x.sec, secLabel: x.secLabel, subj: x.subj }); });
+    todayP.sort((a, c) => a.p - c.p);
+    /* today's records already made (to show what is done) */
+    const done = today ? new Set((await Promise.all(L.map(x => gbPrefix(env, "gbd", x.id + "_" + today + "_")))).flat().map(r => r._id)) : new Set();
+    todayP.forEach(t => { t.done = done.has(t.book + "_" + today + "_" + t.p); });
+    const students = X.admin ? X.studs.map(s => ({ id: s.id, name: s.name, sec: s.sec, no: s.sid2 })) : [...new Set(L.map(x => x.sec))].flatMap(sec => studsOf(sec).map(s => ({ ...s, sec })));
+    return json({ role: { admin: X.admin, name: X.name }, today, day: d, books, todayP: X.admin ? [] : todayP, students, beh: GB_BEH, pos: GB_POS, cfg: G, secLabels: Object.fromEntries(X.T.secs.map(s => [s.id, s.label || s.id])) });
+  }
+  if (p === "/api/gb/book") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny(); const B = await gbGetBook(env, X, id);
+    const days = await gbPrefix(env, "gbd", id + "_");
+    return json({ book: { id, sec: B.meta.sec, secLabel: B.meta.secLabel, subj: B.meta.subj, teachers: B.meta.teachers, cfg: B.cfg, scores: B.scores, notes: B.notes, status: B.status, locked: B.locked, deadline: B.deadline || "", apprBy: B.apprBy || "", apprAt: B.apprAt || "" }, students: studsOf(B.meta.sec), days, editable: editable(B), admin: X.admin }); }
+  if (p === "/api/gb/cfg") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny(); const B = await gbGetBook(env, X, id); if (!editable(B)) return bad("locked", 423);
+    const r = gbCleanCfg(b.cfg || {}, B.cfg); if (r.err) return json({ error: r.err, ...r }, 400);
+    /* removed tests/tasks keep their marks in the log only if confirmed: a deleted test's column is dropped from the marks */
+    const keep = new Set([...r.cfg.tests.map(t => t.id), ...r.cfg.tasks.map(t => "task:" + t.id), "part", ...r.cfg.items.filter(x => x.kind === "man").map(x => "man:" + x.id), ...((r.cfg.items.find(x => x.kind === "hw") || {}).sub || []).map(s => "hw:" + s.id)]);
+    for (const col of Object.keys(B.scores)) if (!keep.has(col)) { const had = Object.values(B.scores[col] || {}).filter(v => v !== "" && v != null).length; if (had && !b.confirmDrop) return json({ error: "dropMarks", col, n: had }, 409); if (had) await log(B, "*", col, "(عمود محذوف)", "", "حذف عمود من السجل"); delete B.scores[col]; }
+    B.cfg = r.cfg; B.by = by; await gbPutBook(env, id, B); return json({ ok: true, cfg: B.cfg }); }
+  if (p === "/api/gb/cells") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny(); const B = await gbGetBook(env, X, id); if (!editable(B)) return bad("locked", 423);
+    const sids = new Set(studsOf(B.meta.sec).map(s => s.id)); const errs = []; let n = 0;
+    for (const c of (Array.isArray(b.cells) ? b.cells : []).slice(0, 3000)) { const col = String(c.c || ""), sid = String(c.sid || ""); if (!sids.has(sid)) { errs.push({ sid, col, err: "student" }); continue; }
+      const r = gbCellOk(B, col, c.v); if (r.err) { errs.push({ sid, col, err: r.err, max: r.max }); continue; }
+      const m = B.scores[col] = B.scores[col] || {}; const old = m[sid] === undefined ? "" : m[sid]; if (old === r.v) continue;
+      if (r.v === "") delete m[sid]; else m[sid] = r.v; n++; await log(B, sid, col, old, r.v, b.why); }
+    if (n) { if (B.status === "complete" && !X.admin) B.status = "draft"; B.by = by; await gbPutBook(env, id, B); }
+    return json({ ok: true, n, errs, scores: B.scores }); }
+  if (p === "/api/gb/notes") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny(); const B = await gbGetBook(env, X, id); const sid = String(b.sid || ""); if (!studsOf(B.meta.sec).some(s => s.id === sid)) return bad("student");
+    B.notes[sid] = { strong: gbS(b.strong, 600), improve: gbS(b.improve, 600), rec: gbS(b.rec, 600), note: gbS(b.note, 600), by, at: now }; await gbPutBook(env, id, B); return json({ ok: true }); }
+  if (p === "/api/gb/day") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny(); const date = String(b.date || ""); const pp = gbNum(b.p, 0, 12, 0); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad("date");
+    const key = id + "_" + date + "_" + pp;
+    if (!b.save) return json({ day: (await getDoc(env, "gbd/" + key).catch(() => null)) || null });
+    if (date > exToday()) return bad("future"); const B = await gbGetBook(env, X, id); if (!editable(B)) return bad("locked", 423);
+    const sids = new Set(studsOf(B.meta.sec).map(s => s.id)); const okS = a => (Array.isArray(a) ? a : []).filter(s => sids.has(String(s))).map(String);
+    const mapS = (o, allow) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => sids.has(k)).map(([k, v]) => [k, (Array.isArray(v) ? v : [v]).filter(x => allow(x))]).filter(([, v]) => v.length));
+    const abs = okS(b.abs), A = new Set(abs);
+    const part = Object.fromEntries(Object.entries(b.part || {}).filter(([k, v]) => sids.has(k) && !A.has(k) && (v === 1 || v === 0)));
+    const D = { book: id, sec: B.meta.sec, subj: B.meta.subj, date, p: pp, abs, part, beh: mapS(b.beh, x => GB_BEH.includes(x)), pos: mapS(b.pos, x => GB_POS.includes(x)), pts: Object.fromEntries(Object.entries(b.pts || {}).filter(([k, v]) => sids.has(k) && +v > 0).map(([k, v]) => [k, gbNum(v, 0, 50, 0)])), by, at: now };
+    await qnPut(env, "gbd", key, D); return json({ ok: true, day: D }); }
+  if (p === "/api/gb/student") { const sid = String(b.sid || ""); const s = X.studs.find(x => x.id === sid); if (!s) return bad("student", 404);
+    const L = [...X.mine].map(id => X.books.get(id)).filter(x => x.sec === s.sec); if (!L.length) return gbDeny();
+    const out = []; for (const x of L) { const B = await gbGetBook(env, X, x.id); const days = (await gbPrefix(env, "gbd", x.id + "_")).filter(d => d.abs.includes(sid) || d.part[sid] !== undefined || (d.beh[sid] || []).length || (d.pos[sid] || []).length || d.pts && d.pts[sid]);
+      out.push({ id: x.id, subj: x.subj, sec: x.sec, secLabel: x.secLabel, teachers: x.teachers, cfg: B.cfg, scores: Object.fromEntries(Object.entries(B.scores).map(([c, m]) => [c, { [sid]: m[sid] }])), notes: B.notes[sid] || null, status: B.status,
+        days: days.map(d => ({ date: d.date, p: d.p, by: d.by, abs: d.abs.includes(sid), part: d.part[sid], beh: d.beh[sid] || [], pos: d.pos[sid] || [], pts: (d.pts || {})[sid] || 0 })),
+        sessions: (await gbPrefix(env, "gbd", x.id + "_")).filter(d => !d.abs.includes(sid)).filter(d => d.part[sid] !== undefined).length }); }
+    return json({ student: { id: s.id, name: s.name, sec: s.sec, secLabel: (X.T.secs.find(z => z.id === s.sec) || {}).label || s.sec, no: s.sid2 }, books: out }); }
+  if (p === "/api/gb/presets") { const own = "t" + gbH(X.name || "adm");
+    if (b.save) { const P = b.save; const id = (X.admin && b.school ? "school_" : own + "_") + (gbS(P.id, 24).replace(/[^\w-]/g, "") || gbId());
+      const D = { name: gbS(P.name, 60) || "طريقة محفوظة", method: GB_METH.includes(P.method) ? P.method : "avg", target: P.target === "" || P.target == null ? null : gbNum(P.target, 0, 1000, 20), filter: gbS(P.filter, 30), by, school: !!(X.admin && b.school) };
+      await qnPut(env, "gbpre", id, D); return json({ ok: true, id }); }
+    if (b.del) { const id = String(b.del); if (!(id.startsWith(own + "_") || (X.admin && id.startsWith("school_")))) return gbDeny(); await upsert(env, [{ id: "gbpre/" + id, col: "gbpre_del", data: {}, updated_at: now }]); return json({ ok: true }); }
+    const all = [...(await gbPrefix(env, "gbpre", own + "_")), ...(await gbPrefix(env, "gbpre", "school_"))]; return json({ presets: all }); }
+  if (p === "/api/gb/status") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny(); const B = await gbGetBook(env, X, id); const a = String(b.action || "");
+    if (a === "submit" || a === "complete" || a === "draft") { if (!editable(B)) return bad("locked", 423); B.status = a === "submit" ? "pending" : a; if (a === "submit") B.subAt = now; }
+    else if (!X.admin) return gbDeny();
+    else if (a === "approve") { B.status = "approved"; B.locked = true; B.apprBy = by; B.apprAt = now; }
+    else if (a === "reopen") { B.status = "draft"; B.locked = false; }
+    else if (a === "lock") { B.locked = true; B.lockAt = now; } else if (a === "unlock") { B.locked = false; }
+    else if (a === "deadline") { B.deadline = /^\d{4}-\d{2}-\d{2}$/.test(b.deadline || "") ? b.deadline : ""; } else return bad("action");
+    await log(B, "*", "status", "", a, "حالة السجل"); await gbPutBook(env, id, B); return json({ ok: true, status: B.status, locked: B.locked }); }
+  if (p === "/api/gb/log") { const id = String(b.id || ""); if (!canBook(id)) return gbDeny();
+    const L = (await sbRows(env, "col", ["gblog"], "id,data")).map(r => ({ ...(r.data || {}), _id: r.id.split("/").pop() })).filter(x => x.book === id).sort((a, c) => String(c.at).localeCompare(String(a.at))).slice(0, 400);
+    if (b.restore) { const e = L.find(x => x._id === b.restore); if (!e || e.sid === "*") return bad("entry"); const B = await gbGetBook(env, X, id); if (!editable(B)) return bad("locked", 423); const r = gbCellOk(B, e.col, e.old); if (r.err) return bad(r.err);
+      const m = B.scores[e.col] = B.scores[e.col] || {}; const cur = m[e.sid] === undefined ? "" : m[e.sid]; if (r.v === "") delete m[e.sid]; else m[e.sid] = r.v; await log(B, e.sid, e.col, cur, r.v, "استعادة الدرجة السابقة"); await gbPutBook(env, id, B); return json({ ok: true }); }
+    return json({ log: L }); }
+  if (p === "/api/gb/copy") { const from = String(b.from || ""); if (!canBook(from)) return gbDeny(); const S0 = await gbGetBook(env, X, from); const to = (Array.isArray(b.to) ? b.to : []).filter(id => canBook(id) && id !== from && nName(X.books.get(id).subj) === nName(S0.meta.subj));
+    let n = 0; for (const id of to) { const B = await gbGetBook(env, X, id); if (!editable(B)) continue; const ids = new Set(Object.keys(B.scores));
+      /* settings only: same items, tests (new ids where the target already uses one), tasks and calculation groups – marks stay per class */
+      B.cfg = JSON.parse(JSON.stringify({ ...S0.cfg, tests: S0.cfg.tests.map(t => ({ ...t, id: ids.has(t.id) ? t.id : t.id })) })); B.by = by; await gbPutBook(env, id, B); n++; }
+    return json({ ok: true, n }); }
+  if (p === "/api/gb/admin") { if (!X.admin) return gbDeny();
+    if (b.cfg) { const c = b.cfg; await upsert(env, [{ id: "gbcfg/main", col: "gbcfg", data: { green: gbNum(c.green, 1, 100, 80), yellow: gbNum(c.yellow, 0, 99, 60), absWarn: gbNum(c.absWarn, 1, 99, 3), behWarn: gbNum(c.behWarn, 1, 99, 3), decimals: gbNum(c.decimals, 0, 3, 2), updatedAt: now }, updated_at: now }]); return json({ ok: true }); }
+    const today = exToday(), d = exDayIdx(today); const docs = await sbRows(env, "col", ["gbb"], "id,data"); const dm = new Map(docs.map(r => [r.id.slice(4), r.data || {}]));
+    const daysToday = new Set((await Promise.all([...X.books.keys()].map(id => gbPrefix(env, "gbd", id + "_" + today + "_")))).flat().map(r => r.book));
+    const rows = [...X.books.values()].map(x => { const D = dm.get(x.id) || {}; const tests = ((D.cfg || {}).tests || []); const S1 = X.bySec.get(x.sec) || [];
+      const unrec = tests.filter(t => S1.some(s => { const v = ((D.scores || {})[t.id] || {})[s.id]; return v === undefined || v === ""; })).length;
+      return { id: x.id, sec: x.sec, secLabel: x.secLabel, subj: x.subj, teachers: x.teachers, n: S1.length, tests: tests.length, unrec, status: D.status || "draft", locked: !!D.locked, updatedAt: D.updatedAt || "", today: x.slots.some(s => s.d === d), followed: daysToday.has(x.id) }; });
+    return json({ rows, cfg: G, today }); }
+  return bad("unknown", 404);
+}
+
 async function handleQN(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   const b = await req.json().catch(() => ({})); const now = new Date().toISOString();
@@ -2814,7 +2975,7 @@ async function handleQN(req, env, ctx, p) {
       board: { on: (c.board || {}).on !== false, names: ["full", "first", "none"].includes((c.board || {}).names) ? c.board.names : "full", grade: (c.board || {}).grade !== false },
       periods: (Array.isArray(c.periods) ? c.periods : []).slice(0, 20).map(x => ({ id: qnS(x.id, 30) || qnId(), name: qnS(x.name, 80), from: qnS(x.from, 10), to: qnS(x.to, 10) })).filter(x => x.name),
       comp: { name: qnS((c.comp || {}).name, 120) || "المسابقة القرآنية السنوية", on: (c.comp || {}).on !== false }, cycle: { type: QN_CYC.includes((c.cycle || {}).type) ? c.cycle.type : "2week", days: Math.max(1, Math.min(120, +((c.cycle || {}).days) || 14)), start: /^\d{4}-\d{2}-\d{2}$/.test((c.cycle || {}).start || "") ? c.cycle.start : "" },
-      desc: qnS(c.desc, 300), descPar: qnS(c.descPar, 300), tpl: ["royal", "green", "sand"].includes(c.tpl) ? c.tpl : "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)) };
+      desc: qnS(c.desc, 300), descPar: qnS(c.descPar, 300), tpl: ["royal", "green", "sand"].includes(c.tpl) ? c.tpl : "royal", font: QN_FONTS.includes(c.font) ? c.font : "Amiri", logoSize: Math.max(48, Math.min(160, +c.logoSize || 96)), bgOp: Math.max(10, Math.min(100, c.bgOp == null ? 45 : +c.bgOp)) };
     await qnPut(env, "qncfg", "main", d); await qnAudit(env, X, "تحديث إعدادات المنظومة", "qncfg/main"); return json({ ok: true });
   }
   return bad("not found", 404);
@@ -2871,6 +3032,7 @@ export default {
         if (p.startsWith("/api/ss/")) return await handleSS(req, env, ctx, p);
         if (p.startsWith("/api/pln/")) return await handlePln(req, env, ctx, p);
         if (p.startsWith("/api/qn/")) return await handleQN(req, env, ctx, p);
+        if (p.startsWith("/api/gb/")) return await handleGB(req, env, ctx, p);
         if (p === "/api/login") return await handleLogin(req, env);
         if (p === "/api/import") return await handleImport(req, env);
         if (p === "/api/acct") return await handleAcct(req, env);
