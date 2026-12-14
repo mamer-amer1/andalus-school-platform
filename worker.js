@@ -9,7 +9,7 @@ const LV = { view: 0, interact: 1, admin: 2 };
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
 /* official (external) registration reports: each family writes its own; reviews are admin-only (readable by status id) */
 /* family contact map: the public directory, and each family's own message thread (staff read and reply) */
-RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ctlcfg", "admin", "admin"], ["ctlsched", "admin", "admin"], ["ctlstu", "admin", "admin"], ["ctlcom", "admin", "admin"], ["ctlroute", "admin", "admin"], ["ctlcor", "admin", "admin"], ["ctltask", "admin", "admin"], ["ctlusr", "admin", "admin"], ["ctllog", "admin", "admin"], ["ctl_del", "admin", "admin"], ["ctlobs", "admin", "admin"], ["ctlatt", "admin", "admin"], ["ctlenv", "admin", "admin"], ["ctlarc", "admin", "admin"], ["here", "admin", "admin"], ["gbex", "admin", "admin"], ["gbex_del", "admin", "admin"], ["gbrem", "admin", "admin"], ["gbtn", "admin", "admin"], ["gbopen", "admin", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
+RULES.push(["wpsubcfg/sup", "interact", "admin"], ["ctlcfg", "admin", "admin"], ["ctlsched", "admin", "admin"], ["ctlstu", "admin", "admin"], ["ctlcom", "admin", "admin"], ["ctlroute", "admin", "admin"], ["ctlcor", "admin", "admin"], ["ctltask", "admin", "admin"], ["ctlusr", "admin", "admin"], ["ctllog", "admin", "admin"], ["ctl_del", "admin", "admin"], ["ctlobs", "admin", "admin"], ["ctlatt", "admin", "admin"], ["ctlenv", "admin", "admin"], ["ctlarc", "admin", "admin"], ["ctlhall", "admin", "admin"], ["ctldv", "admin", "admin"], ["ctlmeta", "admin", "admin"], ["here", "admin", "admin"], ["gbex", "admin", "admin"], ["gbex_del", "admin", "admin"], ["gbrem", "admin", "admin"], ["gbtn", "admin", "admin"], ["gbopen", "admin", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
 RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"], ["pmsg", "admin", "admin"], ["pmcfg", "admin", "admin"]);
 RULES.push(["rtpl", "admin", "admin"], ["extreg", "admin", "admin"], ["extreg/{self}", "view", "view"], ["extrev", "view", "admin"]);
 RULES.push(...CHESS_RULES.map(([p, r, w]) => [p ? "chess/t/" + p : "chess", r, w]));
@@ -3051,11 +3051,13 @@ async function gbParent(env, u, G, p) {
    students), ctlcom (committees), ctlroute/<session> (the exam paper's route), ctlcor/<session> (correction committee),
    ctltask (tasks), ctlusr (supervisors), ctllog (every operation), ctl_del (anything deleted, kept).
    ===================================================================================================== */
-const CTL_ROLES = { sys: "مدير النظام", principal: "مدير المدرسة", vp: "وكيل الاختبارات", control: "مسؤول الكنترول", examsup: "مشرف الاختبارات", comsup: "مشرف اللجان", corsup: "مشرف التصحيح" };
+const CTL_ROLES = { sys: "مدير النظام", examadmin: "مسؤول الاختبارات", viewer: "اطلاع فقط", principal: "مدير المدرسة", vp: "وكيل الاختبارات", control: "مسؤول الكنترول", examsup: "مشرف الاختبارات", comsup: "مشرف اللجان", corsup: "مشرف التصحيح" };
 const CTL_SECS = ["dash", "setup", "students", "coms", "inv", "att", "papers", "route", "cor", "tasks", "reports", "users"];
 /* 0 none • 1 view • 2 add/edit • 3 approve */
 const CTL_DEF = { sys: { dash: 3, setup: 3, students: 3, coms: 3, inv: 3, att: 3, papers: 3, route: 3, cor: 3, tasks: 3, reports: 3, users: 3 },
   principal: { dash: 3, setup: 3, students: 3, coms: 3, inv: 3, att: 3, papers: 3, route: 3, cor: 3, tasks: 3, reports: 3, users: 1 },
+  examadmin: { dash: 3, setup: 2, students: 3, coms: 3, inv: 2, att: 2, papers: 2, route: 2, cor: 2, tasks: 2, reports: 3, users: 0 },
+  viewer: { dash: 1, setup: 1, students: 1, coms: 1, inv: 1, att: 1, papers: 1, route: 1, cor: 1, tasks: 1, reports: 1, users: 0 },
   vp: { dash: 1, setup: 2, students: 2, coms: 2, inv: 3, att: 2, papers: 2, route: 2, cor: 2, tasks: 3, reports: 1, users: 0 },
   control: { dash: 1, setup: 1, students: 1, coms: 1, inv: 2, att: 2, papers: 3, route: 3, cor: 2, tasks: 2, reports: 1, users: 0 },
   examsup: { dash: 1, setup: 1, students: 1, coms: 1, inv: 2, att: 2, papers: 2, route: 1, cor: 1, tasks: 2, reports: 1, users: 0 },
@@ -3078,7 +3080,7 @@ function ctlCfgClean(c) { c = c || {}; const grades = (Array.isArray(c.grades) &
     buildings: (Array.isArray(c.buildings) ? c.buildings : []).map(x => ctlS(x, 60)).filter(Boolean).slice(0, 20),
     types: ["نهائي", "فصلي", "مركزي", "قصير"],
     stages: (Array.isArray(c.stages) && c.stages.length ? c.stages : CTL_STAGES.map(([n, r], i) => ({ id: "s" + (i + 1), n, r }))).slice(0, 25).map((s, i) => ({ id: ctlS(s.id || "s" + ctlId(), 20).replace(/[^\w-]/g, "") || "s" + i, n: ctlS(s.n, 60), r: ctlS(s.r, 60) })).filter(s => s.n),
-    seatStart: Math.max(1, Math.min(999999, parseInt(c.seatStart, 10) || 1001)), rules: ctlS(c.rules ?? CTL_RULES, 4000), principal: ctlS(c.principal, 80) }; }
+    seatStart: Math.max(1, Math.min(999999, parseInt(c.seatStart, 10) || 1001)), minCom: Math.max(0, Math.min(300, parseInt(c.minCom, 10) || 0)), maxCom: Math.max(0, Math.min(300, parseInt(c.maxCom, 10) || 0)), rules: ctlS(c.rules ?? CTL_RULES, 4000), principal: ctlS(c.principal, 80) }; }
 async function ctlWho(env, u) {
   if (u.badTok || u.fam || !u.tok) return null; const name = String(u.tok.n || "");
   if (u.level >= LV.admin) return { key: "adm", aid: String(u.tok.aid || ""), name: name === "staff" ? "الإدارة" : name || "الإدارة", role: "sys", perms: { ...CTL_DEF.sys }, grades: [], coms: [] };
@@ -3130,10 +3132,79 @@ function ctlObsAuto(pool, slots, per, reserve, keep) {
     const res = []; for (let i = 0; i < reserve; i++) { const n = pick(""); if (n) res.push(n); }
     plan.push({ key: s.key, date: s.date, period: s.period, coms, reserve: res }); }
   return { plan, short, load: Object.fromEntries([...load.entries()].filter(([, v]) => v)) }; }
+/* ===== مركز التحكم المركزي: helpers shared by the distribution engine, the audit and the versions ===== */
+/* Arabic names compared the way people read them: hamza forms, taa marbuta, alef maqsura, tatweel and spacing folded */
+const ctlArKey = s => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(/[-_.]/g, " ").replace(/\s+/g, " ").trim();
+const ctlColl = new Intl.Collator("ar", { sensitivity: "base", numeric: true });
+const ctlByName = (a, b) => ctlColl.compare(ctlArKey(a.name), ctlArKey(b.name)) || String(a.seat || "").localeCompare(String(b.seat || ""), undefined, { numeric: true });
+/* a reproducible random sequence: the same seed always gives the same draw */
+function ctlRand(seed) { let h = 1779033703 ^ String(seed).length; for (const ch of String(seed)) { h = Math.imul(h ^ ch.charCodeAt(0), 3432918353); h = (h << 13) | (h >>> 19); } let a = h >>> 0;
+  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const ctlShuffle = (L, rnd) => { const a = [...L]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+/* the best committee count and sizes for N students between min and max */
+function ctlSizes(N, k) { const base = Math.floor(N / k), r = N % k; return Array.from({ length: k }, (_, i) => base + (i < r ? 1 : 0)); }
+function ctlSuggest(N, min, max, have) { const lo = Math.max(1, Math.ceil(N / Math.max(1, max))), hi = Math.max(lo, Math.floor(N / Math.max(1, min))); const opts = [];
+  for (let k = lo; k <= Math.min(hi, lo + 6); k++) { const sz = ctlSizes(N, k); opts.push({ k, min: Math.min(...sz), max: Math.max(...sz), ok: Math.min(...sz) >= min && Math.max(...sz) <= max }); }
+  const ok = opts.filter(o => o.ok); const best = (ok.find(o => o.k === have) || ok[0] || opts[0] || { k: Math.max(1, have || 1) }).k; return { lo, hi, best, opts }; }
+/* the engine: N students → k committees, sizes as equal as possible, the grade policy kept, the "keep apart" rules enforced by swaps */
+function ctlPlanRun(studs, slots, o) {
+  const k = slots.length, rnd = ctlRand(o.seed || "x"); const fixed = slots.map(s => s.fixed || 0); const N = studs.length + fixed.reduce((a, b) => a + b, 0);
+  const target = ctlSizes(N, k).map((t, i) => Math.max(0, t - fixed[i])); const tot = target.reduce((a, b) => a + b, 0); if (tot !== studs.length) { let d = studs.length - tot; for (let i = 0; d !== 0 && i < k * 4; i++) { const j = i % k; if (d > 0) { target[j]++; d--; } else if (target[j] > 0) { target[j]--; d++; } } }
+  const grades = [...new Set(studs.map(s => String(s.grade)))].sort(); const byG = g => studs.filter(s => String(s.grade) === g);
+  const order = L => o.mode === "alpha" ? [...L].sort(ctlByName) : o.mode === "seat" ? [...L].sort((a, b) => String(a.seat || "~").localeCompare(String(b.seat || "~"), undefined, { numeric: true }) || ctlByName(a, b)) : o.mode === "random" ? ctlShuffle(L, rnd) : [...L].sort((a, b) => String(a.cls || "").localeCompare(String(b.cls || ""), undefined, { numeric: true }) || ctlByName(a, b));
+  const out = new Map(); const fill = Array(k).fill(0);
+  if (o.policy === "mix" && grades.length > 1) {
+    /* every committee receives each grade in proportion to its size (largest-remainder apportionment, then rows repaired) */
+    const q = grades.map(g => { const n = byG(g).length; const raw = target.map(t => tot ? n * t / studs.length : 0); const fl = raw.map(Math.floor); let rem = n - fl.reduce((a, b) => a + b, 0); raw.map((x, i) => [x - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (rem > 0) { fl[i]++; rem--; } }); return fl; });
+    for (let it = 0; it < 500; it++) { const row = target.map((t, i) => q.reduce((a, r) => a + r[i], 0) - t); const over = row.findIndex(x => x > 0), under = row.findIndex(x => x < 0); if (over < 0 || under < 0) break; const g = q.findIndex(r => r[over] > 0); if (g < 0) break; q[g][over]--; q[g][under]++; }
+    grades.forEach((g, gi) => { const L = order(byG(g)); let p = 0; for (let i = 0; i < k; i++) for (let j = 0; j < q[gi][i]; j++) { const s = L[p++]; if (s) { out.set(s.id, i); fill[i]++; } } });
+  } else { const L = o.policy === "grade" || o.mode === "grade" ? grades.flatMap(g => order(byG(g))) : order(studs); let p = 0; for (let i = 0; i < k; i++) for (let j = 0; j < target[i]; j++) { const s = L[p++]; if (s) { out.set(s.id, i); fill[i]++; } } }
+  /* keep apart: two classes (or two named students) must not share a committee — fixed by swapping with a student of the same grade elsewhere */
+  const rules = (o.apart || []).map(r => [r.a, r.b]).filter(([a, b]) => a && b); const tag = s => [`cls:${s.grade}|${s.cls}`, `stu:${s.id}`];
+  const viol = () => { const V = []; for (const [a, b] of rules) for (let i = 0; i < k; i++) { const inC = studs.filter(s => out.get(s.id) === i); const A = inC.filter(s => tag(s).includes(a)), B = inC.filter(s => tag(s).includes(b)); if (A.length && B.length) V.push({ i, a, b, A, B }); } return V; };
+  for (let guard = 0; guard < 400; guard++) { const V = viol(); if (!V.length) break; const v = V[0]; const s = v.B.length <= v.A.length ? v.B[0] : v.A[0]; const other = v.B.length <= v.A.length ? v.a : v.b;
+    let done = false; for (let j = 0; j < k && !done; j++) { if (j === v.i) continue; const inJ = studs.filter(x => out.get(x.id) === j); if (inJ.some(x => tag(x).includes(other))) continue;
+      const cand = inJ.find(x => String(x.grade) === String(s.grade) && !rules.some(([a, b]) => tag(x).includes(a) || tag(x).includes(b))) || inJ.find(x => !rules.some(([a, b]) => tag(x).includes(a) || tag(x).includes(b)));
+      if (cand) { out.set(s.id, j); out.set(cand.id, v.i); done = true; } } if (!done) break; }
+  return { out, target, left: studs.filter(s => !out.has(s.id)), viol: viol().map(v => ({ com: v.i, a: v.a, b: v.b, n: v.A.length + v.B.length })) }; }
+/* desks inside a committee: by name, by seat number, or grades alternating (no two neighbours of the same grade where possible) */
+function ctlDesks(L, order) { if (order === "alpha") return [...L].sort(ctlByName); if (order === "seat") return [...L].sort((a, b) => String(a.seat || "~").localeCompare(String(b.seat || "~"), undefined, { numeric: true }));
+  const G = new Map(); for (const s of [...L].sort((a, b) => String(a.seat || "~").localeCompare(String(b.seat || "~"), undefined, { numeric: true }) || ctlByName(a, b))) { const g = String(s.grade); if (!G.has(g)) G.set(g, []); G.get(g).push(s); }
+  const out = []; const keys = [...G.keys()].sort(); let last = null; while (out.length < L.length) { const ks = keys.filter(g => G.get(g).length).sort((a, b) => G.get(b).length - G.get(a).length); const g = ks.find(x => x !== last) || ks[0]; out.push(G.get(g).shift()); last = g; } return out; }
+/* the automatic audit: what blocks final approval (crit) and what needs a look (warn) */
+function ctlAudit(studs, coms, halls, cfg, master) { const crit = [], warn = []; const add = (L, k, t, ids, extra) => { if (ids.length) L.push({ k, t, n: ids.length, ids: ids.slice(0, 400), ...(extra || {}) }); };
+  const act = studs.filter(s => !s.ex); const C = new Map(coms.map(c => [c.id, c])); const H = new Map(halls.map(h => [h.id, h]));
+  add(crit, "unassigned", "طلاب غير موزعين على لجان", act.filter(s => !s.com || !C.has(s.com)).map(s => s.id));
+  const grp = (L, key) => { const m = new Map(); for (const s of L) { const k = key(s); if (!k) continue; if (!m.has(k)) m.set(k, []); m.get(k).push(s.id); } return [...m.values()].filter(v => v.length > 1); };
+  const dn = grp(studs, s => s.nid && s.nid !== "0" ? s.nid : ""); add(crit, "dupNid", "رقم هوية مكرر لأكثر من طالب", dn.flat(), { groups: dn.slice(0, 60) });
+  const dm = grp(studs, s => ctlArKey(s.name) + "|" + s.grade); add(crit, "dupName", "اسم مكرر في الصف نفسه (طالب مكرر محتمل)", dm.flat(), { groups: dm.slice(0, 60) });
+  const ds = grp(act, s => s.seat ? String(s.seat) : ""); add(crit, "dupSeat", "رقم جلوس مكرر", ds.flat(), { groups: ds.slice(0, 60) });
+  const di = grp(act.filter(s => s.com && +s.idx > 0), s => s.com + "|" + s.idx); add(crit, "dupDesk", "رقم مقعد مكرر داخل لجنة", di.flat(), { groups: di.slice(0, 60) });
+  const max = +cfg.maxCom || 0, min = +cfg.minCom || 0; const per = coms.map(c => ({ c, n: act.filter(s => s.com === c.id).length }));
+  per.filter(x => !x.c.special && ((max && x.n > max) || (+x.c.cap && x.n > +x.c.cap))).forEach(x => crit.push({ k: "over", t: `اللجنة ${x.c.no} تجاوزت العدد المسموح (${x.n} من ${Math.min(...[max, +x.c.cap].filter(Boolean))})`, n: x.n, com: x.c.id, ids: [] }));
+  per.filter(x => x.c.special && +x.c.cap && x.n > +x.c.cap).forEach(x => crit.push({ k: "over", t: `اللجنة الخاصة ${x.c.no} تجاوزت سعتها (${x.n} من ${x.c.cap})`, n: x.n, com: x.c.id, ids: [] }));
+  per.filter(x => !x.c.special && min && x.n > 0 && x.n < min).forEach(x => warn.push({ k: "under", t: `اللجنة ${x.c.no} أقل من العدد المستهدف (${x.n} من ${min})`, n: x.n, com: x.c.id, ids: [] }));
+  per.filter(x => x.n === 0).forEach(x => warn.push({ k: "empty", t: `اللجنة ${x.c.no} فارغة`, n: 0, com: x.c.id, ids: [] }));
+  for (const h of halls.filter(h => h.kind !== "other")) { const n = per.filter(x => x.c.hall === h.id).reduce((a, x) => a + x.n, 0); if (+h.cap && n > +h.cap) crit.push({ k: "hallOver", t: `القاعة «${h.name}» تجاوزت سعتها (${n} من ${h.cap})`, n, hall: h.id, ids: [] }); }
+  add(warn, "noHall", "لجان غير مربوطة بقاعة", coms.filter(c => !c.hall || !H.has(c.hall)).map(c => c.id), { coms: true });
+  add(warn, "noSeat", "طلاب بلا رقم جلوس", act.filter(s => !s.seat).map(s => s.id)); add(warn, "noDesk", "طلاب موزعون بلا رقم مقعد", act.filter(s => s.com && !(+s.idx > 0)).map(s => s.id));
+  add(warn, "badNid", "رقم هوية ناقص أو غير صحيح (يجب 10 أرقام تبدأ بـ1 أو 2)", studs.filter(s => !/^[12]\d{9}$/.test(String(s.nid || ""))).map(s => s.id));
+  add(warn, "noCls", "طلاب بلا فصل", studs.filter(s => !s.cls).map(s => s.id)); add(warn, "badName", "اسم ناقص أو فيه علامات غير معتادة", studs.filter(s => String(s.name || "").trim().split(/\s+/).length < 3 || /\s-\s|^-|-$|\d/.test(s.name || "")).map(s => s.id));
+  if (master && Array.isArray(master.rows) && master.rows.length) { const M = new Map(master.rows.map(r => [r.nid || "s:" + r.seat, r])); const diff = [];
+    for (const s of studs) { const r = M.get(s.nid || "s:" + s.seat); if (!r) continue; const f = ["name", "grade", "cls"].filter(k => String(r[k] || "") !== String(s[k] || "")); if (f.length) diff.push(s.id); }
+    add(warn, "master", "طلاب تختلف بياناتهم عن الملف الرئيسي المستورد", diff); const inM = new Set(studs.map(s => s.nid || "s:" + s.seat)); const miss = master.rows.filter(r => !inM.has(r.nid || "s:" + r.seat));
+    if (miss.length) crit.push({ k: "masterMissing", t: `${miss.length} طالباً في الملف الرئيسي غير موجودين في النظام`, n: miss.length, ids: [], names: miss.slice(0, 40).map(r => r.name) });
+    if (master.rows.length !== studs.length) warn.push({ k: "total", t: `إجمالي الملف الرئيسي ${master.rows.length} وإجمالي النظام ${studs.length} (المستبعدون ${studs.filter(s => s.ex).length})`, n: Math.abs(master.rows.length - studs.length), ids: [] }); }
+  return { crit, warn, at: new Date().toISOString() }; }
+function ctlHallClean(h, i) { const n = (v, a, z, d) => Math.max(a, Math.min(z, parseInt(v, 10) || d));
+  return { name: ctlS(h.name, 60), kind: h.kind === "other" ? "other" : "hall", cap: n(h.cap, 0, 500, 0), floor: ctlS(h.floor, 30) || "الدور الأول", x: n(h.x, 1, 40, 1 + (i || 0) % 8), y: n(h.y, 1, 80, 1 + Math.floor((i || 0) / 8)), w: n(h.w, 1, 12, 2), h: n(h.h, 1, 12, 2), note: ctlS(h.note, 120), no: ctlS(h.no, 10) }; }
 async function handleCTL(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401); const W = await ctlWho(env, u); if (!W) return bad("forbidden", 403);
   const b = await req.json().catch(() => ({})); const can = (sec, lv) => (W.perms[sec] || 0) >= (lv || 1); const deny = () => bad("forbidden", 403); const now = new Date().toISOString();
   const gOk = g => !W.grades.length || W.grades.includes(String(g));
+  const ctlMeta = async k => (await getDoc(env, "ctlmeta/" + k).catch(() => null)) || {};
+  const isLocked = async () => !!(await ctlMeta("lock")).on; const lockedRes = () => json({ error: "locked" }, 423);
+  const allGrades = () => !W.grades.length;
   if (p === "/api/ctl/me") return json({ ok: true, name: W.name, role: W.role, roleName: CTL_ROLES[W.role] || "", perms: W.perms, grades: W.grades, coms: W.coms });
   const cfg = ctlCfgClean(await getDoc(env, "ctlcfg/main").catch(() => null));
   /* everything this person may see, in one call (the screens compute from it) */
@@ -3142,8 +3213,11 @@ async function handleCTL(req, env, ctx, p) {
     const staff = (await sbRows(env, "col", ["accts"], "id,name:data->>name,role:data->>role,status:data->>status")).filter(a => a.status === "active" && STAFF_ROLES.includes(a.role)).map(a => ({ aid: a.id.split("/").pop(), name: a.name, role: PROF_ROLE[a.role] || a.role })).sort((a, c) => String(a.name).localeCompare(String(c.name), "ar"));
     const users = can("users") ? await ctlAll(env, "ctlusr") : [];
     const [obs, att, envs] = await Promise.all([can("inv") || can("att") || can("dash") ? ctlAll(env, "ctlobs") : [], can("att") || can("papers") || can("dash") || can("reports") ? ctlAll(env, "ctlatt") : [], can("papers") || can("dash") || can("reports") ? ctlAll(env, "ctlenv") : []]);
+    const [halls, dvs, metas] = await Promise.all([can("coms") || can("students") ? ctlAll(env, "ctlhall") : [], can("coms") ? sbRows(env, "col", ["ctldv"], "id,title:data->>title,kind:data->>kind,status:data->>status,mode:data->>mode,seed:data->>seed,at:data->>at,by:data->>by,k:data->>k") : [], ctlAll(env, "ctlmeta")]);
+    const meta = Object.fromEntries(metas.map(m => [m.id, m])); const master = meta.master || null; if (master) meta.master = { at: master.at, by: master.by, file: master.file, n: (master.rows || []).length };
+    const audit = can("students") || can("coms") ? ctlAudit(studs, coms, halls, cfg, master) : null;
     const S = studs.filter(s => gOk(s.grade)); const counts = { students: studs.length };
-    return json({ me: { name: W.name, role: W.role, roleName: CTL_ROLES[W.role], perms: W.perms, grades: W.grades, coms: W.coms }, cfg, sched: sched.filter(s => gOk(s.grade)), studs: S, coms, route, cor, tasks, staff, users, obs, att, envs, envst: CTL_ENVST, slots: ctlSlots(sched, studs, coms), ai: !!env.ANTHROPIC_API_KEY, counts, now, today: exToday() }); }
+    return json({ me: { name: W.name, role: W.role, roleName: CTL_ROLES[W.role], perms: W.perms, grades: W.grades, coms: W.coms }, cfg, sched: sched.filter(s => gOk(s.grade)), studs: S, coms, halls, dvs: dvs.map(d => ({ ...d, id: d.id.slice(6) })).sort((a, c) => String(c.at).localeCompare(String(a.at))), meta, audit, studs_all: undefined, route, cor, tasks, staff, users, obs, att, envs, envst: CTL_ENVST, slots: ctlSlots(sched, studs, coms), ai: !!env.ANTHROPIC_API_KEY, counts, now, today: exToday() }); }
   /* settings */
   if (p === "/api/ctl/cfg") { if (!can("setup", 2)) return deny(); const c = ctlCfgClean({ ...cfg, ...(b.cfg || {}) }); await ctlPut(env, "ctlcfg", "main", c); await ctlLog(env, W, "الإعدادات", "تعديل إعدادات الاختبارات"); return json({ ok: true, cfg: c }); }
   /* the exam schedule: no two subjects for one grade at overlapping times */
@@ -3159,37 +3233,182 @@ async function handleCTL(req, env, ctx, p) {
     const hist = [...((prev && prev.hist) || []), ...(prev ? [{ by: W.name, at: now, was: { date: prev.date, from: prev.from, to: prev.to, subj: prev.subj } }] : [])].slice(-30);
     await ctlPut(env, "ctlsched", id, { ...s, hist, by: W.name, at: (prev && prev.at) || now }); await ctlLog(env, W, prev ? "تعديل الجدول" : "إضافة للجدول", `${s.subj} – ${cfg.grades.find(g => g.id === s.grade).name} – ${s.date}`); return json({ ok: true, id }); }
   /* students: imported from Excel (not the platform's records); duplicates refused; exclude / pin / move */
-  if (p === "/api/ctl/students") { if (!can("students", 2)) return deny(); const op = b.op;
-    if (op === "import") { const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 5000); const cur = await ctlAll(env, "ctlstu"); const key = s => s.nid ? "n:" + s.nid : "m:" + nName(s.name) + "|" + s.grade;
-      const seen = new Set(b.replace ? [] : cur.map(key)); const add = [], dup = [], bad2 = [];
-      for (const r of rows) { const s = { name: ctlS(r.name, 100), nid: ctlS(r.nid, 20).replace(/\D/g, ""), grade: ctlS(r.grade, 8), cls: ctlS(r.cls, 10), no: ctlS(r.no, 20), seat: ctlS(r.seat, 12), phone: ctlS(r.phone, 20) };
-        if (!s.name || !cfg.grades.some(g => g.id === s.grade) || !gOk(s.grade)) { bad2.push(r.name || "—"); continue; } const k = key(s); if (seen.has(k)) { dup.push(s.name); continue; } seen.add(k); add.push(s); }
+  /* ===== مركز التحكم المركزي ===== */
+  /* القاعات: name, capacity, place on the school plan; committees are linked to halls */
+  if (p === "/api/ctl/halls") { if (!can("coms", 2)) return deny();
+    if (b.seed) { const cur = await ctlAll(env, "ctlhall"); if (cur.length && !b.confirm) return json({ error: "confirm", n: cur.length }, 409);
+      const L = (Array.isArray(b.seed) ? b.seed : []).slice(0, 80); await upsert(env, L.map((h, i) => ({ id: "ctlhall/" + ctlId() + i, col: "ctlhall", data: ctlHallClean(h, i), updated_at: now })));
+      await ctlLog(env, W, "مخطط القاعات", `إنشاء ${L.length} عنصر من النموذج`); return json({ ok: true, n: L.length }); }
+    if (b.del) { const id = ctlS(b.del, 40).replace(/[^\w-]/g, ""); const C = (await ctlAll(env, "ctlcom")).filter(c => c.hall === id); if (C.length && !b.force) return json({ error: "hasComs", n: C.length }, 409);
+      for (const c of C) await ctlPut(env, "ctlcom", c.id, { ...c, hall: "" }); await ctlDel(env, "ctlhall", id, W); await ctlLog(env, W, "حذف قاعة", id); return json({ ok: true }); }
+    if (b.link) { if (await isLocked()) return lockedRes(); const cid = ctlS(b.link.com, 40).replace(/[^\w-]/g, ""), hid = ctlS(b.link.hall, 40).replace(/[^\w-]/g, ""); const C = await getDoc(env, "ctlcom/" + cid).catch(() => null); if (!C) return bad("com", 404);
+      const H = hid ? await getDoc(env, "ctlhall/" + hid).catch(() => null) : null; if (hid && !H) return bad("hall", 404); const before = { hall: C.hall || "", place: C.place || "" };
+      await ctlPut(env, "ctlcom", cid, { ...C, hall: hid, place: H ? H.name : C.place }); await ctlLog(env, W, "نقل لجنة إلى قاعة", `لجنة ${C.no} ← ${H ? H.name : "بلا قاعة"}`, { before, after: { hall: hid, place: H ? H.name : "" } }); return json({ ok: true }); }
+    const x = b.h || {}; const id = x.id ? ctlS(x.id, 40).replace(/[^\w-]/g, "") : ctlId(); const prev = x.id ? await getDoc(env, "ctlhall/" + id).catch(() => null) : null; const h = ctlHallClean({ ...(prev || {}), ...x });
+    if (!h.name) return bad("name"); await ctlPut(env, "ctlhall", id, h);
+    if (prev && prev.name !== h.name) { for (const c of (await ctlAll(env, "ctlcom")).filter(c => c.hall === id)) await ctlPut(env, "ctlcom", c.id, { ...c, place: h.name }); }
+    await ctlLog(env, W, prev ? "تعديل قاعة" : "إضافة قاعة", h.name, prev ? { before: { name: prev.name, cap: prev.cap }, after: { name: h.name, cap: h.cap } } : undefined); return json({ ok: true, id }); }
+
+  /* التوزيع الذكي: a draft first (saved as a version), never applied directly */
+  if (p === "/api/ctl/plan") { if (!can("coms", 2) || !can("students", 2) || !allGrades()) return deny();
+    const [studs, coms] = await Promise.all([ctlAll(env, "ctlstu"), ctlAll(env, "ctlcom")]); const act = studs.filter(s => !s.ex);
+    const mode = ["balanced", "alpha", "seat", "random", "grade"].includes(b.mode) ? b.mode : "balanced"; const policy = ["mix", "grade", "none"].includes(b.policy) ? b.policy : (mode === "balanced" ? "mix" : "none");
+    const min = Math.max(1, Math.min(200, parseInt(b.min, 10) || cfg.minCom || 20)), max = Math.max(min, Math.min(300, parseInt(b.max, 10) || cfg.maxCom || 30));
+    const special = new Set(coms.filter(c => c.special).map(c => c.id)); const regular = coms.filter(c => !c.special).sort((a, c) => (+a.no || 0) - (+c.no || 0));
+    const inSpecial = act.filter(s => special.has(s.com)); const pinned = act.filter(s => !special.has(s.com) && s.pin && regular.some(c => c.id === s.pin));
+    const pool = act.filter(s => !special.has(s.com) && !pinned.includes(s)); const N = pool.length + pinned.length;
+    const sug = ctlSuggest(N, min, max, regular.length); const k = Math.max(1, Math.min(150, parseInt(b.n, 10) || sug.best));
+    let next = Math.max(0, ...coms.map(c => parseInt(c.no, 10) || 0)); const slots = Array.from({ length: k }, (_, i) => regular[i] ? { key: regular[i].id, no: regular[i].no, cap: +regular[i].cap || 0 } : { key: "new:" + (++next), no: String(next), cap: max, isNew: true });
+    slots.forEach(sl => { sl.fixed = pinned.filter(s => s.pin === sl.key).length; }); const lost = pinned.filter(s => !slots.some(sl => sl.key === s.pin));
+    const seed = mode === "random" ? ctlS(b.seed, 40) || Date.now().toString(36) : ""; const apart = (Array.isArray(b.apart) ? b.apart : []).slice(0, 40).map(r => ({ a: ctlS(r.a, 60), b: ctlS(r.b, 60), why: ctlS(r.why, 120) })).filter(r => r.a && r.b);
+    const R = ctlPlanRun([...pool, ...lost], slots, { mode, policy, seed, apart }); const deskOrder = ["alpha", "seat", "mix"].includes(b.desk) ? b.desk : "mix";
+    const map = {}; const per = slots.map((sl, i) => { const L = [...[...pool, ...lost].filter(s => R.out.get(s.id) === i), ...pinned.filter(s => s.pin === sl.key)]; ctlDesks(L, deskOrder).forEach((s, j) => map[s.id] = [sl.key, j + 1]);
+      const byG = {}; L.forEach(s => byG[s.grade] = (byG[s.grade] || 0) + 1); const al = [...L].sort(ctlByName); return { key: sl.key, no: sl.no, n: L.length, byG, cap: sl.cap, isNew: !!sl.isNew, first: al[0] ? al[0].name : "", last: al.length ? al[al.length - 1].name : "" }; });
+    for (const c of coms.filter(c => c.special)) ctlDesks(inSpecial.filter(s => s.com === c.id), deskOrder).forEach((s, j) => map[s.id] = [c.id, +s.idx || j + 1]);
+    const moved = act.filter(s => map[s.id] && s.com && map[s.id][0] !== s.com).length; const extra = regular.slice(k).filter(c => act.some(s => s.com === c.id && !map[s.id])).map(c => c.no);
+    const stats = { N: act.length, k, per, moved, newly: act.filter(s => !s.com && map[s.id]).length, special: inSpecial.length, left: act.filter(s => !map[s.id]).length, viol: R.viol, sug, min, max, emptyAfter: regular.slice(k).map(c => c.no) };
+    const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "_" + ctlId().slice(-4);
+    const title = ctlS(b.title, 80) || ({ balanced: "توزيع متوازن", alpha: "توزيع أبجدي", seat: "حسب أرقام الجلوس", random: "قرعة عشوائية", grade: "حسب الصف والفصل" }[mode] + (seed ? ` (بذرة ${seed})` : ""));
+    await ctlPut(env, "ctldv", id, { title, kind: "plan", status: "draft", mode, policy, seed, desk: deskOrder, apart, min, max, k, map, stats, by: W.name, at: now });
+    await ctlLog(env, W, "معاينة توزيع", `${title}: ${act.length} طالب على ${k} لجنة`); return json({ ok: true, id, title, stats, extra }); }
+
+  if (p === "/api/ctl/dv") { if (!can("coms", 1)) return deny();
+    if (b.get) { const d = await getDoc(env, "ctldv/" + ctlS(b.get, 40).replace(/[^\w-]/g, "")).catch(() => null); return d ? json({ v: d }) : bad("version", 404); }
+    if (!can("coms", 2) || !can("students", 2) || !allGrades()) return deny();
+    if (b.snap) { const st = (await ctlAll(env, "ctlstu")).filter(s => !s.ex); const map = {}; st.forEach(s => { if (s.com) map[s.id] = [s.com, +s.idx || 0]; }); const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "_" + ctlId().slice(-4);
+      await ctlPut(env, "ctldv", id, { title: ctlS(b.title, 80) || "نسخة محفوظة من التوزيع الحالي", kind: "snap", status: "saved", map, stats: { N: st.length }, by: W.name, at: now }); await ctlLog(env, W, "حفظ نسخة من التوزيع", ctlS(b.title, 80)); return json({ ok: true, id }); }
+    if (b.del) { const id = ctlS(b.del, 40).replace(/[^\w-]/g, ""); const d = await getDoc(env, "ctldv/" + id).catch(() => null); if (!d) return bad("version", 404); if (d.status === "applied") return json({ error: "applied" }, 409); await ctlDel(env, "ctldv", id, W); await ctlLog(env, W, "حذف نسخة توزيع", d.title); return json({ ok: true }); }
+    if (b.approve) { if (await isLocked()) return lockedRes(); const id = ctlS(b.approve, 40).replace(/[^\w-]/g, ""); const V = await getDoc(env, "ctldv/" + id).catch(() => null); if (!V || !V.map) return bad("version", 404);
+      const [studs, coms, halls, master] = await Promise.all([ctlAll(env, "ctlstu"), ctlAll(env, "ctlcom"), ctlAll(env, "ctlhall"), ctlMeta("master")]);
+      /* committees the plan needs and that do not exist yet */
+      const newKeys = [...new Set(Object.values(V.map).map(v => v[0]).filter(k => String(k).startsWith("new:")))]; const made = {}; const newRows = [];
+      for (const k of newKeys) { const no = k.slice(4); const ex = coms.find(c => String(c.no) === no); if (ex) { made[k] = ex.id; continue; } const cid = ctlId() + no; made[k] = cid; const c = { no, name: "لجنة " + no, place: "", building: "", cap: +V.max || 30, cols: 5, chief: "", hall: "", at: now }; coms.push({ id: cid, ...c }); newRows.push({ id: "ctlcom/" + cid, col: "ctlcom", data: c, updated_at: now }); }
+      const planned = studs.map(s => { const m = V.map[s.id]; if (s.ex || !m) return V.kind === "snap" ? { ...s, com: "", idx: 0 } : s; const com = made[m[0]] || m[0]; return { ...s, com: coms.some(c => c.id === com) ? com : "", idx: m[1] || 0 }; });
+      const A = ctlAudit(planned, coms, halls, cfg, master); const crit = A.crit.filter(x => !["masterMissing"].includes(x.k));
+      if (crit.length && !ctlS(b.reason, 300)) return json({ error: "crit", audit: { crit, warn: A.warn } }, 409);
+      if (!b.confirm) return json({ error: "confirm", audit: { crit, warn: A.warn }, moved: planned.filter((s, i) => s.com !== studs[i].com).length }, 409);
+      /* the distribution in force is kept as a version before anything changes */
+      const bmap = {}; studs.filter(s => !s.ex && s.com).forEach(s => bmap[s.id] = [s.com, +s.idx || 0]); const bid = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "_bk" + ctlId().slice(-3);
+      await ctlPut(env, "ctldv", bid, { title: "نسخة تلقائية قبل اعتماد «" + V.title + "»", kind: "snap", status: "backup", map: bmap, stats: { N: studs.filter(s => !s.ex).length }, by: W.name, at: now });
+      if (newRows.length) await upsert(env, newRows);
+      const rows = []; planned.forEach((s, i) => { const o = studs[i]; if (s.com === o.com && +s.idx === +o.idx) return; const hist = [...(o.hist || []), { at: now, by: W.name, from: o.com || "", to: s.com || "", why: "توزيع: " + V.title }].slice(-12);
+        const d = { ...s, id: undefined, hist, origCom: o.origCom || o.com || s.com, distAt: now, updatedAt: now }; rows.push({ id: "ctlstu/" + s.id, col: "ctlstu", data: d, updated_at: now }); });
+      for (let i = 0; i < rows.length; i += 200) await upsert(env, rows.slice(i, i + 200));
+      const all = await ctlAll(env, "ctldv"); const ups = all.filter(d => d.status === "applied" && d.id !== id).map(d => ({ id: "ctldv/" + d.id, col: "ctldv", data: { ...d, id: undefined, status: "old" }, updated_at: now }));
+      ups.push({ id: "ctldv/" + id, col: "ctldv", data: { ...V, status: "applied", appliedAt: now, appliedBy: W.name, exception: ctlS(b.reason, 300) || undefined }, updated_at: now }); await upsert(env, ups);
+      await ctlPut(env, "ctlmeta", "dist", { active: id, title: V.title, at: now, by: W.name });
+      if (V.min && V.max && (cfg.minCom !== V.min || cfg.maxCom !== V.max)) await ctlPut(env, "ctlcfg", "main", { ...cfg, minCom: V.min, maxCom: V.max });
+      await ctlLog(env, W, "اعتماد توزيع", `${V.title}: نُقل ${rows.length} طالب${newRows.length ? `، أُنشئت ${newRows.length} لجان` : ""}${b.reason ? ` — استثناء: ${ctlS(b.reason, 200)}` : ""}`, { before: { version: bid }, after: { version: id } }); return json({ ok: true, changed: rows.length, backup: bid }); }
+    return bad("op"); }
+
+  /* إعادة الموازنة after moves: the smallest number of students from the fullest committees to the emptiest */
+  if (p === "/api/ctl/rebalance") { if (!can("coms", 2) || !allGrades()) return deny(); if (!b.dry && await isLocked()) return lockedRes();
+    const [studs, coms] = await Promise.all([ctlAll(env, "ctlstu"), ctlAll(env, "ctlcom")]); const reg = coms.filter(c => !c.special); const act = studs.filter(s => !s.ex && reg.some(c => c.id === s.com));
+    const cnt = new Map(reg.map(c => [c.id, act.filter(s => s.com === c.id).length])); const moves = []; const where = new Map(act.map(s => [s.id, s.com]));
+    for (let g = 0; g < 500; g++) { const L = [...cnt.entries()].sort((a, c) => c[1] - a[1]); const [hi, nh] = L[0] || [], [lo, nl] = L[L.length - 1] || []; if (!hi || nh - nl <= 1) break;
+      const inLo = act.filter(s => where.get(s.id) === lo); const gc = g2 => inLo.filter(s => s.grade === g2).length; const cand = act.filter(s => where.get(s.id) === hi && !s.pin).sort((a, c) => gc(a.grade) - gc(c.grade) || (+c.idx || 0) - (+a.idx || 0))[0]; if (!cand) break;
+      where.set(cand.id, lo); cnt.set(hi, nh - 1); cnt.set(lo, nl + 1); moves.push({ id: cand.id, name: cand.name, from: hi, to: lo }); }
+    if (b.dry || !moves.length) return json({ ok: true, moves: moves.map(m => ({ ...m, fromNo: (coms.find(c => c.id === m.from) || {}).no, toNo: (coms.find(c => c.id === m.to) || {}).no })) });
+    const rows = moves.map(m => { const s = studs.find(x => x.id === m.id); const top = Math.max(0, ...studs.filter(x => x.com === m.to).map(x => +x.idx || 0)) + 1 + moves.filter(z => z.to === m.to).indexOf(m);
+      return { id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, com: m.to, idx: top, hist: [...(s.hist || []), { at: now, by: W.name, from: m.from, to: m.to, why: "إعادة موازنة" }].slice(-12), updatedAt: now }, updated_at: now }; });
+    await upsert(env, rows); await ctlLog(env, W, "إعادة موازنة اللجان", `${rows.length} طالب`); return json({ ok: true, n: rows.length }); }
+
+  /* أرقام الجلوس (school-wide) and أرقام المقاعد (inside each committee) */
+  if (p === "/api/ctl/seatno") { if (!can("coms", 2) || !can("students", 2) || !allGrades()) return deny(); if (!b.dry && await isLocked()) return lockedRes();
+    const [studs, coms] = await Promise.all([ctlAll(env, "ctlstu"), ctlAll(env, "ctlcom")]); const act = studs.filter(s => !s.ex); const rows = []; const C = new Map(coms.map(c => [c.id, c]));
+    if (b.op === "renumber") { const order = b.order === "com" ? (a, c) => (+(C.get(a.com) || {}).no || 999) - (+(C.get(c.com) || {}).no || 999) || (+a.idx || 0) - (+c.idx || 0) : b.order === "cls" ? (a, c) => String(a.cls).localeCompare(String(c.cls), undefined, { numeric: true }) || ctlByName(a, c) : ctlByName;
+      const scheme = b.scheme === "seq" ? "seq" : "grade"; const start = Math.max(1, parseInt(b.start, 10) || (scheme === "seq" ? cfg.seatStart : 1)); const list = [];
+      if (scheme === "grade") { for (const g of cfg.grades) act.filter(s => String(s.grade) === g.id).sort(order).forEach((s, i) => list.push([s, String((parseInt(g.id, 10) || 1) * 1000 + start - 1 + i + 1)])); }
+      else cfg.grades.flatMap(g => act.filter(s => String(s.grade) === g.id).sort(order)).forEach((s, i) => list.push([s, String(start + i)]));
+      const ch = list.filter(([s, n]) => String(s.seat || "") !== n); if (b.dry) return json({ ok: true, n: list.length, changed: ch.length, sample: ch.slice(0, 12).map(([s, n]) => ({ name: s.name, from: s.seat || "", to: n })) });
+      for (const [s, n] of ch) rows.push({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, seat: n, seatOld: s.seat || "", updatedAt: now }, updated_at: now });
+      for (let i = 0; i < rows.length; i += 200) await upsert(env, rows.slice(i, i + 200)); await ctlLog(env, W, "إعادة ترقيم أرقام الجلوس", `${rows.length} طالب (${scheme === "grade" ? "حسب الصف" : "تسلسلي من " + start})`); return json({ ok: true, n: rows.length }); }
+    if (b.op === "desk") { const order = ["alpha", "seat", "mix"].includes(b.order) ? b.order : "seat"; const T = b.com && b.com !== "all" ? coms.filter(c => c.id === b.com) : coms;
+      for (const c of T) ctlDesks(act.filter(s => s.com === c.id), order).forEach((s, i) => { if (+s.idx !== i + 1) rows.push({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, idx: i + 1, updatedAt: now }, updated_at: now }); });
+      if (b.dry) return json({ ok: true, changed: rows.length }); for (let i = 0; i < rows.length; i += 200) await upsert(env, rows.slice(i, i + 200)); await ctlLog(env, W, "ترقيم المقاعد", `${T.length} لجنة (${{ alpha: "أبجدي", seat: "حسب رقم الجلوس", mix: "تناوب الصفوف" }[order]})`); return json({ ok: true, n: rows.length }); }
+    if (b.op === "set") { const s = studs.find(x => x.id === ctlS(b.id, 40)); if (!s || !s.com) return bad("student"); const n = Math.max(1, parseInt(b.idx, 10) || 0); const o = act.find(x => x.id !== s.id && x.com === s.com && +x.idx === n);
+      if (o && !b.swap) return json({ error: "taken", name: o.name }, 409); const up = [{ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, idx: n, updatedAt: now }, updated_at: now }]; if (o) up.push({ id: "ctlstu/" + o.id, col: "ctlstu", data: { ...o, id: undefined, idx: +s.idx || 0, updatedAt: now }, updated_at: now });
+      await upsert(env, up); await ctlLog(env, W, "تعديل رقم مقعد", `${s.name}: ${s.idx || "—"} ← ${n}${o ? " (تبادل مع " + o.name + ")" : ""}`, { before: { idx: s.idx }, after: { idx: n } }); return json({ ok: true }); }
+    return bad("op"); }
+
+  /* القفل: final approval needs a clean audit or a documented exception; unlocking needs approval rights */
+  if (p === "/api/ctl/lock") { if (!can("coms", 3)) return deny();
+    if (b.unlock) { const L = await ctlMeta("lock"); if (!L.on) return json({ ok: true }); if (!ctlS(b.reason, 300)) return bad("reason"); await ctlPut(env, "ctlmeta", "lock", { on: false, unlockedAt: now, unlockedBy: W.name, why: ctlS(b.reason, 300), last: L }); await ctlLog(env, W, "فتح قفل التوزيع", ctlS(b.reason, 300)); return json({ ok: true }); }
+    const [studs, coms, halls, master] = await Promise.all([ctlAll(env, "ctlstu"), ctlAll(env, "ctlcom"), ctlAll(env, "ctlhall"), ctlMeta("master")]); const A = ctlAudit(studs, coms, halls, cfg, master);
+    if (A.crit.length && !ctlS(b.reason, 300)) return json({ error: "crit", audit: A }, 409);
+    await ctlPut(env, "ctlmeta", "lock", { on: true, at: now, by: W.name, exception: ctlS(b.reason, 300), crit: A.crit.map(x => x.t).slice(0, 20), n: studs.filter(s => !s.ex).length }); await ctlLog(env, W, "اعتماد نهائي وقفل التوزيع", A.crit.length ? "مع استثناء: " + ctlS(b.reason, 300) : "بلا أخطاء حرجة"); return json({ ok: true }); }
+
+  /* small settings and the printing record: card design, what was printed, which cards are out of date */
+  if (p === "/api/ctl/meta") { const k = ctlS(b.k, 20);
+    if (k === "cardcfg") { if (!can("coms", 2)) return deny(); const v = b.v || {}; const c = { gate: ctlS(v.gate, 80), note: ctlS(v.note, 120), note2: ctlS(v.note2, 120), tips: (Array.isArray(v.tips) ? v.tips : []).map(x => ctlS(x, 120)).filter(Boolean).slice(0, 10), nid: !!v.nid, qr: v.qr !== false, desk: v.desk !== false, hall: v.hall !== false, cls: v.cls !== false, per: [1, 2, 4].includes(+v.per) ? +v.per : 2,
+        themes: Object.fromEntries(Object.entries(v.themes || {}).slice(0, 12).map(([g, t]) => [ctlS(g, 8), ["blue", "rose", "gold", "green", "purple", "navy"].includes(t) ? t : "blue"])) };
+      await ctlPut(env, "ctlmeta", "cardcfg", c); await ctlLog(env, W, "إعدادات البطاقات", ""); return json({ ok: true }); }
+    if (k === "print") { if (!can("coms", 1)) return deny(); const P = await ctlMeta("prints"); const kind = ctlS(b.kind, 30); P[kind] = { at: now, by: W.name, n: parseInt(b.n, 10) || 0 };
+      if (b.cards && typeof b.cards === "object") { const Cd = await ctlMeta("cards"); const h = { ...(Cd.h || {}) }; for (const [id, v] of Object.entries(b.cards).slice(0, 3000)) h[ctlS(id, 40)] = ctlS(v, 120); await ctlPut(env, "ctlmeta", "cards", { h, at: now }); }
+      await ctlPut(env, "ctlmeta", "prints", P); return json({ ok: true }); }
+    return bad("op"); }
+  if (p === "/api/ctl/students") { if (!can("students", 2)) return deny(); const op = b.op; const lockOn = await isLocked();
+    const clean = r => ({ name: ctlS(r.name, 100).replace(/\s+/g, " "), nid: ctlS(r.nid, 20).replace(/\D/g, ""), grade: ctlS(r.grade, 8), cls: ctlS(r.cls, 10).replace(/\.0$/, ""), no: ctlS(r.no, 20), seat: ctlS(r.seat, 12).replace(/\.0$/, ""), phone: ctlS(r.phone, 20) });
+    const valid = s => s.name && s.name !== "0" && cfg.grades.some(g => g.id === s.grade) && gOk(s.grade);
+    const saveMaster = async (rows, file) => { await ctlPut(env, "ctlmeta", "master", { at: now, by: W.name, file: ctlS(file, 120), rows: rows.map(s => ({ nid: s.nid, seat: s.seat, name: s.name, grade: s.grade, cls: s.cls })) }); };
+    if (op === "import") { if (lockOn && !b.dry) return lockedRes(); const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 5000); const cur = await ctlAll(env, "ctlstu"); const key = s => s.nid ? "n:" + s.nid : "m:" + nName(s.name) + "|" + s.grade;
+      const seen = new Set(b.replace ? [] : cur.map(key)); const add = [], dup = [], bad2 = [], all = [];
+      for (const r of rows) { const s = clean(r); if (!valid(s)) { bad2.push(r.name || "—"); continue; } all.push(s); const k = key(s); if (seen.has(k)) { dup.push(s.name); continue; } seen.add(k); add.push(s); }
       if (b.dry) return json({ ok: true, add: add.length, dup: dup.length, bad: bad2.length, dupN: dup.slice(0, 30), badN: bad2.slice(0, 30) });
       if (b.replace) { if (W.perms.students < 3) return deny(); for (const s of cur) await ctlPut(env, "ctl_del", "ctlstu_" + s.id + "_" + Date.now().toString(36), { col: "ctlstu", id: s.id, data: s, by: W.name, at: now }); const ids = cur.map(s => "ctlstu/" + s.id); for (let i = 0; i < ids.length; i += 100) await sb(env, `/rest/v1/app_docs?id=in.(${ids.slice(i, i + 100).map(x => '"' + x + '"').join(",")})`, { method: "DELETE" }); }
-      for (let i = 0; i < add.length; i += 200) await upsert(env, add.slice(i, i + 200).map(s => ({ id: "ctlstu/" + ctlId() + i, col: "ctlstu", data: { ...s, by: W.name, at: now }, updated_at: now })));
-      await ctlLog(env, W, "استيراد الطلاب", `${add.length} طالب${b.replace ? " (استبدال الكل)" : ""}${dup.length ? `، ${dup.length} مكرر لم يُضف` : ""}`); return json({ ok: true, add: add.length, dup: dup.length, bad: bad2.length }); }
+      for (let i = 0; i < add.length; i += 200) await upsert(env, add.slice(i, i + 200).map((s, j) => ({ id: "ctlstu/" + ctlId() + (i + j), col: "ctlstu", data: { ...s, by: W.name, at: now }, updated_at: now })));
+      if (b.master !== false) await saveMaster(all, b.file);
+      await ctlLog(env, W, "استيراد الطلاب", `${add.length} طالب${b.replace ? " (استبدال الكل)" : ""}${dup.length ? `، ${dup.length} مكرر لم يُضف` : ""}${b.file ? " من " + ctlS(b.file, 80) : ""}`); return json({ ok: true, add: add.length, dup: dup.length, bad: bad2.length }); }
+    /* a new Excel file against what the system holds: who is new, whose data changed, who is no longer in the file */
+    if (op === "sync") { const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 5000).map(clean).filter(valid); const cur = await ctlAll(env, "ctlstu");
+      const byN = new Map(cur.filter(s => s.nid).map(s => [s.nid, s])), byS = new Map(cur.filter(s => s.seat).map(s => [String(s.seat), s])), byM = new Map(cur.map(s => [ctlArKey(s.name) + "|" + s.grade, s]));
+      const nw = [], ch = [], hit = new Set();
+      for (const r of rows) { const s = (r.nid && byN.get(r.nid)) || (r.seat && byS.get(String(r.seat))) || byM.get(ctlArKey(r.name) + "|" + r.grade); if (!s) { nw.push(r); continue; } hit.add(s.id);
+        const f = {}; for (const k of ["name", "nid", "grade", "cls", "seat"]) if (r[k] && String(r[k]) !== String(s[k] || "")) f[k] = [s[k] || "", r[k]]; if (Object.keys(f).length) ch.push({ id: s.id, name: s.name, f }); }
+      const gone = cur.filter(s => !hit.has(s.id) && !s.ex && gOk(s.grade));
+      if (b.dry) return json({ ok: true, total: rows.length, cur: cur.length, nw: nw.slice(0, 300), ch: ch.slice(0, 300), gone: gone.slice(0, 300).map(s => ({ id: s.id, name: s.name, grade: s.grade, seat: s.seat })), n: { nw: nw.length, ch: ch.length, gone: gone.length } });
+      if (lockOn) return lockedRes(); const A = b.apply || {}; const up = [];
+      if (A.nw) nw.forEach((s, i) => up.push({ id: "ctlstu/" + ctlId() + "n" + i, col: "ctlstu", data: { ...s, by: W.name, at: now, added: "sync" }, updated_at: now }));
+      if (A.ch) for (const c of ch) { const s = cur.find(x => x.id === c.id); const n = { ...s, id: undefined }; for (const [k, [, v]] of Object.entries(c.f)) { if (k === "seat" && !A.seat) continue; n[k] = v; } n.updatedAt = now; up.push({ id: "ctlstu/" + s.id, col: "ctlstu", data: n, updated_at: now }); }
+      if (A.gone) for (const s of gone) up.push({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, ex: true, com: "", exReason: "غير موجود في الملف المحدّث", exBy: W.name, exAt: now, updatedAt: now }, updated_at: now });
+      for (let i = 0; i < up.length; i += 200) await upsert(env, up.slice(i, i + 200)); await saveMaster(rows, b.file);
+      await ctlLog(env, W, "تحديث الطلاب من ملف جديد", `جديد ${A.nw ? nw.length : 0}، تعديل ${A.ch ? ch.length : 0}، استبعاد ${A.gone ? gone.length : 0}`, { after: { file: ctlS(b.file, 80) } }); return json({ ok: true, n: up.length }); }
+    if (op === "add") { if (lockOn) return lockedRes(); const s = clean(b.s || {}); if (!valid(s)) return bad("fields"); const cur = await ctlAll(env, "ctlstu"); if (s.nid && cur.some(x => x.nid === s.nid)) return json({ error: "dupNid" }, 409);
+      if (s.seat && cur.some(x => String(x.seat) === s.seat)) return json({ error: "dupSeat" }, 409); const id = ctlId(); await ctlPut(env, "ctlstu", id, { ...s, by: W.name, at: now, addReason: ctlS(b.reason, 200) });
+      await ctlLog(env, W, "إضافة طالب", `${s.name}${b.reason ? " — " + ctlS(b.reason, 200) : ""}`, { after: s }); return json({ ok: true, id }); }
     const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).map(x => ctlS(x, 40).replace(/[^\w-]/g, "")).filter(Boolean).slice(0, 2000); const cur = new Map((await sbRows(env, "id", ids.map(i => "ctlstu/" + i), "id,data")).map(r => [r.id.slice(7), r.data || {}]));
-    const rows = []; const coms = op === "move" ? new Map((await ctlAll(env, "ctlcom")).map(c => [c.id, c])) : null;
+    if (lockOn && op !== "edit") return lockedRes(); const why = ctlS(b.reason, 300);
+    const rows = []; const allS = op === "move" ? await ctlAll(env, "ctlstu") : null; const coms = op === "move" ? new Map((await ctlAll(env, "ctlcom")).map(c => [c.id, c])) : null; const logs = [];
     for (const id of ids) { const s = cur.get(id); if (!s || !gOk(s.grade)) continue; let n = { ...s };
-      if (op === "exclude") { n.ex = !!b.on; if (n.ex) { n.com = ""; n.seat = n.seat; } } else if (op === "pin") n.pin = b.on ? ctlS(b.com || s.com, 40) : ""; else if (op === "move") { const c = coms.get(ctlS(b.com, 40)); if (!c && b.com) return bad("com"); n.com = c ? c.id : ""; n.idx = 0; }
-      else if (op === "edit") { for (const k of ["name", "nid", "grade", "cls", "no", "seat", "note"]) if (b.s && b.s[k] !== undefined) n[k] = ctlS(b.s[k], k === "note" ? 300 : 100); if (!cfg.grades.some(g => g.id === n.grade)) return bad("grade"); }
-      else if (op === "del") { if (W.perms.students < 3) return deny(); await ctlDel(env, "ctlstu", id, W); continue; } else return bad("op");
+      if (op === "exclude") { n.ex = !!b.on; if (n.ex) { n.com = ""; n.idx = 0; n.exReason = why; n.exBy = W.name; n.exAt = now; } else { n.exReason = ""; } n.hist = [...(s.hist || []), { at: now, by: W.name, from: s.com || "", to: "", why: (b.on ? "استبعاد" : "إلغاء الاستبعاد") + (why ? ": " + why : "") }].slice(-12); logs.push({ name: s.name, before: { ex: !!s.ex, com: s.com || "" }, after: { ex: n.ex } }); }
+      else if (op === "pin") n.pin = b.on ? ctlS(b.com || s.com, 40) : "";
+      else if (op === "move") { const c = coms.get(ctlS(b.com, 40)); if (!c && b.com) return bad("com"); if (c && c.id === s.com) continue; n.com = c ? c.id : ""; const used = allS.filter(x => x.com === n.com && !ids.includes(x.id)).map(x => +x.idx || 0); n.idx = c ? Math.max(0, ...used, ...rows.filter(r => r.data.com === n.com).map(r => +r.data.idx || 0)) + 1 : 0;
+        if (c && c.special && !s.origCom) n.origCom = s.com || ""; n.hist = [...(s.hist || []), { at: now, by: W.name, from: s.com || "", to: n.com, why: why || "نقل يدوي" }].slice(-12); if (!n.origCom) n.origCom = s.com || "";
+        logs.push({ name: s.name, before: { com: (coms.get(s.com) || {}).no || "", idx: s.idx || 0 }, after: { com: c ? c.no : "", idx: n.idx } }); }
+      else if (op === "edit") { const keys = lockOn ? ["name", "nid", "cls", "note", "phone"] : ["name", "nid", "grade", "cls", "no", "seat", "note", "phone"]; const bf = {}, af = {};
+        for (const k of keys) if (b.s && b.s[k] !== undefined) { const v = ctlS(b.s[k], k === "note" ? 300 : 100); if (String(v) !== String(s[k] || "")) { bf[k] = s[k] || ""; af[k] = v; n[k] = v; } } if (!cfg.grades.some(g => g.id === n.grade)) return bad("grade");
+        if (af.seat && allS === null) { const A2 = await ctlAll(env, "ctlstu"); if (A2.some(x => x.id !== s.id && String(x.seat) === String(af.seat) && !x.ex)) return json({ error: "dupSeat" }, 409); }
+        if (af.nid) { const A3 = await ctlAll(env, "ctlstu"); if (A3.some(x => x.id !== s.id && x.nid === af.nid)) return json({ error: "dupNid" }, 409); } if (!Object.keys(af).length) continue; logs.push({ name: s.name, before: bf, after: af }); }
+      else if (op === "del") { if (W.perms.students < 3) return deny(); if (!why) return bad("reason"); await ctlDel(env, "ctlstu", id, W); logs.push({ name: s.name, before: { name: s.name, nid: s.nid, grade: s.grade, com: s.com || "" }, after: null }); continue; } else return bad("op");
       rows.push({ id: "ctlstu/" + id, col: "ctlstu", data: { ...n, updatedAt: now }, updated_at: now }); }
-    if (op === "move") { const C = coms; for (const c of new Set(rows.map(r => r.data.com).filter(Boolean))) { const n = (await ctlAll(env, "ctlstu")).filter(s => s.com === c && !ids.includes(s.id)).length + rows.filter(r => r.data.com === c).length; if (C.get(c) && n > (+C.get(c).cap || 0) && !b.force) return json({ error: "full", com: C.get(c).no, n, cap: C.get(c).cap }, 409); } }
-    if (rows.length) await upsert(env, rows); await ctlLog(env, W, { exclude: b.on ? "استثناء طلاب" : "إلغاء الاستثناء", pin: b.on ? "تثبيت في لجنة" : "إلغاء التثبيت", move: "نقل بين اللجان", edit: "تعديل بيانات طالب", del: "حذف طالب" }[op] || op, `${ids.length} طالب`); return json({ ok: true, n: rows.length }); }
+    if (op === "move") { const C = coms; for (const c of new Set(rows.map(r => r.data.com).filter(Boolean))) { const n = allS.filter(s => s.com === c && !s.ex && !ids.includes(s.id)).length + rows.filter(r => r.data.com === c).length; if (C.get(c) && +C.get(c).cap && n > (+C.get(c).cap || 0) && !b.force) return json({ error: "full", com: C.get(c).no, n, cap: C.get(c).cap }, 409); } }
+    if (rows.length) await upsert(env, rows); const act = { exclude: b.on ? "استبعاد طلاب" : "إلغاء الاستبعاد", pin: b.on ? "تثبيت في لجنة" : "إلغاء التثبيت", move: "نقل بين اللجان", edit: "تعديل بيانات طالب", del: "حذف طالب" }[op] || op;
+    if (logs.length === 1) await ctlLog(env, W, act, `${logs[0].name}${why ? " — " + why : ""}`, { before: logs[0].before, after: logs[0].after }); else await ctlLog(env, W, act, `${logs.length || ids.length} طالب${why ? " — " + why : ""}`, logs.length ? { before: { list: logs.slice(0, 40).map(l => l.name + ": " + JSON.stringify(l.before)) }, after: { list: logs.slice(0, 40).map(l => JSON.stringify(l.after)) } } : undefined);
+    return json({ ok: true, n: rows.length }); }
   /* committees (halls): number, place, building, capacity */
   if (p === "/api/ctl/coms") { if (!can("coms", 2)) return deny();
-    if (b.del) { const id = ctlS(b.del, 40).replace(/[^\w-]/g, ""); const st = (await ctlAll(env, "ctlstu")).filter(s => s.com === id); if (st.length && !b.force) return json({ error: "hasStudents", n: st.length }, 409);
+    if (b.del) { if (await isLocked()) return lockedRes(); const id = ctlS(b.del, 40).replace(/[^\w-]/g, ""); const st = (await ctlAll(env, "ctlstu")).filter(s => s.com === id); if (st.length && !b.force) return json({ error: "hasStudents", n: st.length }, 409);
       if (st.length) await upsert(env, st.map(s => ({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, com: "", pin: s.pin === id ? "" : s.pin }, updated_at: now }))); await ctlDel(env, "ctlcom", id, W); await ctlLog(env, W, "حذف لجنة", id); return json({ ok: true }); }
-    if (b.bulk) { const n = Math.max(1, Math.min(100, parseInt(b.bulk.n, 10) || 1)), cap = Math.max(1, Math.min(200, parseInt(b.bulk.cap, 10) || 20)); const cur = await ctlAll(env, "ctlcom"); let no = Math.max(0, ...cur.map(c => parseInt(c.no, 10) || 0));
-      await upsert(env, Array.from({ length: n }, () => { no++; return { id: "ctlcom/" + ctlId() + no, col: "ctlcom", data: { no: String(no), name: "لجنة " + no, place: "", building: ctlS(b.bulk.building, 60), cap, cols: Math.max(1, Math.min(10, parseInt(b.bulk.cols, 10) || 4)), chief: "", at: now, updatedAt: now }, updated_at: now }; }));
+    if (b.bulk) { const special = !!b.bulk.special; const n = Math.max(1, Math.min(100, parseInt(b.bulk.n, 10) || 1)), cap = Math.max(1, Math.min(200, parseInt(b.bulk.cap, 10) || 20)); const cur = await ctlAll(env, "ctlcom"); let no = Math.max(0, ...cur.map(c => parseInt(c.no, 10) || 0));
+      await upsert(env, Array.from({ length: n }, () => { no++; return { id: "ctlcom/" + ctlId() + no, col: "ctlcom", data: { no: String(no), name: (special ? "اللجنة الخاصة " : "لجنة ") + no, special, place: "", building: ctlS(b.bulk.building, 60), cap, cols: Math.max(1, Math.min(10, parseInt(b.bulk.cols, 10) || 4)), chief: "", at: now, updatedAt: now }, updated_at: now }; }));
       await ctlLog(env, W, "إنشاء لجان", `${n} لجان بسعة ${cap}`); return json({ ok: true }); }
     const x = b.c || {}; const id = x.id ? ctlS(x.id, 40).replace(/[^\w-]/g, "") : ctlId(); const prev = x.id ? await getDoc(env, "ctlcom/" + id).catch(() => null) : null;
-    const c = { no: ctlS(x.no, 10), name: ctlS(x.name, 60), place: ctlS(x.place, 80), building: ctlS(x.building, 60), cap: Math.max(0, Math.min(300, parseInt(x.cap, 10) || 0)), cols: Math.max(1, Math.min(10, parseInt(x.cols, 10) || 4)), chief: ctlS(x.chief, 80), note: ctlS(x.note, 200) };
+    const c = { no: ctlS(x.no, 10), name: ctlS(x.name, 60), place: ctlS(x.place, 80), building: ctlS(x.building, 60), cap: Math.max(0, Math.min(300, parseInt(x.cap, 10) || 0)), cols: Math.max(1, Math.min(10, parseInt(x.cols, 10) || 4)), chief: ctlS(x.chief, 80), note: ctlS(x.note, 200), special: !!x.special, deskStart: Math.max(1, Math.min(999, parseInt(x.deskStart, 10) || 1)), hall: ctlS(x.hall ?? (prev && prev.hall) ?? "", 40).replace(/[^\w-]/g, "") };
+    if (c.hall) { const H = await getDoc(env, "ctlhall/" + c.hall).catch(() => null); if (H) c.place = H.name; else c.hall = ""; }
     if (!c.no) return bad("no"); const dupNo = (await ctlAll(env, "ctlcom")).find(o => o.id !== id && String(o.no) === c.no); if (dupNo) return json({ error: "dupNo" }, 409);
     await ctlPut(env, "ctlcom", id, { ...(prev || {}), ...c, at: (prev && prev.at) || now }); await ctlLog(env, W, prev ? "تعديل لجنة" : "إضافة لجنة", "لجنة " + c.no); return json({ ok: true, id }); }
   /* distribution: preview first; replacing an existing distribution needs confirmation */
-  if (p === "/api/ctl/distribute") { if (!can("coms", 2) || !can("students", 2)) return deny(); const studs = (await ctlAll(env, "ctlstu")).filter(s => !s.ex && gOk(s.grade)); const coms = await ctlAll(env, "ctlcom");
+  if (p === "/api/ctl/distribute") { if (!can("coms", 2) || !can("students", 2)) return deny(); if (!b.dry && await isLocked()) return lockedRes(); const studs = (await ctlAll(env, "ctlstu")).filter(s => !s.ex && gOk(s.grade)); const coms = await ctlAll(env, "ctlcom");
     const grades = Array.isArray(b.grades) && b.grades.length ? b.grades.map(String) : null; const S = grades ? studs.filter(s => grades.includes(String(s.grade))) : studs; const C = Array.isArray(b.coms) && b.coms.length ? coms.filter(c => b.coms.includes(c.id)) : coms;
     if (!C.length) return bad("noComs"); const mode = ["alt", "random", "balanced", "order"].includes(b.mode) ? b.mode : "alt";
     const others = (await ctlAll(env, "ctlstu")).filter(s => s.com && C.some(c => c.id === s.com) && !S.some(x => x.id === s.id)); if (others.length) return json({ error: "occupied", n: others.length }, 409);
@@ -3238,7 +3457,7 @@ async function handleCTL(req, env, ctx, p) {
     const U = { aid, name: acc.name, role, perms, grades: Array.isArray(x.grades) ? x.grades.map(String).filter(g => cfg.grades.some(z => z.id === g)) : (prev && prev.grades) || [], coms: Array.isArray(x.coms) ? x.coms.map(c => ctlS(c, 40)) : (prev && prev.coms) || [], note: ctlS(x.note ?? (prev && prev.note), 200), active: x.active === undefined ? (prev ? prev.active !== false : true) : !!x.active, by: (prev && prev.by) || W.name, at: (prev && prev.at) || now };
     await ctlPut(env, "ctlusr", "a_" + aid, U); await ctlLog(env, W, prev ? (U.active ? "تعديل صلاحيات مشرف" : "إيقاف مشرف") : "إضافة مشرف", `${acc.name} – ${CTL_ROLES[role]}`); return json({ ok: true }); }
   /* ===== المرحلة 2: الكروكي — the place of each student in the hall (idx), the hall's layout ===== */
-  if (p === "/api/ctl/seat") { if (!can("coms", 2)) return deny(); const cid = ctlS(b.com, 40).replace(/[^\w-]/g, ""); const C = await getDoc(env, "ctlcom/" + cid).catch(() => null); if (!C) return bad("com", 404);
+  if (p === "/api/ctl/seat") { if (!can("coms", 2)) return deny(); if (!b.layout && await isLocked()) return lockedRes(); const cid = ctlS(b.com, 40).replace(/[^\w-]/g, ""); const C = await getDoc(env, "ctlcom/" + cid).catch(() => null); if (!C) return bad("com", 404);
     if (b.layout) { const L = b.layout; const c2 = { ...C, cols: Math.max(1, Math.min(12, parseInt(L.cols, 10) || C.cols || 4)), door: ["fr", "fl", "br", "bl"].includes(L.door) ? L.door : C.door || "fr", board: L.board === "back" ? "back" : "front", gap: Math.max(0, Math.min(11, parseInt(L.gap, 10) || 0)) };
       await ctlPut(env, "ctlcom", cid, c2); await ctlLog(env, W, "الكروكي", "تخطيط لجنة " + C.no); return json({ ok: true }); }
     const st = (await ctlAll(env, "ctlstu")).filter(s => s.com === cid); const sid = ctlS(b.sid, 40); const s = st.find(x => x.id === sid); if (!s) return bad("student");
@@ -3315,7 +3534,7 @@ async function handleCTL(req, env, ctx, p) {
     if (b.get) { const id = ctlS(b.get, 40).replace(/[^\w-]/g, ""); const r = await sb(env, `/rest/v1/app_docs?select=id,data&col=eq.ctlarc&id=like.${encodeURIComponent("ctlarc/" + id + "~")}*`); const parts = r.ok ? await r.json() : []; const out = {};
       for (const x of parts) { const d = x.data || {}; out[d.col] = [...(out[d.col] || []), ...(d.rows || [])]; } const M = await getDoc(env, "ctlarc/" + id).catch(() => null); if (!M) return bad("archive", 404); return json({ meta: M, data: out }); }
     if (!can("reports", 3)) return deny();
-    if (b.make) { const id = new Date().toISOString().slice(0, 10).replace(/-/g, "") + "_" + ctlId().slice(-5); const cols = ["ctlsched", "ctlstu", "ctlcom", "ctlroute", "ctlcor", "ctltask", "ctlobs", "ctlatt", "ctlenv"];
+    if (b.make) { const id = new Date().toISOString().slice(0, 10).replace(/-/g, "") + "_" + ctlId().slice(-5); const cols = ["ctlsched", "ctlstu", "ctlcom", "ctlroute", "ctlcor", "ctltask", "ctlobs", "ctlatt", "ctlenv", "ctlhall", "ctlmeta"];
       const D = await Promise.all(cols.map(c => ctlAll(env, c))); const rows = []; const meta = {};
       cols.forEach((c, i) => { meta[c] = D[i].length; for (let j = 0; j < D[i].length || j === 0; j += 300) rows.push({ id: `ctlarc/${id}~${c}~${j}`, col: "ctlarc", data: { col: c, rows: D[i].slice(j, j + 300) }, updated_at: now }); });
       rows.push({ id: `ctlarc/${id}~ctlcfg~0`, col: "ctlarc", data: { col: "ctlcfg", rows: [cfg] }, updated_at: now });
@@ -3326,6 +3545,7 @@ async function handleCTL(req, env, ctx, p) {
       if (Date.now() - Date.parse(M.at) > 2 * 36e5) return json({ error: "stale" }, 409); if (b.reset.confirm !== "بدء فترة جديدة") return json({ error: "confirm" }, 409);
       const clear = ["ctlsched", "ctlroute", "ctlcor", "ctlobs", "ctlatt", "ctlenv", ...(b.reset.studs ? ["ctlstu"] : [])];
       for (const c of clear) { const ids = (await ctlAll(env, c)).map(r => c + "/" + r.id).filter(x => x !== "ctlobs/pool"); for (let i = 0; i < ids.length; i += 100) await sb(env, `/rest/v1/app_docs?id=in.(${ids.slice(i, i + 100).map(x => '"' + x + '"').join(",")})`, { method: "DELETE" }); }
+      for (const k of ["lock", "dist", "cards"]) await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent("ctlmeta/" + k)}`, { method: "DELETE" });
       if (b.reset.tasks) { const T = await ctlAll(env, "ctltask"); for (let i = 0; i < T.length; i += 100) await upsert(env, T.slice(i, i + 100).map(t => ({ id: "ctltask/" + t.id, col: "ctltask", data: { ...t, id: undefined, status: "todo", pct: 0, appr: null, doneAt: "", due: "", hist: [] }, updated_at: now }))); }
       if (!b.reset.studs) { const S = await ctlAll(env, "ctlstu"); for (let i = 0; i < S.length; i += 200) await upsert(env, S.slice(i, i + 200).map(s => ({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, com: "", idx: 0, seat: "", pin: "" }, updated_at: now }))); }
       await ctlLog(env, W, "بدء فترة اختبارات جديدة", `بعد الأرشفة ${id}${b.reset.studs ? " (مع حذف الطلاب)" : ""}`); return json({ ok: true }); }
