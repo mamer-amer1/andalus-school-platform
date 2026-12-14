@@ -3091,6 +3091,10 @@ async function ctlWho(env, u) {
 async function ctlLog(env, W, act, what, extra) { const at = new Date().toISOString(); await upsert(env, [{ id: "ctllog/" + at.replace(/[-:.TZ]/g, "") + "_" + Math.random().toString(36).slice(2, 6), col: "ctllog", data: { by: W.name, key: W.key, role: W.role, act, what: String(what || "").slice(0, 300), ...(extra || {}), at }, updated_at: at }]).catch(() => {}); }
 const ctlAll = async (env, col) => (await sbRows(env, "col", [col], "id,data")).map(r => ({ ...(r.data || {}), id: r.id.slice(col.length + 1) }));
 const ctlPut = (env, col, id, data) => upsert(env, [{ id: col + "/" + id, col, data: { ...data, updatedAt: new Date().toISOString() }, updated_at: new Date().toISOString() }]);
+/* many deletions in a handful of queries: each record is copied to ctl_del first (it can be restored), then all are removed together */
+async function ctlDelMany(env, col, docs, W) { if (!docs.length) return 0; const now = new Date().toISOString(); const t = Date.now().toString(36);
+  for (let i = 0; i < docs.length; i += 100) { const part = docs.slice(i, i + 100); await upsert(env, part.map(d => ({ id: `ctl_del/${col}_${d.id}_${t}`, col: "ctl_del", data: { col, id: d.id, data: { ...d, id: undefined }, by: W.name, at: now }, updated_at: now })));
+    await sb(env, `/rest/v1/app_docs?id=in.(${part.map(d => '"' + col + "/" + d.id + '"').join(",")})`, { method: "DELETE" }); } return docs.length; }
 async function ctlDel(env, col, id, W) { const cur = await getDoc(env, col + "/" + id).catch(() => null); if (!cur) return false; await ctlPut(env, "ctl_del", col + "_" + id + "_" + Date.now().toString(36), { col, id, data: cur, by: W.name, at: new Date().toISOString() }); await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent(col + "/" + id)}`, { method: "DELETE" }); return true; }
 const ctlMin = t => { const m = String(t || "").match(/(\d{1,2}):(\d{2})/); if (!m) return null; let h = +m[1]; if (h < 6) h += 12; return h * 60 + +m[2]; };
 /* where the students go: alternate grades/classes, random, balanced across committees, or in list order — pinned ones stay */
@@ -3222,6 +3226,8 @@ async function handleCTL(req, env, ctx, p) {
   if (p === "/api/ctl/cfg") { if (!can("setup", 2)) return deny(); const c = ctlCfgClean({ ...cfg, ...(b.cfg || {}) }); await ctlPut(env, "ctlcfg", "main", c); await ctlLog(env, W, "الإعدادات", "تعديل إعدادات الاختبارات"); return json({ ok: true, cfg: c }); }
   /* the exam schedule: no two subjects for one grade at overlapping times */
   if (p === "/api/ctl/sched") { if (!can("setup", 2)) return deny();
+    if (b.delMany) { if (!can("setup", 3)) return deny(); const all = (await ctlAll(env, "ctlsched")).filter(x => gOk(x.grade)); const want = b.delMany === "all" ? all : all.filter(x => (Array.isArray(b.delMany) ? b.delMany : []).includes(x.id) || (b.date && x.date === b.date));
+      const n = await ctlDelMany(env, "ctlsched", want, W); await ctlLog(env, W, "حذف من الجدول", b.delMany === "all" ? `حذف الجدول كاملاً (${n} جلسة)` : `${n} جلسة`); return json({ ok: true, n }); }
     if (b.del) { const id = ctlS(b.del, 40).replace(/[^\w-]/g, ""); const cur = await getDoc(env, "ctlsched/" + id).catch(() => null); if (!cur) return bad("missing", 404); if (!gOk(cur.grade)) return deny(); await ctlDel(env, "ctlsched", id, W); await ctlLog(env, W, "حذف من الجدول", `${cur.subj} – ${cur.date}`); return json({ ok: true }); }
     const x = b.s || {}; const id = x.id ? ctlS(x.id, 40).replace(/[^\w-]/g, "") : ctlId(); const prev = x.id ? await getDoc(env, "ctlsched/" + id).catch(() => null) : null;
     const s = { grade: ctlS(x.grade, 8), subj: ctlS(x.subj, 60), date: ctlS(x.date, 10), from: ctlS(x.from, 5), half: ctlS(x.half, 5), to: ctlS(x.to, 5), type: ["نهائي", "فصلي", "مركزي", "قصير"].includes(x.type) ? x.type : "نهائي", period: Math.max(1, Math.min(4, parseInt(x.period, 10) || 1)), building: ctlS(x.building, 60), note: ctlS(x.note, 200) };
@@ -3343,6 +3349,7 @@ async function handleCTL(req, env, ctx, p) {
     if (k === "cardcfg") { if (!can("coms", 2)) return deny(); const v = b.v || {}; const c = { gate: ctlS(v.gate, 80), note: ctlS(v.note, 120), note2: ctlS(v.note2, 120), tips: (Array.isArray(v.tips) ? v.tips : []).map(x => ctlS(x, 120)).filter(Boolean).slice(0, 10), nid: !!v.nid, qr: v.qr !== false, desk: v.desk !== false, hall: v.hall !== false, cls: v.cls !== false, per: [1, 2, 4].includes(+v.per) ? +v.per : 2,
         themes: Object.fromEntries(Object.entries(v.themes || {}).slice(0, 12).map(([g, t]) => [ctlS(g, 8), ["blue", "rose", "gold", "green", "purple", "navy"].includes(t) ? t : "blue"])) };
       await ctlPut(env, "ctlmeta", "cardcfg", c); await ctlLog(env, W, "إعدادات البطاقات", ""); return json({ ok: true }); }
+    if (k === "obs") { if (!can("inv", 2)) return deny(); const per = [1, 2].includes(+b.per) ? +b.per : 2; await ctlPut(env, "ctlmeta", "obs", { per, by: W.name, at: now }); await ctlLog(env, W, "عدد الملاحظين لكل لجنة", per === 1 ? "ملاحظ واحد" : "ملاحظان"); return json({ ok: true }); }
     if (k === "print") { if (!can("coms", 1)) return deny(); const P = await ctlMeta("prints"); const kind = ctlS(b.kind, 30); P[kind] = { at: now, by: W.name, n: parseInt(b.n, 10) || 0 };
       if (b.cards && typeof b.cards === "object") { const Cd = await ctlMeta("cards"); const h = { ...(Cd.h || {}) }; for (const [id, v] of Object.entries(b.cards).slice(0, 3000)) h[ctlS(id, 40)] = ctlS(v, 120); await ctlPut(env, "ctlmeta", "cards", { h, at: now }); }
       await ctlPut(env, "ctlmeta", "prints", P); return json({ ok: true }); }
@@ -3397,6 +3404,12 @@ async function handleCTL(req, env, ctx, p) {
     return json({ ok: true, n: rows.length }); }
   /* committees (halls): number, place, building, capacity */
   if (p === "/api/ctl/coms") { if (!can("coms", 2)) return deny();
+    if (b.delMany) { if (await isLocked()) return lockedRes(); const [coms, studs] = await Promise.all([ctlAll(env, "ctlcom"), ctlAll(env, "ctlstu")]);
+      const want = b.delMany === "all" ? coms : b.delMany === "empty" ? coms.filter(c => !studs.some(s => s.com === c.id && !s.ex)) : coms.filter(c => (Array.isArray(b.delMany) ? b.delMany : []).includes(c.id));
+      const ids = new Set(want.map(c => c.id)); const hit = studs.filter(s => ids.has(s.com) || ids.has(s.pin)); const act = hit.filter(s => !s.ex && ids.has(s.com));
+      if (act.length && !b.force) return json({ error: "hasStudents", n: act.length, coms: want.length }, 409);
+      for (let i = 0; i < hit.length; i += 200) await upsert(env, hit.slice(i, i + 200).map(s => ({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, com: ids.has(s.com) ? "" : s.com, idx: ids.has(s.com) ? 0 : s.idx, pin: ids.has(s.pin) ? "" : s.pin, updatedAt: now }, updated_at: now })));
+      const n = await ctlDelMany(env, "ctlcom", want, W); await ctlLog(env, W, "حذف لجان", `${n} لجنة${b.delMany === "empty" ? " فارغة" : b.delMany === "all" ? " (الكل)" : ""}${act.length ? `، وأصبح ${act.length} طالب غير موزع` : ""}`); return json({ ok: true, n, freed: act.length }); }
     if (b.del) { if (await isLocked()) return lockedRes(); const id = ctlS(b.del, 40).replace(/[^\w-]/g, ""); const st = (await ctlAll(env, "ctlstu")).filter(s => s.com === id); if (st.length && !b.force) return json({ error: "hasStudents", n: st.length }, 409);
       if (st.length) await upsert(env, st.map(s => ({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, com: "", pin: s.pin === id ? "" : s.pin }, updated_at: now }))); await ctlDel(env, "ctlcom", id, W); await ctlLog(env, W, "حذف لجنة", id); return json({ ok: true }); }
     if (b.bulk) { const special = !!b.bulk.special; const n = Math.max(1, Math.min(100, parseInt(b.bulk.n, 10) || 1)), cap = Math.max(1, Math.min(200, parseInt(b.bulk.cap, 10) || 20)); const cur = await ctlAll(env, "ctlcom"); let no = Math.max(0, ...cur.map(c => parseInt(c.no, 10) || 0));
