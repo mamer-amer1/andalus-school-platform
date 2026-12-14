@@ -3464,6 +3464,12 @@ async function handleCTL(req, env, ctx, p) {
     if (k === "cardcfg") { if (!can("coms", 2)) return deny(); const v = b.v || {}; const c = { gate: ctlS(v.gate, 80), note: ctlS(v.note, 120), note2: ctlS(v.note2, 120), tips: (Array.isArray(v.tips) ? v.tips : []).map(x => ctlS(x, 120)).filter(Boolean).slice(0, 10), nid: !!v.nid, qr: v.qr !== false, desk: v.desk !== false, hall: v.hall !== false, cls: v.cls !== false, per: [1, 2, 4].includes(+v.per) ? +v.per : 2,
         themes: Object.fromEntries(Object.entries(v.themes || {}).slice(0, 12).map(([g, t]) => [ctlS(g, 8), ["blue", "rose", "gold", "green", "purple", "navy"].includes(t) ? t : "blue"])) };
       await ctlPut(env, "ctlmeta", "cardcfg", c); await ctlLog(env, W, "إعدادات البطاقات", ""); return json({ ok: true }); }
+    /* مصمم البطاقات: القوالب ونسخها السابقة؛ القالب المعتمد لا يتغير إلا بصلاحية الاعتماد */
+    if (k === "stk") { if (!can("coms", 2)) return deny(); const v = b.v || {}; const tpls = (Array.isArray(v.tpls) ? v.tpls : []).slice(0, 30); const hist = (Array.isArray(v.hist) ? v.hist : []).slice(-12);
+      const raw = JSON.stringify({ tpls, hist }); if (raw.length > 900000) return bad("big", 413); const cur = await ctlMeta("stk"); const ap = t => (t.tpls || []).find(x => x.id === t.approved) || null;
+      const nv = { tpls, hist, approved: ctlS(v.approved, 40) }; const changedAp = (cur.approved || "") !== nv.approved || JSON.stringify(ap(cur)) !== JSON.stringify(ap(nv));
+      if (changedAp && !can("coms", 3)) return json({ error: "approve" }, 403);
+      await ctlPut(env, "ctlmeta", "stk", { ...nv, at: now, by: W.name }); await ctlLog(env, W, "مصمم البطاقات", changedAp ? "اعتماد قالب البطاقات: " + ((ap(nv) || {}).name || "—") : "حفظ قوالب البطاقات"); return json({ ok: true }); }
     if (k === "obs") { if (!can("inv", 2)) return deny(); const per = [1, 2].includes(+b.per) ? +b.per : 2; await ctlPut(env, "ctlmeta", "obs", { per, by: W.name, at: now }); await ctlLog(env, W, "عدد الملاحظين لكل لجنة", per === 1 ? "ملاحظ واحد" : "ملاحظان"); return json({ ok: true }); }
     if (k === "print") { if (!can("coms", 1)) return deny(); const P = await ctlMeta("prints"); const kind = ctlS(b.kind, 30); P[kind] = { at: now, by: W.name, n: parseInt(b.n, 10) || 0 };
       if (b.cards && typeof b.cards === "object") { const Cd = await ctlMeta("cards"); const h = { ...(Cd.h || {}) }; for (const [id, v] of Object.entries(b.cards).slice(0, 3000)) h[ctlS(id, 40)] = ctlS(v, 120); await ctlPut(env, "ctlmeta", "cards", { h, at: now }); }
