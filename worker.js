@@ -3160,14 +3160,14 @@ function ctlSlots(sched, studs, coms) { const m = new Map();
   return [...m.values()].map(x => ({ ...x, coms: C.filter(c => [...(used.get(c.id) || [])].some(g => x.grades.includes(g))).map(c => c.id) })).sort((a, b) => a.key.localeCompare(b.key)); }
 const CTL_DUTY = { floor1: "إشراف الدور الأول", floor2: "إشراف الدور الثاني", move: "الإشراف على حركة الطلاب", corridor: "الإشراف على الممرات", reserve: "احتياط أثناء الاختبار", cover: "تغطية غياب مراقب", admin: "مهام إدارية في الكنترول", other: "أخرى" };
 /* invigilators, fairly: fewest duties first; nobody on a day off, nobody watching an exam of his own subject, the same hall avoided, a cap per person */
-function ctlObsAuto(pool, slots, per, reserve, keep, busy) { busy = busy || new Set();
+function ctlObsAuto(pool, slots, per, reserve, keep, busy, one) { busy = busy || new Set(); one = one || new Set();
   const load = new Map(pool.map(p => [nName(p.name), 0])), hall = new Map(); const bump = (n, c) => { const k = nName(n); load.set(k, (load.get(k) || 0) + 1); if (c) hall.set(k + "|" + c, (hall.get(k + "|" + c) || 0) + 1); };
   for (const o of keep) { for (const [c, L] of Object.entries(o.coms || {})) L.forEach(n => bump(n, c)); (o.reserve || []).forEach(n => bump(n)); }
   const plan = []; let short = 0;
   for (const s of slots) { const used = new Set(); const coms = {};
     const pick = c => { const ok = pool.filter(p => !used.has(nName(p.name)) && !busy.has(s.key + "|" + nName(p.name)) && !(p.off || []).includes(s.date) && !(p.subj || []).some(x => s.subj.includes(x)) && (!p.max || (load.get(nName(p.name)) || 0) < p.max));
       ok.sort((a, b) => (load.get(nName(a.name)) || 0) - (load.get(nName(b.name)) || 0) || (c ? (hall.get(nName(a.name) + "|" + c) || 0) - (hall.get(nName(b.name) + "|" + c) || 0) : 0) || Math.random() - .5); const p = ok[0]; if (!p) return null; used.add(nName(p.name)); bump(p.name, c); return p.name; };
-    for (const c of s.coms) { coms[c] = []; for (let i = 0; i < per; i++) { const n = pick(c); if (n) coms[c].push(n); else short++; } }
+    for (const c of s.coms) { coms[c] = []; const need = one.has(String(c)) ? 1 : per; for (let i = 0; i < need; i++) { const n = pick(c); if (n) coms[c].push(n); else short++; } }
     const res = []; for (let i = 0; i < reserve; i++) { const n = pick(""); if (n) res.push(n); }
     plan.push({ key: s.key, date: s.date, period: s.period, coms, reserve: res }); }
   return { plan, short, load: Object.fromEntries([...load.entries()].filter(([, v]) => v)) }; }
@@ -3567,7 +3567,8 @@ async function handleCTL(req, env, ctx, p) {
       const nv = { tpls, hist, approved: ctlS(v.approved, 40) }; const changedAp = (cur.approved || "") !== nv.approved || JSON.stringify(ap(cur)) !== JSON.stringify(ap(nv));
       if (changedAp && !can("coms", 3)) return json({ error: "approve" }, 403);
       await ctlPut(env, "ctlmeta", "stk", { ...nv, at: now, by: W.name }); await ctlLog(env, W, "مصمم البطاقات", changedAp ? "اعتماد قالب البطاقات: " + ((ap(nv) || {}).name || "—") : "حفظ قوالب البطاقات"); return json({ ok: true }); }
-    if (k === "obs") { if (!can("inv", 2)) return deny(); const per = [1, 2].includes(+b.per) ? +b.per : 2; await ctlPut(env, "ctlmeta", "obs", { per, by: W.name, at: now }); await ctlLog(env, W, "عدد الملاحظين لكل لجنة", per === 1 ? "ملاحظ واحد" : "ملاحظان"); return json({ ok: true }); }
+    if (k === "obs") { if (!can("inv", 2)) return deny(); const per = [1, 2].includes(+b.per) ? +b.per : 2; const mix = per === 2 && !!b.mix; const one = mix ? [...new Set((Array.isArray(b.one) ? b.one : []).map(x => ctlS(x, 60)).filter(Boolean))].slice(0, 200) : [];
+      await ctlPut(env, "ctlmeta", "obs", { per, mix, one, by: W.name, at: now }); await ctlLog(env, W, "عدد الملاحظين لكل لجنة", per === 1 ? "ملاحظ واحد" : mix ? `مختلط: ${one.length} لجنة بملاحظ واحد والباقي ملاحظان` : "ملاحظان"); return json({ ok: true }); }
     if (k === "print") { if (!can("coms", 1)) return deny(); const P = await ctlMeta("prints"); const kind = ctlS(b.kind, 30); P[kind] = { at: now, by: W.name, n: parseInt(b.n, 10) || 0 };
       if (b.cards && typeof b.cards === "object") { const Cd = await ctlMeta("cards"); const h = { ...(Cd.h || {}) }; for (const [id, v] of Object.entries(b.cards).slice(0, 3000)) h[ctlS(id, 40)] = ctlS(v, 120); await ctlPut(env, "ctlmeta", "cards", { h, at: now }); }
       await ctlPut(env, "ctlmeta", "prints", P); return json({ ok: true }); }
@@ -3711,11 +3712,11 @@ async function handleCTL(req, env, ctx, p) {
     const slots = ctlSlots(sched, studs, coms); const slotOf = k => slots.find(s => s.key === k);
     if (b.auto) { const per = Math.max(1, Math.min(4, parseInt(b.auto.per, 10) || 2)), res = Math.max(0, Math.min(10, parseInt(b.auto.reserve, 10) || 0)); const want = Array.isArray(b.auto.slots) && b.auto.slots.length ? slots.filter(s => b.auto.slots.includes(s.key)) : slots;
       const pool = ((pool0 && pool0.list) || []).filter(x => !x.out && !x.gone); if (!pool.length) return bad("noPool"); const busy = new Set((await ctlAll(env, "ctlduty")).filter(d => d.slot && d.status !== "cancel").map(d => d.slot + "|" + nName(d.name)));
-      const keepOthers = cur.filter(o => o.id !== "pool" && !want.some(s => s.key === o.id)); const R = ctlObsAuto(pool, want, per, res, keepOthers, busy);
+      const keepOthers = cur.filter(o => o.id !== "pool" && !want.some(s => s.key === o.id)); const one = new Set(Array.isArray(b.auto.one) ? b.auto.one.map(String) : []); const R = ctlObsAuto(pool, want, per, res, keepOthers, busy, one);
       if (b.dry) return json({ ok: true, plan: R.plan, short: R.short, load: R.load });
       const had = cur.filter(o => want.some(s => s.key === o.id) && Object.values(o.coms || {}).some(a => a.length)); if (had.length && !b.confirm) return json({ error: "confirm", n: had.length }, 409);
       await upsert(env, R.plan.map(x => ({ id: "ctlobs/" + x.key, col: "ctlobs", data: { key: x.key, date: x.date, period: x.period, coms: x.coms, reserve: x.reserve, by: W.name, at: now, updatedAt: now }, updated_at: now })));
-      await ctlLog(env, W, "توزيع الملاحظين", `${R.plan.length} فترة، ${per} لكل لجنة${R.short ? `، نقص ${R.short}` : ""}`); return json({ ok: true, short: R.short }); }
+      await ctlLog(env, W, "توزيع الملاحظين", `${R.plan.length} فترة، ${per} لكل لجنة${one.size ? ` (${one.size} لجنة بملاحظ واحد)` : ""}${R.short ? `، نقص ${R.short}` : ""}`); return json({ ok: true, short: R.short }); }
     /* غياب معلم: his places on that day go to the period's reserve first, then to the least-loaded free teacher; each replacement is recorded as «تغطية غياب» */
     if (b.absent) { const nm = ctlS(b.absent.name, 80), date = ctlS(b.absent.date, 10); if (!nm || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad("fields"); const duties = await ctlAll(env, "ctlduty"); const pool = ((pool0 && pool0.list) || []);
       const load = new Map(); cur.filter(o => o.id !== "pool").forEach(o => [...Object.values(o.coms || {}).flat(), ...(o.reserve || [])].forEach(n => load.set(nName(n), (load.get(nName(n)) || 0) + 1)));
@@ -3748,6 +3749,8 @@ async function handleCTL(req, env, ctx, p) {
     const A = (await getDoc(env, "ctlatt/" + k + "_" + cid).catch(() => null)) || { abs: [], late: [], viol: [] };
     if (A.closeAt && !b.reopen && !can("att", 3)) return json({ error: "closed" }, 409);
     const act = []; if (b.reopen) { if (!can("att", 3)) return deny(); A.closeAt = ""; A.closeBy = ""; act.push("إعادة فتح"); }
+    /* opened by mistake: back to «لم تُفتح» (the attendance already entered is kept) */
+    if (b.unopen) { if (!can("att", 3)) return deny(); A.openAt = ""; A.openBy = ""; A.closeAt = ""; A.closeBy = ""; act.push("إرجاع إلى «لم تُفتح»"); }
     if (b.open && !A.openAt) { A.openAt = now; A.openBy = W.name; act.push("فتح اللجنة واستلام الأسئلة"); }
     if (Array.isArray(b.abs)) { A.abs = b.abs.filter(x => ids.has(x)); act.push(`الغياب ${A.abs.length}`); }
     if (Array.isArray(b.late)) A.late = b.late.filter(x => ids.has(x) && !A.abs.includes(x));
