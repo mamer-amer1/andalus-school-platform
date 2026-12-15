@@ -3097,7 +3097,7 @@ function ctlCfgClean(c) { c = c || {}; const grades = (Array.isArray(c.grades) &
     subjects: (Array.isArray(c.subjects) ? c.subjects : ["رياضيات", "لغتي", "اللغة الإنجليزية", "علوم", "الدراسات الإسلامية", "الدراسات الاجتماعية", "المهارات الرقمية"]).map(x => ctlS(x, 60)).filter(Boolean).slice(0, 40),
     buildings: (Array.isArray(c.buildings) ? c.buildings : []).map(x => ctlS(x, 60)).filter(Boolean).slice(0, 20),
     types: ["نهائي", "فصلي", "مركزي", "قصير"],
-    stages: (Array.isArray(c.stages) && c.stages.length ? c.stages : CTL_STAGES.map(([n, r], i) => ({ id: "s" + (i + 1), n, r }))).slice(0, 25).map((s, i) => ({ id: ctlS(s.id || "s" + ctlId(), 20).replace(/[^\w-]/g, "") || "s" + i, n: ctlS(s.n, 60), r: ctlS(s.r, 60) })).filter(s => s.n),
+    stages: (Array.isArray(c.stages) && c.stages.length ? c.stages : CTL_STAGES.map(([n, r], i) => ({ id: "s" + (i + 1), n, r }))).slice(0, 25).map((s, i) => ({ id: ctlS(s.id || "s" + ctlId(), 20).replace(/[^\w-]/g, "") || "s" + i, n: ctlS(s.n, 60), r: ctlS(s.r, 60), who: (Array.isArray(s.who) ? s.who : String(s.who || "").split(/\n|،|,|\+/)).map(w => ctlS(w, 80).trim()).filter(Boolean).slice(0, 4) })).filter(s => s.n),
     seatStart: Math.max(1, Math.min(999999, parseInt(c.seatStart, 10) || 1001)), minCom: Math.max(0, Math.min(300, parseInt(c.minCom, 10) || 0)), maxCom: Math.max(0, Math.min(300, parseInt(c.maxCom, 10) || 0)), rules: ctlS(c.rules ?? CTL_RULES, 4000), principal: ctlS(c.principal, 80) }; }
 async function ctlWho(env, u) {
   if (u.badTok || u.fam || !u.tok) return null; const name = String(u.tok.n || "");
@@ -3144,6 +3144,13 @@ async function ctlTeachersFromPlatform(env) { const [acc, T] = await Promise.all
   for (const s of T.secs || []) (s.days || []).forEach(row => (row || []).forEach(c => { if (!c || !c.s || !c.t) return; const subj = String(c.s).trim(); if (/^(نشاط|فسحة|صلاة|ريادة)$/.test(nName(subj))) return;
     let t = L.find(x => exSameName(x.name, c.t)); if (!t) { t = { aid: "", name: String(c.t), role: "معلم", spec: "", subj: new Set(), cls: new Set(), periods: 0 }; L.push(t); } t.subj.add(subj); t.cls.add(s.label || s.id); t.periods++; }));
   return L.map(t => ({ ...t, subj: [...t.subj], cls: [...t.cls] })); }
+/* «رياضيات» = «الرياضيات», «لغتي» = «اللغة العربية», «انجليزي» = «اللغة الإنجليزية»… */
+const CTL_SUBJ_AL = [[/رياضي/, "math"], [/لغتي|عربي|العربيه|العربية|نحو|ادب/, "ar"], [/انجليز|إنجليز|english/i, "en"], [/علوم|فيزيا|كيميا|احيا|أحيا/, "sci"], [/اجتماع|تاريخ|جغرا|وطني/, "soc"], [/قرآن|قران|تجويد/, "qur"], [/اسلامي|إسلامي|توحيد|فقه|حديث|تفسير|دين/, "isl"], [/رقمي|حاسب|حاسوب|تقني/, "dig"], [/حياتي|اسري|أسري/, "life"], [/فني|رسم/, "art"], [/بدني|رياضة/, "pe"], [/تفكير|ناقد/, "crit"]];
+function ctlSubjK(x) { const t = nName(String(x || "")); for (const [re, k] of CTL_SUBJ_AL) if (re.test(t)) return k; return t.replace(/^ال/, "").replace(/\s+/g, ""); }
+/* who teaches what, and in which grade — from the school timetable (the weekly plans are built on the same timetable) */
+async function ctlTeachMap(env) { const T = await exTT(env).catch(() => ({ secs: [] })); const M = {}; const ALL = {};
+  for (const sc of T.secs || []) { const g = String(sc.grade || (String(sc.id).match(/^(\d)/) || [])[1] || ""); (sc.days || []).forEach(row => (row || []).forEach(c => { if (!c || !c.s || !c.t) return; const k = ctlSubjK(c.s); const t = String(c.t).trim(); ((M[k] = M[k] || {})[g] = M[k][g] || {})[t] = (M[k][g][t] || 0) + 1; (ALL[k] = ALL[k] || {})[t] = (ALL[k][t] || 0) + 1; })); }
+  return { M, ALL }; }
 const CTL_ENVST = [["recv", "استلام الكنترول من اللجنة", "الكنترول"], ["count", "العدّ والمطابقة مع الحضور", "الكنترول"], ["seal", "التغليف وتوقيع الغلاف", "الكنترول"], ["toCor", "التسليم للمصحح", "المصحح"], ["cor", "التصحيح", "المصحح"], ["review", "المراجعة", "المراجع"], ["shade", "التظليل", "لجنة التظليل"], ["audit", "التدقيق", "المدقق"], ["entry", "الرصد", "معلم المادة"], ["match", "المطابقة", "لجنة المطابقة"], ["back", "الإعادة للكنترول والحفظ", "الكنترول"], ["approve", "اعتماد النتائج", "مدير المدرسة"]];
 /* exam periods: every (date, period) with the grades tested in it and the committees that hold any of those grades */
 function ctlSlots(sched, studs, coms) { const m = new Map();
@@ -3392,24 +3399,32 @@ async function handleCTL(req, env, ctx, p) {
     await ctlPut(env, "ctlduty", id, d); await ctlLog(env, W, prev ? (prev.name !== d.name ? "استبدال مكلَّف" : "تعديل تكليف") : "إضافة تكليف", `${d.name}: ${d.label}${d.date ? " " + d.date : ""}${prev && prev.name !== d.name ? ` (بدلاً من ${prev.name})` : ""}`); return json({ ok: true, id }); }
 
   /* ===== لجان التصحيح والرصد والتدقيق لكل مادة: teachers of the subject are its core, the others support, loads balanced ===== */
-  if (p === "/api/ctl/corsubj") { if (!can("cor", 2)) return deny(); const cur = await ctlAll(env, "ctlcors"); const key = s0 => ctlS(nName(s0), 60).replace(/\s+/g, "_").replace(/[^\w؀-ۿ-]/g, "");
-    const R = ["primary", "assist", "review", "shade", "audit", "entry"];
-    if (b.auto) { const pool = ((await getDoc(env, "ctlobs/pool").catch(() => null)) || { list: [] }).list.filter(x => !x.gone && !x.outCor); const sched = await ctlAll(env, "ctlsched"); const subjects = [...new Set(sched.map(x => x.subj))].filter(Boolean);
-      if (!subjects.length) return bad("noSched"); if (!pool.length) return bad("noPool");
-      const per = { assist: Math.max(0, Math.min(4, parseInt(b.auto.assist, 10) || 1)), review: Math.max(0, Math.min(3, parseInt(b.auto.review, 10) || 1)), shade: Math.max(0, Math.min(3, parseInt(b.auto.shade, 10) || 1)), audit: Math.max(0, Math.min(3, parseInt(b.auto.audit, 10) || 1)), entry: Math.max(0, Math.min(3, parseInt(b.auto.entry, 10) || 1)) };
-      const teaches = (x, sj) => (x.subj || []).some(v => nName(v) === nName(sj) || nName(v).includes(nName(sj)) || nName(sj).includes(nName(v)));
-      const load = new Map(pool.map(x => [nName(x.name), 0])); const out = [];
-      for (const sj of subjects) { const prev = cur.find(c => c.id === key(sj)); if (prev && prev.manual && !b.auto.all) { out.push(prev); R.forEach(r => (prev[r] || []).forEach(n => load.set(nName(n), (load.get(nName(n)) || 0) + (r === "primary" ? 2 : 1)))); continue; }
-        const prim = pool.filter(x => teaches(x, sj)).map(x => x.name); prim.forEach(n => load.set(nName(n), (load.get(nName(n)) || 0) + 2)); const used = new Set(prim.map(nName)); const C = { id: key(sj), subj: sj, primary: prim, head: prim[0] || "" };
-        for (const r of ["assist", "review", "shade", "audit", "entry"]) { C[r] = []; for (let i = 0; i < per[r]; i++) { const x = pool.filter(y => !used.has(nName(y.name))).sort((a, c) => (load.get(nName(a.name)) || 0) - (load.get(nName(c.name)) || 0) || Math.random() - .5)[0]; if (!x) break; used.add(nName(x.name)); load.set(nName(x.name), (load.get(nName(x.name)) || 0) + 1); C[r].push(x.name); } }
-        if (!C.head && C.assist[0]) C.head = C.assist[0]; out.push(C); }
-      if (b.dry) return json({ ok: true, list: out, noPrimary: out.filter(c => !c.primary.length).map(c => c.subj) });
-      await upsert(env, out.map(c => ({ id: "ctlcors/" + c.id, col: "ctlcors", data: { ...c, id: undefined, by: W.name, at: now, updatedAt: now }, updated_at: now }))); await ctlLog(env, W, "تشكيل لجان التصحيح لكل مادة", `${out.length} مادة`); return json({ ok: true, n: out.length }); }
-    if (b.del) { const id = ctlS(b.del, 60); const c = cur.find(x => x.id === id); if (c) await ctlDelMany(env, "ctlcors", [c], W); return json({ ok: true }); }
-    const x = b.c || {}; const sj = ctlS(x.subj, 60); if (!sj) return bad("subj"); const L = v => [...new Set((Array.isArray(v) ? v : []).map(n => ctlS(n, 80)).filter(Boolean))].slice(0, 20);
-    const C = { subj: sj, head: ctlS(x.head, 80), place: ctlS(x.place, 80), manual: true, ...Object.fromEntries(R.map(r => [r, L(x[r])])) }; await ctlPut(env, "ctlcors", key(sj), C); await ctlLog(env, W, "لجنة تصحيح " + sj, `أساسيون ${C.primary.length}`); return json({ ok: true }); }
-
-  /* القاعات: name, capacity, place on the school plan; committees are linked to halls */
+  /* correction committees, one per exam (subject × grade), as the school draws them:
+     مسؤول اللجنة = the teacher who teaches this subject most in this grade (school timetable);
+     فريق المصححين = the subject's other teachers; التظليل and التدقيق = one teacher each; المطابقة = two (the head and one more).
+     Shading / audit / matching go to the least loaded teachers, never twice on the same day when avoidable. */
+  if (p === "/api/ctl/corsubj") { if (!can("cor", 2)) return deny(); const cur = await ctlAll(env, "ctlcors"); const key = (s0, g) => ctlS(nName(s0), 60).replace(/\s+/g, "_").replace(/[^\w؀-ۿ-]/g, "") + (g ? "_g" + String(g).replace(/[^\w]/g, "") : "");
+    const R = ["primary", "shade", "audit", "match"];
+    if (b.auto) { const pool = ((await getDoc(env, "ctlobs/pool").catch(() => null)) || { list: [] }).list.filter(x => !x.gone); const sched = (await ctlAll(env, "ctlsched")).sort((x, y) => String(x.date).localeCompare(String(y.date)) || String(x.grade).localeCompare(String(y.grade)));
+      if (!sched.length) return bad("noSched"); const { M, ALL } = await ctlTeachMap(env); if (!pool.length && !Object.keys(ALL).length) return bad("noPool");
+      const out_ = new Set(pool.filter(x => x.outCor).map(x => nName(x.name))); const okP = n => n && !out_.has(nName(n));
+      const per = { shade: Math.max(0, Math.min(3, parseInt(b.auto.shade ?? 1, 10))), audit: Math.max(0, Math.min(3, parseInt(b.auto.audit ?? 1, 10))), match: Math.max(0, Math.min(4, parseInt(b.auto.match ?? 2, 10))) }; const headMatch = b.auto.headMatch !== false;
+      const teachersOf = k => { const fromTT = Object.entries(ALL[k] || {}).sort((x, y) => y[1] - x[1]).map(x => x[0]); const fromPool = pool.filter(x => (x.subj || []).some(v => ctlSubjK(v) === k) || ctlSubjK(x.spec) === k).map(x => x.name); return [...new Set([...fromTT, ...fromPool.filter(n => !fromTT.some(t => exSameName(t, n)))])]; };
+      const load = new Map(); const day = new Map(); const add = (n, d, w) => { load.set(nName(n), (load.get(nName(n)) || 0) + w); if (!day.has(d)) day.set(d, new Set()); day.get(d).add(nName(n)); };
+      const out = [], miss = [];
+      for (const e of sched) { const id = key(e.subj, e.grade); const prev = cur.find(c => c.id === id); if (prev && prev.manual && !b.auto.all) { out.push({ ...prev, id }); [prev.head, ...R.flatMap(r => prev[r] || [])].filter(Boolean).forEach(n => add(n, e.date, 1)); continue; }
+        const k = ctlSubjK(e.subj); const inG = Object.entries((M[k] || {})[String(e.grade)] || {}).sort((x, y) => y[1] - x[1]).map(x => x[0]).filter(okP); const all = teachersOf(k).filter(okP);
+        const head = inG[0] || all[0] || ""; if (!head) miss.push(e.subj + " – " + e.grade); const team = all.filter(n => !exSameName(n, head)).slice(0, 5);
+        const C = { id, subj: e.subj, grade: String(e.grade), date: e.date, sid: e.id, head, primary: team, auto: true }; const used = new Set([head, ...team].filter(Boolean).map(nName)); if (head) add(head, e.date, 2); team.forEach(n => add(n, e.date, 1));
+        const others = pool.map(x => x.name).filter(n => okP(n) && !all.some(t => exSameName(t, n)));
+        const pick = n => { const L = others.filter(x => !used.has(nName(x))).sort((x, y) => ((day.get(e.date) || new Set()).has(nName(x)) - (day.get(e.date) || new Set()).has(nName(y))) || (load.get(nName(x)) || 0) - (load.get(nName(y)) || 0) || Math.random() - .5); const r = L.slice(0, n); r.forEach(x => { used.add(nName(x)); add(x, e.date, 1); }); return r; };
+        C.shade = pick(per.shade); C.audit = pick(per.audit); C.match = headMatch && head && per.match ? [head, ...pick(per.match - 1)] : pick(per.match); out.push(C); }
+      if (b.dry) return json({ ok: true, list: out, noHead: miss, noPrimary: miss });
+      const stale = cur.filter(c => !out.some(o => o.id === c.id) && !c.manual); if (stale.length) await ctlDelMany(env, "ctlcors", stale, W);
+      await upsert(env, out.map(c => ({ id: "ctlcors/" + c.id, col: "ctlcors", data: { ...c, id: undefined, by: W.name, at: now, updatedAt: now }, updated_at: now }))); await ctlLog(env, W, "تشكيل لجان التصحيح", `${out.length} لجنة (مادة × صف)`); return json({ ok: true, n: out.length, noHead: miss }); }
+    if (b.del) { const id = ctlS(b.del, 80); const c = cur.find(x => x.id === id); if (c) await ctlDelMany(env, "ctlcors", [c], W); return json({ ok: true }); }
+    const x = b.c || {}; const sj = ctlS(x.subj, 60); if (!sj) return bad("subj"); const g = ctlS(x.grade, 4); const L = v => [...new Set((Array.isArray(v) ? v : []).map(n => ctlS(n, 80)).filter(Boolean))].slice(0, 20);
+    const C = { subj: sj, grade: g, date: ctlS(x.date, 10), sid: ctlS(x.sid, 40), head: ctlS(x.head, 80), place: ctlS(x.place, 80), manual: true, ...Object.fromEntries(R.map(r => [r, L(x[r])])) }; await ctlPut(env, "ctlcors", key(sj, g), C); await ctlLog(env, W, "لجنة تصحيح " + sj + (g ? " – " + g : ""), `المسؤول ${C.head || "—"} • المصححون ${C.primary.length}`); return json({ ok: true }); }
   if (p === "/api/ctl/halls") { if (!can("coms", 2)) return deny();
     if (b.seed) { const cur = await ctlAll(env, "ctlhall"); if (cur.length && !b.confirm) return json({ error: "confirm", n: cur.length }, 409);
       const L = (Array.isArray(b.seed) ? b.seed : []).slice(0, 80); await upsert(env, L.map((h, i) => ({ id: "ctlhall/" + ctlId() + i, col: "ctlhall", data: ctlHallClean(h, i), updated_at: now })));
@@ -3654,7 +3669,9 @@ async function handleCTL(req, env, ctx, p) {
   /* tasks: owner(s), due date, state, progress, approval; owners are notified (the notice goes when the task is done or deleted) */
   if (p === "/api/ctl/task") { if (!can("tasks", 2)) return deny();
     if (b.del) { const id = ctlS(b.del, 40).replace(/[^\w-]/g, ""); if (!can("tasks", 3)) return deny(); await ctlDel(env, "ctltask", id, W); await ntfReconcile(env, "ctltask/" + id, null).catch(() => {}); await ctlLog(env, W, "حذف مهمة", id); return json({ ok: true }); }
-    if (b.seed) { if (!can("tasks", 3)) return deny(); const L = (Array.isArray(b.seed) ? b.seed : []).slice(0, 80); await upsert(env, L.map((t, i) => ({ id: "ctltask/" + ctlId() + i, col: "ctltask", data: { phase: ["before", "during", "after"].includes(t.phase) ? t.phase : "before", title: ctlS(t.title, 300), owners: [], due: "", status: "todo", pct: 0, note: "", ord: i, by: W.name, at: now, updatedAt: now }, updated_at: now }))); await ctlLog(env, W, "إضافة المهام المقترحة", L.length + " مهمة"); return json({ ok: true }); }
+    if (b.seed) { if (!can("tasks", 3)) return deny(); const have = new Set((await ctlAll(env, "ctltask")).map(t => nName(t.title))); const L = (Array.isArray(b.seed) ? b.seed : []).slice(0, 120).filter(t => t && t.title && !have.has(nName(t.title)));
+      await upsert(env, L.map((t, i) => ({ id: "ctltask/" + ctlId() + i, col: "ctltask", data: { phase: ["before", "during", "after"].includes(t.phase) ? t.phase : "before", title: ctlS(t.title, 300), owners: Array.isArray(t.owners) ? [...new Set(t.owners.map(o => ctlS(o, 80)).filter(Boolean))].slice(0, 10) : [], due: /^\d{4}-\d{2}-\d{2}$/.test(t.due || "") ? t.due : "", status: "todo", pct: 0, note: ctlS(t.note, 500), ord: Date.now() + i, src: ctlS(t.src, 40), by: W.name, at: now, updatedAt: now }, updated_at: now })));
+      await ctlLog(env, W, "إضافة مهام الكنترول", `${L.length} مهمة${(b.seed.length - L.length) ? ` (تُركت ${b.seed.length - L.length} موجودة)` : ""}`); return json({ ok: true, n: L.length, skipped: b.seed.length - L.length }); }
     const x = b.t || {}; const id = x.id ? ctlS(x.id, 40).replace(/[^\w-]/g, "") : ctlId(); const prev = x.id ? await getDoc(env, "ctltask/" + id).catch(() => null) : null;
     const isOwner = prev && (prev.owners || []).some(o => exSameName(o, W.name)); if (prev && !can("tasks", 3) && !isOwner && W.perms.tasks < 2) return deny();
     const t = { phase: ["before", "during", "after"].includes(x.phase) ? x.phase : (prev && prev.phase) || "before", title: ctlS(x.title ?? (prev && prev.title), 300), owners: Array.isArray(x.owners) ? [...new Set(x.owners.map(o => ctlS(o, 80)).filter(Boolean))].slice(0, 10) : (prev && prev.owners) || [], due: /^\d{4}-\d{2}-\d{2}$/.test(x.due || "") ? x.due : x.due === "" ? "" : (prev && prev.due) || "",
