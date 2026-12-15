@@ -637,8 +637,8 @@ function okPatch(list) {
   return Array.isArray(list) && list.length > 0 && list.length <= 800 && list.every(e => Array.isArray(e) && e.length === 2 && Array.isArray(e[0]) && e[0].length >= 1 && e[0].length <= 8
     && e[0].every(k => typeof k === "string" && k.length > 0 && k.length <= 160 && !PATH_BAD.has(k)));
 }
-function applyPaths(base, list) {
-  const out = base && typeof base === "object" && !Array.isArray(base) ? JSON.parse(JSON.stringify(base)) : {};
+function applyPaths(base, list, inPlace) {
+  const out = base && typeof base === "object" && !Array.isArray(base) ? (inPlace ? base : JSON.parse(JSON.stringify(base))) : {};
   for (const [path, val] of list) {
     let cur = out;
     for (let i = 0; i < path.length - 1; i++) { const k = path[i]; if (!cur[k] || typeof cur[k] !== "object" || Array.isArray(cur[k])) cur[k] = {}; cur = cur[k]; }
@@ -648,6 +648,23 @@ function applyPaths(base, list) {
   return out;
 }
 async function patchDoc(env, id, col, list) {
+  /* on D1: the lean path — the stored text is decoded once, changed in place, encoded once and written with a compare-and-swap UPDATE
+     that returns nothing back. A big document (a teacher's whole term of plans) costs two passes instead of about eight, which keeps
+     the request inside the Worker's CPU limit (otherwise Cloudflare answers 503 / error 1102). */
+  if (await d1On(env)) {
+    for (let i = 0; i < 8; i++) {
+      const row = await env.DB.prepare("SELECT data, updated_at FROM app_docs WHERE id = ?").bind(id).first();
+      let base = {}; try { base = row && row.data ? JSON.parse(row.data) : {}; } catch (e) { base = {}; }
+      const data = applyPaths(base, list, true); const txt = JSON.stringify(data); if (txt.length > 2_000_000) return { tooLarge: true };
+      let t = Date.now(); const prev = row && row.updated_at ? Date.parse(row.updated_at) : 0; if (prev && t <= prev) t = prev + 1; const at = new Date(t).toISOString();
+      const r = row
+        ? await env.DB.prepare("UPDATE app_docs SET data = ?, updated_at = ? WHERE id = ? AND updated_at IS ? RETURNING id").bind(txt, at, id, row.updated_at == null ? null : row.updated_at).all()
+        : await env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING RETURNING id").bind(id, col, txt, at).all();
+      if (r && Array.isArray(r.results) && r.results.length) return { data, at };   /* only the id comes back, never the document */
+      await new Promise(ok => setTimeout(ok, 30 + Math.random() * 150));
+    }
+    return { busy: true };
+  }
   for (let i = 0; i < 8; i++) {
     const row = (await sbRows(env, "id", [id], "id,data,updated_at"))[0];
     const data = applyPaths(row && row.data, list);
@@ -799,7 +816,8 @@ async function handleWrite(req, env, ctx) {
     if (ctx && ["announcements", "calendar", "wppub", "rwppub", "wpsub", "pln"].includes(segs(id)[0])) ctx.waitUntil(autoNotify(env, id, res.data, u));
     if (ctx && ["wpt", "rwpt"].includes(segs(id)[0])) {          /* handed in → the teacher's subject supervisor is told */
       const sub = {}; b.patch.forEach(([k, v]) => { if (k[0] === "meta" && k[2] === "secs" && k[3] && v && v.submittedAt) (sub[k[1]] = sub[k[1]] || []).push(k[3]); if (k[0] === "meta" && k.length === 3 && k[2] === "submittedAt" && v) sub[k[1]] = sub[k[1]] || [""]; });
-      for (const [wk, sids] of Object.entries(sub)) ctx.waitUntil(ssNotifySubmit(env, segs(id)[1], wk, sids, segs(id)[0] === "rwpt").catch(() => {}));
+      const pv = k => (b.patch.find(e => e[0].length === 1 && e[0][0] === k) || [])[1]; const who = { tid: pv("tid"), name: pv("name") };
+      for (const [wk, sids] of Object.entries(sub)) ctx.waitUntil(ssNotifySubmit(env, segs(id)[1], wk, sids, segs(id)[0] === "rwpt", who).catch(() => {}));
     }
     if (segs(id)[0] === "pln") await plnAfter(env, id).catch(() => {});
     return json({ ok: true, at: res.at });
@@ -2201,10 +2219,10 @@ async function handleSS(req, env, ctx, p) {
   return bad("not found", 404);
 }
 /* a teacher handed in a class plan → tell his supervisor(s) (once per teacher/week/class) */
-async function ssNotifySubmit(env, uid, wk, sids, rem) {
+async function ssNotifySubmit(env, uid, wk, sids, rem, who) {
   const c = await ssCfg(env); const sups = Object.values(c.sups || {}).filter(x => x && x.active !== false); if (!sups.length) return;
-  const doc = await getDoc(env, (rem ? "rwpt/" : "wpt/") + uid).catch(() => null); const tid = doc && doc.tid; if (!tid) return;
-  const ros = await ssRoster(env, rem); const t = ros.find(x => x.id === tid); const to = sups.filter(x => x.all || (x.tids || []).includes(tid)).map(x => x.name).filter(Boolean); if (!to.length) return;
+  let tid = who && who.tid; if (!tid) { const doc = await getDoc(env, (rem ? "rwpt/" : "wpt/") + uid).catch(() => null); tid = doc && doc.tid; } if (!tid) return;
+  const t = who && who.name ? { name: who.name } : (await ssRoster(env, rem)).find(x => x.id === tid); const to = sups.filter(x => x.all || (x.tids || []).includes(tid)).map(x => x.name).filter(Boolean); if (!to.length) return;
   for (const sid of sids) await notifyUsers(env, { key: "sssub:" + wk + ":" + tid + ":" + sid, title: "📥 خطة أسبوعية جديدة للمراجعة", body: `سلّم ${t ? t.name : "معلم"} خطة الأسبوع ${wk}${sid ? " – " + sid : ""}.`, url: "#wp-ss", kind: "wp", exp: new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10) }, { names: to }).catch(() => {});
 }
 /* daily: tell the administration about late plans (week started, plans not handed in) – once a day */
