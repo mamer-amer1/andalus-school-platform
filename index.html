@@ -15348,7 +15348,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="159";
+const PLAT_VER="160";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
@@ -15375,7 +15375,7 @@ function qmModel(P){ const N=P.p<=2?8:15, L=Array.from({length:N},()=>[]); P.w.f
 function qnTjFound(items){ const F={}; (items||[]).forEach(it=>(it.codes||[]).forEach(c=>{ if(!QN_TJ[c]) return; const g=QN_TJ[c][1]; const r=F[g]=F[g]||{n:0,ex:[],r:{}}; r.n++; r.r[c]=(r.r[c]||0)+1; const wd=String(it.w||"").replace(/﻿/g,""); if(r.ex.length<4&&wd&&!r.ex.includes(wd)) r.ex.push(wd); })); return F; }
 function qnTjLegend(){ mModal(`<div class="mh"><h3>ألوان مصحف التجويد</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb"><div class="qn-tjlg">${[["#8b0000","مدّ لازم ٦ حركات"],["#e0001b","مدّ واجب ٤ أو ٥ حركات"],["#f28c00","مدّ جائز ٢ أو ٤ أو ٦ حركات"],["#c97a6b","مدّ طبيعي حركتان"],["#169a3c","إخفاء ومواضع الغنّة"],["#173f8f","تفخيم الراء"],["#1aa0e0","قلقلة"],["#9aa3ad","ما لا يُلفظ"]].map(([c,n])=>`<div><span class="qm-sw" data-c="${c}"></span>${n}</div>`).join("")}</div>
   <p class="small muted">التلوين من مصحف التجويد الصادر عن مجمع الملك فهد لطباعة المصحف الشريف بالتعاون مع دار المعرفة. الألوان تقريبية حسب الطبعة.</p></div>`,460); document.querySelectorAll(".qm-sw").forEach(s=>s.style.background=s.dataset.c); }
-const QN_SR=()=>window.SpeechRecognition||window.webkitSpeechRecognition;
+const QN_SR=()=>window.SpeechRecognition||window.webkitSpeechRecognition; const QM_REC={r:null,busy:false};
 const QN_BASM="بسم الله الرحمن الرحيم";
 function qnMushaf(el){ const Q=S.qn, R=Q.role; S.qnMu=S.qnMu||{s:1,f:1,t:7}; const U=S.qnMu; U.mode=U.mode||"browse"; U.rep=U.rep||1; if(U.auto==null) U.auto=true; if(!QM_RC.some(x=>x[0]===U.rc)) U.rc=7;
   if(!U.pg){ let v=0; try{ v=+localStorage.getItem("qmPg")||0; }catch(e){} U.pg=v>=1&&v<=604?v:QM_SS[(U.s||1)-1]; }
@@ -15423,13 +15423,21 @@ function qnMushaf(el){ const Q=S.qn, R=Q.role; S.qnMu=S.qnMu||{s:1,f:1,t:7}; con
     return d&&d.c.length>=mxp?{w:d.c,pos:d.c.map((_,i)=>i+1)}:{w:on.map(x=>x.t),pos:on.map(x=>x.pos)}; };
   const tjItems=list=>list.map(x=>{ const [s,a]=x.k.split(":").map(Number), d=(SU[s]||{})[a]; return {codes:d&&d.tj&&d.tj[x.pos-1]?d.tj[x.pos-1].codes:[],w:x.t}; });
   const paintRes=(k,E,res)=>res.forEach((r,j)=>{ const sp=span(k,E.pos[j]); if(!sp) return; const hid=sp.classList.contains("hid")&&r.s==="pend"; sp.className="qw "+(r.s==="ok"?"ok":r.s==="wrong"?"bad":r.s==="miss"?"miss":"")+(hid?" hid":""); sp.title=r.s==="wrong"?`سُمِع: ${r.heard}`:r.s==="miss"?"لم تُقرأ":""; });
-  const listen=(maxMs,live,cont)=>new Promise(res=>{ const SR=QN_SR(); if(!SR){ res(null); return; } const r=new SR(); r.lang="ar-SA"; r.interimResults=true; r.continuous=!!cont; r.maxAlternatives=1;
-    let fin="", cur="", done=false; const wd=()=>(fin+" "+cur).trim().split(/\s+/).filter(Boolean);
-    let err=""; const end=()=>{ if(done) return; done=true; clearTimeout(tm); try{ r.stop(); }catch(e){} const w=wd(); w.err=err; res(w); };
-    r.onresult=e=>{ cur=""; for(let q=e.resultIndex;q<e.results.length;q++){ if(e.results[q].isFinal) fin+=" "+e.results[q][0].transcript; else cur+=" "+e.results[q][0].transcript; } live&&live(wd()); };
-    r.onerror=e=>{ err=e.error||"error"; if((e.error==="not-allowed"||e.error==="service-not-allowed")&&!(U.mode==="talqeen")) toast("اسمح للمتصفح باستخدام الميكروفون","bad"); if(!cont||/not-allowed|service-not-allowed|audio-capture/.test(err)) end(); };
-    r.onend=()=>{ if(cont&&!done){ try{ r.start(); }catch(e){ end(); } } else end(); };
-    const tm=setTimeout(end,maxMs); stop=()=>{ cont=false; end(); try{ A.pause(); }catch(e){} }; try{ r.start(); }catch(e){ err="not-allowed"; end(); } });
+  /* listening. Safari on iPhone only works reliably with ONE recogniser reused for the whole session, with the sheikh's audio released first,
+     and it often ends by itself after a short pause: in continuous mode it is restarted at once and nothing already heard is lost.
+     Listening ends after a real silence once something was heard (sooner when the whole ayah was said), or at the time limit. */
+  const listen=(maxMs,live,cont,need)=>new Promise(async res=>{ const SR=QN_SR(); if(!SR){ res(null); return; }
+    try{ A.pause(); A.removeAttribute("src"); A.load(); }catch(e){}
+    if(QM_REC.busy&&QM_REC.r){ try{ QM_REC.r.onend=QM_REC.r.onresult=QM_REC.r.onerror=null; QM_REC.r.abort(); }catch(e){} QM_REC.busy=false; await new Promise(z=>setTimeout(z,350)); }
+    let r=QM_REC.r; if(!r){ try{ r=QM_REC.r=new SR(); }catch(e){ res(Object.assign([],{err:"not-allowed",ms:0})); return; } }
+    r.lang="ar-SA"; r.interimResults=true; r.continuous=!!cont; r.maxAlternatives=1;
+    let fin="", cur="", done=false, err="", last=Date.now(); const t0=Date.now(); const wd=()=>(fin+" "+cur).trim().split(/\s+/).filter(Boolean);
+    const end=()=>{ if(done) return; done=true; clearTimeout(tm); clearInterval(iv); r.onresult=r.onerror=r.onend=null; try{ r.stop(); }catch(e){} setTimeout(()=>{ QM_REC.busy=false; },250); const w=wd(); w.err=err; w.ms=Date.now()-t0; res(w); };
+    r.onresult=e=>{ cur=""; for(let q=e.resultIndex;q<e.results.length;q++){ if(e.results[q].isFinal) fin+=" "+e.results[q][0].transcript; else cur+=" "+e.results[q][0].transcript; } last=Date.now(); live&&live(wd()); };
+    r.onerror=e=>{ err=e.error||"error"; if(/not-allowed|service-not-allowed|audio-capture/.test(err)){ if(U.mode!=="talqeen") toast("اسمح للمتصفح باستخدام الميكروفون","bad"); end(); } else if(!cont) end(); };
+    r.onend=()=>{ QM_REC.busy=false; if(cur){ fin+=" "+cur; cur=""; } if(cont&&!done&&Date.now()-t0<maxMs-500) setTimeout(()=>{ if(done) return; try{ r.start(); QM_REC.busy=true; }catch(e){ end(); } },120); else end(); };
+    const iv=setInterval(()=>{ const n=wd().length; if(n&&Date.now()-last>(need&&n>=need?1100:2600)) end(); else if(!n&&cont&&need&&Date.now()-t0>7000) end(); },250);
+    const tm=setTimeout(end,maxMs); stop=()=>{ cont=false; end(); try{ A.pause(); }catch(e){} }; try{ r.start(); QM_REC.busy=true; }catch(e){ err=/InvalidState/.test(String(e&&e.name))?"busy":"not-allowed"; end(); } });
   /* ---- modes */
   const mode=()=>{ $("#mSum").innerHTML=""; $("#mTjP").innerHTML=""; if(!P) return; X.querySelectorAll(".qw,.qe").forEach(s=>{ s.className=s.className.replace(/\b(ok|bad|miss|hid|on|cur)\b/g,"").trim(); s.title=""; s.onclick=null; });
     if(U.mode==="talqeen") return talqeen(); if(U.mode==="read") return readMode(); browse(); };
@@ -15458,9 +15466,10 @@ function qnMushaf(el){ const Q=S.qn, R=Q.role; S.qnMu=S.qnMu||{s:1,f:1,t:7}; con
     const next=async()=>{ await new Promise(z=>setTimeout(z,1200)); if(!run) return; if(i<V.length-1){ i++; step(); } else if(P.p<604){ run=false; S.qmCont={m:"talqeen",last:V[i]}; go(P.p+1,true); } else { run=false; msg("أتممت التلقين، أحسنت!","ok"); } };
     /* the student's turn: listen, check word by word, colour the page */
     const turn=async()=>{ const k=V[i], E=expOf(k); mic(false); if(U.hide) E.pos.forEach(p=>{ const s=span(k,p); s&&s.classList.add("hid"); }); msg("أستمع إليك… ردّد الآية","you");
-      const heard=await listen(Math.max(6000,E.w.length*1000+4000),w=>paintRes(k,E,qnAlign(E.w,w,false)),false); if(!run) return;
+      let heard=await listen(Math.max(8000,E.w.length*1100+5000),w=>paintRes(k,E,qnAlign(E.w,w,false)),true,E.w.length); if(!run) return;
+      if((!heard||!heard.length)&&heard&&heard.ms<2500&&!/not-allowed|service-not-allowed|audio-capture/.test(heard.err||"")){ msg("لحظة… أعيد تشغيل الاستماع، ردّد الآية","you"); await new Promise(z=>setTimeout(z,400)); if(!run) return; heard=await listen(Math.max(8000,E.w.length*1100+5000),w=>paintRes(k,E,qnAlign(E.w,w,false)),true,E.w.length); if(!run) return; }
       vSpans(k).forEach(s=>s.classList.remove("hid"));
-      if(!heard||!heard.length){ vSpans(k).forEach(s=>s.classList.remove("ok","bad","miss")); const blocked=heard&&/not-allowed|service-not-allowed|audio-capture|aborted/.test(heard.err||"");
+      if(!heard||!heard.length){ vSpans(k).forEach(s=>s.classList.remove("ok","bad","miss")); const blocked=heard&&/not-allowed|service-not-allowed|audio-capture/.test(heard.err||"");
         if(!U.tap&&blocked){ U.tap=true; const c=BAR.querySelector("#tTp"); if(c) c.checked=true; }
         msg(blocked?"لم يعمل الميكروفون تلقائياً. اضغط زر «دورك» وردّد الآية":"لم يصلني صوتك. اضغط زر «دورك» وردّد الآية بصوت واضح","bad"); mic(true); return; }
       const r=qnAlign(E.w,heard,true); paintRes(k,E,r); const ok=r.filter(x=>x.s==="ok").length, pc=E.w.length?Math.round(ok/E.w.length*100):0;
