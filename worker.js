@@ -3187,25 +3187,80 @@ function ctlPlanRun(studs, slots, o) {
 /* desks inside the room, read row by row the way the kroki is drawn (desk = row * cols + col + 1) */
 const ctlBySeatK = (a, b) => String(a.seat || "~").localeCompare(String(b.seat || "~"), undefined, { numeric: true }) || ctlByName(a, b);
 function ctlGroupsByGrade(L) { const G = new Map(); for (const s of [...L].sort(ctlBySeatK)) { const g = String(s.grade); if (!G.has(g)) G.set(g, []); G.get(g).push(s); } return [...G.keys()].sort().map(g => [g, G.get(g)]); }
-/* balanced and mixed: every column the same size (±1), every grade spread evenly over the columns, and neighbours of different grades */
-function ctlDeskBal(L, cols) { cols = Math.max(1, parseInt(cols, 10) || 5); const n = L.length; if (!n) return new Map(); const G = ctlGroupsByGrade(L); const k = G.length;
-  /* each grade: the same share in every column, its remainder dealt round the columns where the previous grade stopped — columns end up equal (±1) and each grade spread evenly */
-  const q = G.map(() => Array(cols).fill(0)); let ptr = 0; G.forEach(([, g], gi) => { const base = Math.floor(g.length / cols), ex = g.length % cols; for (let c = 0; c < cols; c++) q[gi][c] = base; for (let j = 0; j < ex; j++) q[gi][(ptr + j) % cols]++; ptr = (ptr + ex) % cols; });
-  const size = Array.from({ length: cols }, (_, c) => q.reduce((a, r) => a + r[c], 0)); const out = new Map(); const left = q.map(r => [...r]); const queues = G.map(([, g]) => [...g]);
-  for (let c = 0; c < cols; c++) { let last = -1; for (let r = 0; r < size[c]; r++) { let gi = -1; for (let t = 0; t < k; t++) { const cand = (c + r + t) % k; if (left[cand][c] > 0 && cand !== last) { gi = cand; break; } } if (gi < 0) gi = left.findIndex(x => x[c] > 0); left[gi][c]--; last = gi; const s = queues[gi].shift(); out.set(s.id, r * cols + c + 1); } }
-  return out; }
-/* the school's kroki: whole columns per grade (first, second, third, then again), each grade split evenly over its columns, empty desks spread at the bottoms.
-   When the room has too few columns for whole-grade columns, the balanced mixed layout is used instead (no column of 6 next to a column of 2). */
-function ctlDeskCols(L, cols, info) { cols = Math.max(1, parseInt(cols, 10) || 5); const n = L.length; if (!n) return new Map(); const G = ctlGroupsByGrade(L); const base = Math.ceil(n / cols);
-  for (const R of [base, base + 1]) { const kk = G.map(([, g]) => Math.ceil(g.length / R)); if (kk.reduce((a, b) => a + b, 0) > cols) continue;
-    /* spare columns go to the largest grades so their columns are shorter */
-    let spare = cols - kk.reduce((a, b) => a + b, 0); while (spare > 0) { let best = -1, bv = 0; G.forEach(([, g], i) => { const v = g.length / kk[i]; if (v > bv && Math.ceil(g.length / (kk[i] + 1)) >= 1 && g.length > kk[i]) { bv = v; best = i; } }); if (best < 0) break; kk[best]++; spare--; }
-    const seq = []; const left = [...kk]; while (left.some(x => x > 0)) G.forEach((_, i) => { if (left[i] > 0) { seq.push(i); left[i]--; } });
-    const queues = G.map(([, g]) => [...g]); const used = G.map(() => 0); const out = new Map();
-    seq.forEach((gi, c) => { const g = G[gi][1]; const share = Math.floor(g.length / kk[gi]) + (used[gi] < g.length % kk[gi] ? 1 : 0); used[gi]++; for (let r = 0; r < share; r++) { const s = queues[gi].shift(); if (s) out.set(s.id, r * cols + c + 1); } });
-    return out; }
-  if (info) info.fallback = (info.fallback || 0) + 1; return ctlDeskBal(L, cols); }
-const ctlDeskMap = (L, order, cols, info) => order === "cols" ? ctlDeskCols(L, cols, info) : order === "bal" ? ctlDeskBal(L, cols) : new Map(ctlDesks(L, order).map((s, i) => [s.id, i + 1]));
+/* ===== the seating engine (one for the distribution plan, the kroki and the reports) =====
+   The room is a grid: cols × rows, desk = row * cols + col + 1, column 0 on the right, row 0 at the front.
+   1) every column gets an even share of the students (±1); empty desks stay at the back of the columns, never holes in the middle;
+   2) every desk gets a grade: «cols» starts from whole-grade columns alternating (first, second, third, first…) as the school draws it,
+      «bal» starts mixed; then a seeded local search removes same-grade neighbours — side by side and diagonal count most, front/back counts
+      only in the mixed layout (in «cols» a column of one grade is the point);
+   3) inside every grade the seat numbers run in ascending order through its desks (column by column from the right, front to back),
+      so the seat number never changes and the order stays readable;
+   4) the result is scored honestly: how many side/diagonal neighbour pairs are of different grades, and which desks could not be separated. */
+function ctlSeatScore(gAt, C, R) { let hs = 0, ht = 0, ds = 0, dt = 0, vs = 0, vt = 0; const bad = new Set(); const g = (r, c) => (r >= 0 && r < R && c >= 0 && c < C) ? gAt[r * C + c] : null;
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const a = g(r, c); if (a == null) continue;
+    const h = g(r, c + 1); if (h != null) { ht++; if (h === a) { hs++; bad.add(r * C + c + 1); bad.add(r * C + c + 2); } }
+    for (const dc of [-1, 1]) { const d = g(r + 1, c + dc); if (d != null) { dt++; if (d === a) { ds++; bad.add(r * C + c + 1); bad.add((r + 1) * C + c + dc + 1); } } }
+    const v = g(r + 1, c); if (v != null) { vt++; if (v === a) vs++; } }
+  const t = ht + dt; return { h: [hs, ht], d: [ds, dt], v: [vs, vt], pct: t ? Math.round((1 - (hs + ds) / t) * 1000) / 10 : 100, bad: [...bad].sort((a, b) => a - b) }; }
+function ctlSeatGrid(L, o) { o = o || {}; const C = Math.max(1, Math.min(12, parseInt(o.cols, 10) || 5)); const n = L.length; const R = Math.max(1, Math.ceil(Math.max(n, +o.cap || 0) / C)); const out = new Map(); if (!n) return { map: out, C, R, score: ctlSeatScore([], C, R) };
+  let G = ctlGroupsByGrade(L); if (o.gorder === "desc") G = [...G].reverse(); else if (o.gorder === "rot" && G.length) { const k = (parseInt(o.rot, 10) || 0) % G.length; G = [...G.slice(k), ...G.slice(0, k)]; }
+  const k = G.length, cnt = G.map(([, s]) => s.length); const rnd = ctlRand(String(o.seed || "s") + ":" + (o.rot || 0));
+  /* 1) column heights: n spread evenly, the extra students in evenly spaced columns */
+  const h = Array(C).fill(Math.floor(n / C)); const ex = n % C; for (let j = 0; j < ex; j++) h[Math.min(C - 1, Math.floor((j + .5) * C / ex))]++;
+  if (k === 1) { const all = []; for (let c = 0; c < C; c++) for (let r = 0; r < R; r++) all.push([r, c]); const pick = [...all.filter(([, c]) => c % 2 === 0), ...all.filter(([, c]) => c % 2 === 1)].slice(0, n).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    pick.forEach(([r, c], j) => out.set(G[0][1][j].id, r * C + c + 1)); const gk = Array(R * C).fill(null); pick.forEach(([r, c]) => gk[r * C + c] = G[0][0]); return { map: out, C, R, score: ctlSeatScore(gk, C, R) }; }
+  const cells = []; for (let c = 0; c < C; c++) for (let r = 0; r < h[c]; r++) cells.push([r, c]);
+  /* 2a) the starting picture: columns per grade in proportion, alternating, then filled column by column */
+  const kk = cnt.map(x => Math.max(1, Math.round(x / n * C)));
+  while (kk.reduce((a, b) => a + b, 0) > C) { let bi = -1; kk.forEach((v, j) => { if (v > 1 && (bi < 0 || cnt[j] / v < cnt[bi] / kk[bi])) bi = j; }); if (bi < 0) break; kk[bi]--; }
+  while (kk.reduce((a, b) => a + b, 0) < C) { let bi = 0; cnt.forEach((x, j) => { if (x / kk[j] > cnt[bi] / kk[bi]) bi = j; }); kk[bi]++; }
+  /* the columns cycle through the grades in order (first, second, third, first, second…); only if that puts two columns of one grade side by side, the largest remaining different grade is taken */
+  let seq = []; { const left = [...kk]; let i = 0; while (seq.length < C && left.some(v => v > 0)) { if (left[i % k] > 0) { seq.push(i % k); left[i % k]--; } i++; } while (seq.length < C) seq.push(0); }
+  if (seq.some((g, j) => j && g === seq[j - 1])) { const left = [...kk]; let prev = -1; seq = []; while (seq.length < C) { let bi = -1; left.forEach((v, j) => { if (v > 0 && j !== prev && (bi < 0 || v > left[bi])) bi = j; }); if (bi < 0) bi = left.findIndex(v => v > 0); if (bi < 0) bi = 0; seq.push(bi); left[bi] = Math.max(0, left[bi] - 1); prev = bi; } }
+  const rem = [...cnt]; const gAt = Array(R * C).fill(null);
+  for (let c = 0; c < C; c++) for (let r = 0; r < h[c]; r++) { let gi = seq[c]; if (!rem[gi]) { const nb = new Set([gAt[r * C + c - 1], gAt[r * C + c + 1]]); gi = rem.map((v, j) => [v, j]).filter(x => x[0] > 0).sort((a, b) => (nb.has(a[1]) - nb.has(b[1])) || b[0] - a[0])[0][1]; } gAt[r * C + c] = gi; rem[gi]--; }
+  /* 2b) seeded local search on the grades of occupied desks */
+  const W = o.mode === "bal" ? { h: 10, d: 6, vs: 5, vd: 0 } : { h: 10, d: 6, vs: 0, vd: 1.5 };
+  const nbr = (i) => { const r = Math.floor(i / C), c = i % C, L2 = []; const add = (rr, cc, w) => { if (rr >= 0 && rr < R && cc >= 0 && cc < C && gAt[rr * C + cc] != null) L2.push([rr * C + cc, w]); };
+    add(r, c - 1, "h"); add(r, c + 1, "h"); add(r - 1, c - 1, "d"); add(r - 1, c + 1, "d"); add(r + 1, c - 1, "d"); add(r + 1, c + 1, "d"); add(r - 1, c, "v"); add(r + 1, c, "v"); return L2; };
+  const NB = gAt.map((_, i) => gAt[i] == null ? [] : nbr(i)); const local = (i, gv) => NB[i].reduce((a, [j, t]) => { const same = gAt[j] === gv; return a + (t === "v" ? (same ? W.vs : W.vd) : same ? W[t] : 0); }, 0);
+  const occ = cells.map(([r, c]) => r * C + c); if (k > 1 && occ.length > 2) { const N = 3000 + occ.length * 300; let T = 4;
+    for (let it = 0; it < N; it++) { const a = occ[Math.floor(rnd() * occ.length)], b = occ[Math.floor(rnd() * occ.length)]; const ga = gAt[a], gb = gAt[b]; if (ga === gb) continue;
+      const before = local(a, ga) + local(b, gb); gAt[a] = gb; gAt[b] = ga; const after = local(a, gb) + local(b, ga); const dlt = after - before;
+      if (dlt > 0 && rnd() >= Math.exp(-dlt / Math.max(.05, T))) { gAt[a] = ga; gAt[b] = gb; } T = 4 * (1 - it / N); } }
+  /* 3) seat numbers ascending through each grade's desks (column by column from the right, front to back) */
+  const desks = G.map(() => []); for (let c = 0; c < C; c++) for (let r = 0; r < R; r++) { const gi = gAt[r * C + c]; if (gi != null) desks[gi].push(r * C + c + 1); }
+  G.forEach(([, s], gi) => s.forEach((st, j) => out.set(st.id, desks[gi][j])));
+  const gk = gAt.map(x => x == null ? null : G[x][0]); return { map: out, C, R, score: ctlSeatScore(gk, C, R) }; }
+/* «column blocks» — the school's own way (the kroki picture): each grade, in seat-number order, is cut into columns of equal height (±1);
+   the columns are dealt to the committees cycling through the grades (first, second, third, first…), so every committee holds whole
+   columns of one grade side by side with columns of another grade, and its seat numbers run on from column to column.
+   Committee sizes stay even because all columns have (almost) the same height and every committee has the same number of columns. */
+function ctlBlockPlan(pool, slots, o) { const k = slots.length; const Cs = slots.map(sl => Math.max(1, Math.min(12, +sl.cols || 5))); const T = Cs.reduce((a, b) => a + b, 0); const N = pool.length;
+  let G = ctlGroupsByGrade(pool); if (o.gorder === "desc") G = [...G].reverse(); const kg = G.length; if (!N || !kg) return null;
+  const rnd = ctlRand(String(o.seed || "b")); const ord = L => o.mode === "alpha" ? [...L].sort(ctlByName) : o.mode === "random" ? (() => { const a = [...L]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; })() : [...L].sort(ctlBySeatK);
+  /* columns per grade in proportion (largest remainder), at least one each */
+  const raw = G.map(([, s]) => s.length / N * T); const kk = raw.map(x => Math.max(1, Math.floor(x))); let left = T - kk.reduce((a, b) => a + b, 0);
+  const rem = raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]); for (let t = 0; left > 0; t++) { kk[rem[t % kg][1]]++; left--; } while (left < 0) { const i = kk.indexOf(Math.max(...kk)); kk[i]--; left++; }
+  /* the global sequence of column grades; dealt committee by committee */
+  /* smooth weighted round robin: every grade's columns spread evenly over the whole sequence, so every committee gets its fair share */
+  const curW = Array(kg).fill(0); const seq = []; for (let t = 0; t < T; t++) { for (let i = 0; i < kg; i++) curW[i] += kk[i]; let bi = 0; for (let i = 1; i < kg; i++) if (curW[i] > curW[bi]) bi = i; seq.push(bi); curW[bi] -= T; }
+  const comCols = []; let p = 0; for (let i = 0; i < k; i++) { let L = seq.slice(p, p + Cs[i]); p += Cs[i];
+    if (o.gorder !== "rot") { /* inside every committee the columns start with the first grade (or the last, reversed) and cycle, never two of a grade side by side if avoidable */
+      const c2 = Array(kg).fill(0); L.forEach(g => c2[g]++); const out = []; let g = 0; while (out.length < L.length) { let pick = -1; for (let t = 0; t < kg; t++) { const x = (g + t) % kg; if (c2[x] > 0 && x !== out[out.length - 1]) { pick = x; break; } } if (pick < 0) pick = c2.findIndex(v => v > 0); out.push(pick); c2[pick]--; g = pick + 1; } L = out; }
+    comCols.push(L); }
+  /* heights: every column of a grade gets the same share; the grade's extra students go one by one to its columns in the committees that are smallest so far — committee sizes end up within one of each other */
+  const hgt = comCols.map(L => L.map(gi => Math.floor(G[gi][1].length / kk[gi]))); const tot = hgt.map(h => h.reduce((a, b) => a + b, 0));
+  G.map(([, s2], gi) => [s2.length % kk[gi], gi]).sort((a, b) => b[0] - a[0]).forEach(([ex, gi]) => { for (let e = 0; e < ex; e++) { let bi = -1, bc = -1; comCols.forEach((L, i) => L.forEach((g2, c) => { if (g2 === gi && hgt[i][c] === Math.floor(G[gi][1].length / kk[gi]) && (bi < 0 || tot[i] < tot[bi])) { bi = i; bc = c; } })); if (bi < 0) break; hgt[bi][bc]++; tot[bi]++; } });
+  const queues = G.map(([, s]) => ord(s)); const used = G.map(() => 0); const out = new Map(), idx = new Map(), sc = [];
+  comCols.forEach((L, i) => { const C = Cs[i]; const hs = hgt[i]; const R = Math.max(1, ...hs); const gk = Array(R * C).fill(null);
+    L.forEach((gi, c) => { for (let r = 0; r < hs[c]; r++) { const st = queues[gi].shift(); if (!st) break; out.set(st.id, i); idx.set(st.id, r * C + c + 1); gk[r * C + c] = G[gi][0]; } });
+    const s = ctlSeatScore(gk, C, R); sc.push({ pct: s.pct, bad: s.bad.length, cols: C, rows: R, h: s.h, d: s.d }); });
+  queues.forEach(q => q.forEach(st => { let best = 0; for (let i = 1; i < k; i++) if ([...out.values()].filter(x => x === i).length < [...out.values()].filter(x => x === best).length) best = i; out.set(st.id, best); idx.set(st.id, 0); }));
+  return { out, idx, sc, kk, seq: comCols }; }
+const ctlDeskBal = (L, cols, o) => ctlSeatGrid(L, { ...(o || {}), cols, mode: "bal" }).map;
+const ctlDeskCols = (L, cols, info, o) => ctlSeatGrid(L, { ...(o || {}), cols, mode: "cols" }).map;
+const ctlDeskMap = (L, order, cols, info, o) => order === "cols" || order === "bal" ? ctlSeatGrid(L, { ...(o || {}), cols, mode: order }).map : new Map(ctlDesks(L, order).map((s, i) => [s.id, i + 1]));
 /* desks inside a committee: by name, by seat number, or grades alternating (no two neighbours of the same grade where possible) */
 function ctlDesks(L, order) { if (order === "alpha") return [...L].sort(ctlByName); if (order === "seat") return [...L].sort((a, b) => String(a.seat || "~").localeCompare(String(b.seat || "~"), undefined, { numeric: true }));
   const G = new Map(); for (const s of [...L].sort((a, b) => String(a.seat || "~").localeCompare(String(b.seat || "~"), undefined, { numeric: true }) || ctlByName(a, b))) { const g = String(s.grade); if (!G.has(g)) G.set(g, []); G.get(g).push(s); }
@@ -3382,16 +3437,23 @@ async function handleCTL(req, env, ctx, p) {
     else slots = Array.from({ length: k }, (_, i) => regular[i] ? { key: regular[i].id, no: regular[i].no, cap: +regular[i].cap || 0 } : { key: "new:" + (++next), no: String(next), cap: max, isNew: true });
     slots.forEach(sl => { sl.fixed = pinned.filter(s => s.pin === sl.key).length; }); const lost = pinned.filter(s => !slots.some(sl => sl.key === s.pin));
     const seed = mode === "random" ? ctlS(b.seed, 40) || Date.now().toString(36) : ""; const apart = (Array.isArray(b.apart) ? b.apart : []).slice(0, 40).map(r => ({ a: ctlS(r.a, 60), b: ctlS(r.b, 60), why: ctlS(r.why, 120) })).filter(r => r.a && r.b);
-    const R = ctlPlanRun([...pool, ...lost], slots, { mode, policy, seed, apart, caps: b.byHalls ? slots.map(s => s.cap) : null }); const deskOrder = ["alpha", "seat", "mix", "cols", "bal"].includes(b.desk) ? b.desk : "cols";
-    const map = {}; const per = slots.map((sl, i) => { const L = [...[...pool, ...lost].filter(s => R.out.get(s.id) === i), ...pinned.filter(s => s.pin === sl.key)]; const dm = ctlDeskMap(L, deskOrder, (regular.find(c => c.id === sl.key) || {}).cols || 5); L.forEach(s => map[s.id] = [sl.key, dm.get(s.id)]);
-      const byG = {}; L.forEach(s => byG[s.grade] = (byG[s.grade] || 0) + 1); const al = [...L].sort(ctlByName); return { key: sl.key, no: sl.no, n: L.length, byG, cap: sl.cap, isNew: !!sl.isNew, hall: sl.hallName || "", first: al[0] ? al[0].name : "", last: al.length ? al[al.length - 1].name : "" }; });
+    const deskOrder = ["alpha", "seat", "mix", "cols", "bal"].includes(b.desk) ? b.desk : "cols"; const gorder = ["asc", "desc", "rot"].includes(b.gorder) ? b.gorder : "asc"; const dseed = String(b.dseed || seed || now);
+    /* the school's column blocks for the balanced and seat-number distributions, when nothing else binds them (no pinned students, no «keep apart» rules, no fitting to hall capacity); alphabetical, random and by-class keep their own order */
+    const BP = deskOrder === "cols" && (mode === "balanced" || mode === "seat") && !b.byHalls && !apart.length && !pinned.length && b.blocks !== false ? ctlBlockPlan(pool, slots.map(sl => ({ ...sl, cols: (regular.find(c => c.id === sl.key) || {}).cols || 5 })), { mode, seed: seed || dseed, gorder }) : null;
+    const R = BP ? { out: BP.out, viol: [] } : ctlPlanRun([...pool, ...lost], slots, { mode, policy, seed, apart, caps: b.byHalls ? slots.map(s => s.cap) : null });
+    const map = {};
+    const per = slots.map((sl, i) => { const L = [...[...pool, ...lost].filter(s => R.out.get(s.id) === i), ...pinned.filter(s => s.pin === sl.key)]; const cm = regular.find(c => c.id === sl.key) || {}; const cols = cm.cols || 5;
+      let sc = null, dm; if (BP) { dm = new Map(L.map(s => [s.id, BP.idx.get(s.id)])); sc = BP.sc[i]; } else if (deskOrder === "cols" || deskOrder === "bal") { const g = ctlSeatGrid(L, { cols, cap: +sl.cap || +cm.cap || 0, mode: deskOrder, seed: dseed + ":" + sl.no, gorder, rot: i }); dm = g.map; sc = { pct: g.score.pct, bad: g.score.bad.length, cols: g.C, rows: g.R, h: g.score.h, d: g.score.d }; } else dm = ctlDeskMap(L, deskOrder, cols);
+      L.forEach(s => map[s.id] = [sl.key, dm.get(s.id)]);
+      const byG = {}; L.forEach(s => byG[s.grade] = (byG[s.grade] || 0) + 1); const al = [...L].sort(ctlByName); return { key: sl.key, no: sl.no, n: L.length, byG, cap: sl.cap, cols, sc, isNew: !!sl.isNew, hall: sl.hallName || "", first: al[0] ? al[0].name : "", last: al.length ? al[al.length - 1].name : "" }; });
+    const scs = per.filter(p => p.sc); const sep = scs.length ? (() => { const t = scs.reduce((a, p) => a + p.sc.h[1] + p.sc.d[1], 0), bd = scs.reduce((a, p) => a + p.sc.h[0] + p.sc.d[0], 0); return t ? Math.round((1 - bd / t) * 1000) / 10 : 100; })() : null;
     for (const c of coms.filter(c => c.special)) ctlDesks(inSpecial.filter(s => s.com === c.id), deskOrder === "cols" ? "mix" : deskOrder).forEach((s, j) => map[s.id] = [c.id, +s.idx || j + 1]);
     const moved = act.filter(s => map[s.id] && s.com && map[s.id][0] !== s.com).length; const extra = regular.slice(k).filter(c => act.some(s => s.com === c.id && !map[s.id])).map(c => c.no);
-    const stats = { byHalls: !!b.byHalls, N: act.length, k, per, moved, newly: act.filter(s => !s.com && map[s.id]).length, special: inSpecial.length, left: act.filter(s => !map[s.id]).length, viol: R.viol, sug, min, max, emptyAfter: regular.slice(k).map(c => c.no) };
+    const stats = { blocks: !!BP, sep, gorder, byHalls: !!b.byHalls, N: act.length, k, per, moved, newly: act.filter(s => !s.com && map[s.id]).length, special: inSpecial.length, left: act.filter(s => !map[s.id]).length, viol: R.viol, sug, min, max, emptyAfter: regular.slice(k).map(c => c.no) };
     const id = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "_" + ctlId().slice(-4);
     let title = ctlS(b.title, 80) || ({ balanced: "توزيع متوازن", alpha: "توزيع أبجدي", seat: "حسب أرقام الجلوس", random: "قرعة عشوائية", grade: "حسب الصف والفصل" }[mode] + (seed ? ` (بذرة ${seed})` : "")); if (b.byHalls && !b.title) title += " – موائم لسعة القاعات";
     const hallOf = b.byHalls ? Object.fromEntries(slots.map(s => [s.key, s.hall])) : undefined; await ctlPut(env, "ctldv", id, { hallOf, title, kind: "plan", status: "draft", mode, policy, seed, desk: deskOrder, apart, min, max, k, map, stats, by: W.name, at: now });
-    await ctlLog(env, W, "معاينة توزيع", `${title}: ${act.length} طالب على ${k} لجنة`); return json({ ok: true, id, title, stats, extra }); }
+    await ctlLog(env, W, "معاينة توزيع", `${title}: ${act.length} طالب على ${k} لجنة`); return json({ ok: true, id, title, stats, extra, map }); }
 
   if (p === "/api/ctl/dv") { if (!can("coms", 1)) return deny();
     if (b.get) { const d = await getDoc(env, "ctldv/" + ctlS(b.get, 40).replace(/[^\w-]/g, "")).catch(() => null); return d ? json({ v: d }) : bad("version", 404); }
@@ -3445,10 +3507,12 @@ async function handleCTL(req, env, ctx, p) {
       for (const [s, n] of ch) rows.push({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, seat: n, seatOld: s.seat || "", updatedAt: now }, updated_at: now });
       await ctlUndoRec(env, W, "إعادة ترقيم أرقام الجلوس", rows.map(r => ({ id: r.id, data: studs.find(x => "ctlstu/" + x.id === r.id) }))); for (let i = 0; i < rows.length; i += 200) await upsert(env, rows.slice(i, i + 200)); await ctlLog(env, W, "إعادة ترقيم أرقام الجلوس", `${rows.length} طالب (${scheme === "grade" ? "حسب الصف" : "تسلسلي من " + start})`); return json({ ok: true, n: rows.length }); }
     if (b.op === "desk") { const order = ["alpha", "seat", "mix", "cols", "bal"].includes(b.order) ? b.order : "cols"; const T = b.com && b.com !== "all" ? coms.filter(c => c.id === b.com) : coms;
-      const info = {}; for (const c of T) { const L = act.filter(s => s.com === c.id); const dm = ctlDeskMap(L, order, c.cols || 5, info); L.forEach(s => { const n = dm.get(s.id); if (+s.idx !== n) rows.push({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, idx: n, updatedAt: now }, updated_at: now }); }); }
-      if (b.dry) return json({ ok: true, changed: rows.length, fallback: info.fallback || 0 }); await ctlUndoRec(env, W, "ترقيم المقاعد", rows.map(r => ({ id: r.id, data: studs.find(x => "ctlstu/" + x.id === r.id) }))); for (let i = 0; i < rows.length; i += 200) await upsert(env, rows.slice(i, i + 200)); await ctlLog(env, W, "ترقيم المقاعد", `${T.length} لجنة (${{ alpha: "أبجدي", seat: "حسب رقم الجلوس", mix: "تناوب الصفوف", cols: "أعمدة حسب الصف", bal: "متوازن مختلط" }[order]})`); return json({ ok: true, n: rows.length, fallback: info.fallback || 0 }); }
+      const info = {}, scores = {}; const gorder = ["asc", "desc", "rot"].includes(b.gorder) ? b.gorder : "asc"; const dseed = String(b.seed || now);
+      T.forEach((c, ci) => { const L = act.filter(s => s.com === c.id); let dm; if (order === "cols" || order === "bal") { const g = ctlSeatGrid(L, { cols: c.cols || 5, cap: +c.cap || 0, mode: order, seed: dseed + ":" + c.no, gorder, rot: coms.indexOf(c) }); dm = g.map; scores[c.id] = { pct: g.score.pct, bad: g.score.bad.length }; } else dm = ctlDeskMap(L, order, c.cols || 5, info);
+        L.forEach(s => { const n = dm.get(s.id); if (+s.idx !== n) rows.push({ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, idx: n, updatedAt: now }, updated_at: now }); }); });
+      if (b.dry) return json({ ok: true, changed: rows.length, fallback: info.fallback || 0, scores }); await ctlUndoRec(env, W, "ترقيم المقاعد", rows.map(r => ({ id: r.id, data: studs.find(x => "ctlstu/" + x.id === r.id) }))); for (let i = 0; i < rows.length; i += 200) await upsert(env, rows.slice(i, i + 200)); await ctlLog(env, W, "ترقيم المقاعد", `${T.length} لجنة (${{ alpha: "أبجدي", seat: "حسب رقم الجلوس", mix: "تناوب الصفوف", cols: "أعمدة حسب الصف", bal: "متوازن مختلط" }[order]})`); return json({ ok: true, n: rows.length, fallback: info.fallback || 0, scores }); }
     if (b.op === "set") { const s = studs.find(x => x.id === ctlS(b.id, 40)); if (!s || !s.com) return bad("student"); const n = Math.max(1, parseInt(b.idx, 10) || 0); const o = act.find(x => x.id !== s.id && x.com === s.com && +x.idx === n);
-      if (o && !b.swap) return json({ error: "taken", name: o.name }, 409); const up = [{ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, idx: n, updatedAt: now }, updated_at: now }]; if (o) up.push({ id: "ctlstu/" + o.id, col: "ctlstu", data: { ...o, id: undefined, idx: +s.idx || 0, updatedAt: now }, updated_at: now });
+      if (o) return json({ error: "taken", name: o.name }, 409); const up = [{ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, idx: n, updatedAt: now }, updated_at: now }];
       await ctlUndoRec(env, W, "تعديل رقم مقعد", [{ id: "ctlstu/" + s.id, data: s }, ...(o ? [{ id: "ctlstu/" + o.id, data: o }] : [])]); await upsert(env, up); await ctlLog(env, W, "تعديل رقم مقعد", `${s.name}: ${s.idx || "—"} ← ${n}${o ? " (تبادل مع " + o.name + ")" : ""}`, { before: { idx: s.idx }, after: { idx: n } }); return json({ ok: true }); }
     return bad("op"); }
 
@@ -3510,7 +3574,8 @@ async function handleCTL(req, env, ctx, p) {
     for (const id of ids) { const s = cur.get(id); if (!s || !gOk(s.grade)) continue; let n = { ...s };
       if (op === "exclude") { n.ex = !!b.on; if (n.ex) { n.com = ""; n.idx = 0; n.exReason = why; n.exBy = W.name; n.exAt = now; } else { n.exReason = ""; } n.hist = [...(s.hist || []), { at: now, by: W.name, from: s.com || "", to: "", why: (b.on ? "استبعاد" : "إلغاء الاستبعاد") + (why ? ": " + why : "") }].slice(-12); logs.push({ name: s.name, before: { ex: !!s.ex, com: s.com || "" }, after: { ex: n.ex } }); }
       else if (op === "pin") n.pin = b.on ? ctlS(b.com || s.com, 40) : "";
-      else if (op === "move") { const c = coms.get(ctlS(b.com, 40)); if (!c && b.com) return bad("com"); if (c && c.id === s.com) continue; n.com = c ? c.id : ""; const used = allS.filter(x => x.com === n.com && !ids.includes(x.id)).map(x => +x.idx || 0); n.idx = c ? Math.max(0, ...used, ...rows.filter(r => r.data.com === n.com).map(r => +r.data.idx || 0)) + 1 : 0;
+      else if (op === "move") { const c = coms.get(ctlS(b.com, 40)); if (!c && b.com) return bad("com"); if (c && c.id === s.com) continue; n.com = c ? c.id : ""; const used = new Set([...allS.filter(x => x.com === n.com && !ids.includes(x.id)).map(x => +x.idx || 0), ...rows.filter(r => r.data.com === n.com).map(r => +r.data.idx || 0)]); const want = parseInt(b.idx, 10) || 0;
+        if (c && want && used.has(want)) return json({ error: "occupied", idx: want }, 409); let fr = 1; while (used.has(fr)) fr++; n.idx = c ? (want || fr) : 0;
         if (c && c.special && !s.origCom) n.origCom = s.com || ""; n.hist = [...(s.hist || []), { at: now, by: W.name, from: s.com || "", to: n.com, why: why || "نقل يدوي" }].slice(-12); if (!n.origCom) n.origCom = s.com || "";
         logs.push({ name: s.name, before: { com: (coms.get(s.com) || {}).no || "", idx: s.idx || 0 }, after: { com: c ? c.no : "", idx: n.idx } }); }
       else if (op === "edit") { const keys = lockOn ? ["name", "nid", "cls", "note", "phone"] : ["name", "nid", "grade", "cls", "no", "seat", "note", "phone"]; const bf = {}, af = {};
@@ -3596,9 +3661,11 @@ async function handleCTL(req, env, ctx, p) {
     if (b.layout) { const L = b.layout; const c2 = { ...C, cols: Math.max(1, Math.min(12, parseInt(L.cols, 10) || C.cols || 4)), door: ["fr", "fl", "br", "bl"].includes(L.door) ? L.door : C.door || "fr", board: L.board === "back" ? "back" : "front", gap: Math.max(0, Math.min(11, parseInt(L.gap, 10) || 0)) };
       await ctlPut(env, "ctlcom", cid, c2); await ctlLog(env, W, "الكروكي", "تخطيط لجنة " + C.no); return json({ ok: true }); }
     const st = (await ctlAll(env, "ctlstu")).filter(s => s.com === cid); const sid = ctlS(b.sid, 40); const s = st.find(x => x.id === sid); if (!s) return bad("student");
-    const to = Math.max(1, Math.min(Math.max(+C.cap || 0, st.length), parseInt(b.idx, 10) || 0)); if (!to) return bad("idx"); const o = st.find(x => x.id !== s.id && +x.idx === to);
-    const rows = [{ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, idx: to, updatedAt: now }, updated_at: now }]; if (o) rows.push({ id: "ctlstu/" + o.id, col: "ctlstu", data: { ...o, id: undefined, idx: +s.idx || 0, updatedAt: now }, updated_at: now });
-    await ctlUndoRec(env, W, "تبديل مقعدين", [{ id: "ctlstu/" + s.id, data: s }, ...(o ? [{ id: "ctlstu/" + o.id, data: o }] : [])]); await upsert(env, rows); await ctlLog(env, W, "الكروكي", `لجنة ${C.no}: نقل ${s.name} إلى المقعد ${to}${o ? " (تبادل مع " + o.name + ")" : ""}`); return json({ ok: true }); }
+    const cols = Math.max(1, +C.cols || 5); const maxIdx = Math.ceil(Math.max(+C.cap || 0, st.length, ...st.map(x => +x.idx || 0)) / cols) * cols; const to = parseInt(b.idx, 10) || 0;
+    if (to < 1 || to > maxIdx) return json({ error: "noDesk", max: maxIdx }, 409); if (to === +s.idx) return json({ ok: true, same: true });
+    const o = st.find(x => x.id !== s.id && +x.idx === to); if (o) return json({ error: "occupied", name: o.name, seat: o.seat || "" }, 409);
+    await ctlUndoRec(env, W, "نقل طالب إلى مقعد فارغ", [{ id: "ctlstu/" + s.id, data: s }]); await upsert(env, [{ id: "ctlstu/" + s.id, col: "ctlstu", data: { ...s, id: undefined, idx: to, updatedAt: now }, updated_at: now }]);
+    await ctlLog(env, W, "الكروكي", `لجنة ${C.no}: نقل ${s.name} (جلوس ${s.seat || "—"}) من المقعد ${s.idx || "—"} إلى المقعد الفارغ ${to}`, { before: { idx: s.idx }, after: { idx: to } }); return json({ ok: true }); }
 
   /* ===== المرحلة 3: الملاحظون — the pool, a fair distribution per exam period, the hand edits, the notices ===== */
   if (p === "/api/ctl/obs") { if (!can("inv", 2)) return deny();
