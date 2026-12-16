@@ -11757,17 +11757,23 @@ const aiShrink=f=>new Promise((res,rej)=>{ const im=new Image(), u=URL.createObj
   c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); const d=c.toDataURL("image/jpeg",.85); res({type:"image/jpeg",data:d.split(",")[1],url:d}); }; im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("img")); }; im.src=u; });
 function aiOpen(seed){ let m=document.getElementById("aiDrawer"); if(m){ m.remove(); return; } S.aiHist=S.aiHist||[];
   m=document.createElement("div"); m.id="aiDrawer"; m.className="ai-dr"+(S.aiWide?" wide":""); m.setAttribute("role","dialog"); m.setAttribute("aria-label","المساعد الذكي");
-  m.innerHTML=`<div class="ai-hd"><b>مساعد الأندلس الذكي</b><span class="small" id="aiEng">${S.aiEng==="claude"?"يعمل بنموذج Claude":"يجيب وفق صلاحياتك"}</span><button class="btn sm ghost" id="aiW" aria-label="توسيع النافذة" title="توسيع">⤢</button><button class="btn sm ghost" id="aiX" aria-label="إغلاق">✕</button></div><div class="ai-body" id="aiBody" aria-live="polite"></div>
+  m.innerHTML=`<div class="ai-hd"><b>مساعد الأندلس الذكي</b><span class="small" id="aiEng">${S.aiEng==="claude"?"يعمل بنموذج Claude":"يجيب وفق صلاحياتك"}</span><button class="btn sm ghost" id="aiVoice" aria-label="تشغيل الرد الصوتي" title="الرد الصوتي">🔇</button><button class="btn sm ghost" id="aiW" aria-label="توسيع النافذة" title="توسيع">⤢</button><button class="btn sm ghost" id="aiX" aria-label="إغلاق">✕</button></div><div class="ai-body" id="aiBody" aria-live="polite"></div>
     <div class="ai-sug" id="aiSugs">${S.aiHist.length?"":(AI_SUG[aiRole()]||[]).map(x=>`<button class="chip sm" data-aisg>${esc(x)}</button>`).join("")}</div>
     <div class="ai-att" id="aiAtt" hidden></div>
     <form class="ai-f" id="aiF"><button type="button" class="btn sm ghost ai-clip" id="aiClip" title="إرفاق صورة" aria-label="إرفاق صورة" ${S.aiVis?"":"hidden"}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/></svg></button><input type="file" id="aiFile" accept="image/*" hidden>
-      <textarea class="in" id="aiQ" rows="1" placeholder="اكتب سؤالك أو اطلب مهمة… مثال: حضّر لي درساً عن الكسور" maxlength="6000"></textarea><button class="btn primary" id="aiSend">إرسال</button><button type="button" class="btn" id="aiStop" hidden>إيقاف</button></form>
+      <button type="button" class="btn sm ghost ai-mic" id="aiMic" title="تحدث بصوتك" aria-label="تحدث بصوتك">🎤</button><textarea class="in" id="aiQ" rows="1" placeholder="اكتب سؤالك أو اطلب مهمة… مثال: حضّر لي درساً عن الكسور" maxlength="6000"></textarea><button class="btn primary" id="aiSend">إرسال</button><button type="button" class="btn" id="aiStop" hidden>إيقاف</button></form>
     <div class="ai-ft small muted">${S.aiHist.length?'<button class="btn sm ghost" id="aiNew">محادثة جديدة</button>':""} لا يطّلع المساعد إلا على ما يسمح به حسابك. راجع المعلومات المهمة قبل اعتمادها.</div>`;
   document.body.append(m); const body=m.querySelector("#aiBody"), Q=m.querySelector("#aiQ"); let img=null, ctl=null;
   if(S.aiEng===undefined){ S.aiEng=null; window.andalusApi("/api/ai",{ping:1}).then(r=>{ S.aiEng=r.engine; S.aiVis=!!r.vision; const e=document.getElementById("aiEng"); if(e) e.textContent=r.engine==="claude"?"يعمل بنموذج Claude":"يجيب وفق صلاحياتك ويساعدك في الكتابة والشرح"; const c=document.getElementById("aiClip"); if(c) c.hidden=!S.aiVis; }).catch(()=>{}); }
-  const msgHTML=(x,i)=>x.role==="assistant"?`<div class="ai-m assistant">${aiMd(x.content)}<div class="ai-ac"><button class="btn sm ghost" data-aicp="${i}">نسخ</button></div></div>`:`<div class="ai-m user">${x.img?`<img src="${x.img}" alt="صورة مرفقة">`:""}${esc(x.content)}</div>`;
+  const msgHTML=(x,i)=>x.role==="assistant"?`<div class="ai-m assistant">${aiMd(x.content)}<div class="ai-ac"><button class="btn sm ghost" data-aisp="${i}">استمع</button><button class="btn sm ghost" data-aicp="${i}">نسخ</button></div></div>`:`<div class="ai-m user">${x.img?`<img src="${x.img}" alt="صورة مرفقة">`:""}${esc(x.content)}</div>`;
+  const aiClean=t=>String(t||"").replace(/```[\s\S]*?```/g," ").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/[#>*_`|~-]/g," ").replace(/\s+/g," ").trim().slice(0,1200);
+  function aiSpeak(t){ try{ if(!window.speechSynthesis||!aiClean(t)) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(aiClean(t)); u.lang="ar-SA"; const vs=speechSynthesis.getVoices(); const v=vs.find(v=>/^ar[-_]SA/i.test(v.lang))||vs.find(v=>/^ar/i.test(v.lang)); if(v) u.voice=v; u.rate=1; speechSynthesis.speak(u); }catch(e){} }
+  const aiStopSpeak=()=>{ try{ speechSynthesis.cancel(); }catch(e){} };
+  let aiVoiceOn=false; try{ aiVoiceOn=localStorage.getItem("aiVoice")==="1"; }catch(e){}
+  const aiVoiceBtn=m.querySelector("#aiVoice"); const aiVoicePaint=()=>{ aiVoiceBtn.textContent=aiVoiceOn?"🔊":"🔇"; aiVoiceBtn.title=aiVoiceOn?"إيقاف الرد الصوتي":"تشغيل الرد الصوتي"; }; aiVoicePaint();
+  aiVoiceBtn.onclick=()=>{ aiVoiceOn=!aiVoiceOn; try{ localStorage.setItem("aiVoice",aiVoiceOn?"1":"0"); }catch(e){} aiVoicePaint(); if(aiVoiceOn) aiSpeak("تم تشغيل الرد الصوتي. تفضل، أنا أسمعك."); else aiStopSpeak(); };
   const draw=()=>{ body.innerHTML=S.aiHist.length?S.aiHist.map(msgHTML).join(""):`<div class="ai-m assistant"><p>أهلاً بك. أستطيع الإجابة عن الخطط والواجبات والإعلانات والمواعيد والمهام في المنصة بحسب صلاحيات حسابك، وأساعدك أيضاً في الكتابة، وتحضير الدروس، وشرح الدروس، وإعداد الأسئلة، وتنظيم المذاكرة. وإذا واجهتك مشكلة في المنصة فأخبرني، وأدلّك على طريقة إبلاغ الإدارة.</p></div>`; body.scrollTop=body.scrollHeight; bind(); };
-  const bind=()=>{ body.querySelectorAll("[data-aigo]").forEach(a=>a.onclick=()=>{ if(matchMedia("(max-width:760px)").matches) m.remove(); });
+  const bind=()=>{ body.querySelectorAll("[data-aisp]").forEach(b=>b.onclick=()=>aiSpeak((S.aiHist[+b.dataset.aisp]||{}).content||"")); body.querySelectorAll("[data-aigo]").forEach(a=>a.onclick=()=>{ if(matchMedia("(max-width:760px)").matches) m.remove(); });
     body.querySelectorAll("[data-aicp]").forEach(b=>b.onclick=async()=>{ const t=(S.aiHist[+b.dataset.aicp]||{}).content||""; try{ await navigator.clipboard.writeText(t); b.textContent="نُسخ ✓"; }catch(e){ const ta=document.createElement("textarea"); ta.value=t; document.body.append(ta); ta.select(); try{ document.execCommand("copy"); b.textContent="نُسخ ✓"; }catch(x){} ta.remove(); } setTimeout(()=>b.textContent="نسخ",1500); }); };
   const fit=()=>{ Q.style.height="auto"; Q.style.height=Math.min(160,Q.scrollHeight)+"px"; }; Q.oninput=fit;
   const busy=on=>{ m.querySelector("#aiSend").hidden=on; m.querySelector("#aiStop").hidden=!on; Q.disabled=on; };
@@ -11782,18 +11788,28 @@ function aiOpen(seed){ let m=document.getElementById("aiDrawer"); if(m){ m.remov
     ctl=new AbortController(); let txt="";
     try{ const r=await window.andalusStream("/api/ai",{q,history:hist,stream:true,image:im?{type:im.type,data:im.data}:undefined},t=>{ txt=t; live.innerHTML=aiMd(t); const nb=body.scrollHeight-body.scrollTop-body.clientHeight<120; if(nb) body.scrollTop=body.scrollHeight; },ctl.signal);
       if(r.json) txt=r.json.answer||""; if(r.engine==="claude"&&S.aiEng!=="claude"){ S.aiEng="claude"; }
-      S.aiHist.push({role:"assistant",content:txt||"لم أتمكن من صياغة إجابة. أعد صياغة السؤال."}); }
+      S.aiHist.push({role:"assistant",content:txt||"لم أتمكن من صياغة إجابة. أعد صياغة السؤال."}); if(aiVoiceOn&&txt) aiSpeak(txt); }
     catch(e){ if(e.name==="AbortError"){ S.aiHist.push({role:"assistant",content:(txt||"")+"\n\n_(أُوقفت الإجابة)_"}); }
       else { const loc=aiLocal(q); const why=/noai/.test(e.message)?"المساعد الذكي لم يُفعَّل بعد على الخادم.":/quota/.test(e.message)?"انتهت الحصة المجانية اليومية للمساعد الذكي على مستوى المنصة. يعود المساعد للعمل غداً بإذن الله.":/rate/.test(e.message)?"وصلت إلى حد الأسئلة لهذه الساعة، حاول لاحقاً.":/image/.test(e.message)?"تعذّر قراءة الصورة المرفقة. جرّب صورة أخرى (JPG أو PNG).":"تعذّر الوصول إلى المساعد الآن. حاول بعد قليل.";
         S.aiHist.push({role:"assistant",content:why+(loc.length?"\nقد تفيدك هذه الصفحات:\n"+loc.map(([h,t])=>`- [${t}](${h})`).join("\n"):"")}); } }
     ctl=null; busy(false); draw(); Q.focus(); };
+  const aiMic=m.querySelector("#aiMic"); let aiRec=null, aiRecOn=false;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ aiMic.disabled=true; aiMic.title="التحدث الصوتي يحتاج متصفحاً يدعم التعرف على الكلام مثل Chrome أو Edge أو Safari الحديث"; }
+  aiMic.onclick=()=>{ if(!SR) return; if(aiRecOn&&aiRec){ try{ aiRec.stop(); }catch(e){} return; }
+    aiStopSpeak(); aiRec=new SR(); aiRec.lang="ar-SA"; aiRec.interimResults=true; aiRec.continuous=false; let final="";
+    aiRec.onstart=()=>{ aiRecOn=true; aiMic.classList.add("rec"); aiMic.textContent="⏹"; Q.placeholder="أسمعك… تكلم الآن"; };
+    aiRec.onresult=e=>{ let interim=""; for(let i=e.resultIndex;i<e.results.length;i++){ if(e.results[i].isFinal) final+=e.results[i][0].transcript; else interim+=e.results[i][0].transcript; } Q.value=(final+" "+interim).trim(); fit(); };
+    aiRec.onerror=e=>{ if(e.error==="not-allowed") toast("اسمح باستخدام الميكروفون للتحدث مع المساعد","bad"); };
+    aiRec.onend=()=>{ aiRecOn=false; aiMic.classList.remove("rec"); aiMic.textContent="🎤"; Q.placeholder="اكتب سؤالك أو اطلب مهمة… مثال: حضّر لي درساً عن الكسور"; const v=Q.value.trim(); if(v){ Q.value=""; fit(); ask(v); } };
+    try{ aiRec.start(); }catch(e){} };
   m.querySelector("#aiF").onsubmit=e=>{ e.preventDefault(); const v=Q.value; Q.value=""; fit(); ask(v); };
   Q.addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!matchMedia("(pointer:coarse)").matches){ e.preventDefault(); m.querySelector("#aiF").requestSubmit(); } });
   m.querySelector("#aiStop").onclick=()=>{ if(ctl) ctl.abort(); };
   m.querySelectorAll("[data-aisg]").forEach(b=>b.onclick=()=>ask(b.textContent));
   m.querySelector("#aiW").onclick=()=>{ S.aiWide=!S.aiWide; m.classList.toggle("wide",S.aiWide); };
-  m.querySelector("#aiX").onclick=()=>{ if(ctl) ctl.abort(); m.remove(); }; m.querySelector("#aiNew")?.addEventListener("click",()=>{ S.aiHist=[]; m.remove(); aiOpen(); });
-  m.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(ctl) ctl.abort(); m.remove(); } });
+  m.querySelector("#aiX").onclick=()=>{ if(ctl) ctl.abort(); aiStopSpeak(); try{ aiRec&&aiRec.abort(); }catch(e){} m.remove(); }; m.querySelector("#aiNew")?.addEventListener("click",()=>{ S.aiHist=[]; m.remove(); aiOpen(); });
+  m.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(ctl) ctl.abort(); aiStopSpeak(); try{ aiRec&&aiRec.abort(); }catch(x){} m.remove(); } });
   setTimeout(()=>Q.focus(),30); if(seed) ask(seed); }
 (()=>{ const st=document.createElement("style"); st.textContent=`.ai-dr{position:fixed;inset-block:12px;inset-inline-start:12px;width:min(440px,calc(100vw - 24px));z-index:2147481000;background:var(--surface,#fff);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.3);display:flex;flex-direction:column;overflow:hidden;direction:rtl}
 .ai-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px;background:linear-gradient(135deg,var(--ds-primary,#17347e),#12a5c9);color:#fff}.ai-hd .small{opacity:.85;flex:1}.ai-hd .btn{color:#fff;border-color:transparent}
@@ -11810,6 +11826,7 @@ function aiOpen(seed){ let m=document.getElementById("aiDrawer"); if(m){ m.remov
 .ai-att{display:flex;align-items:center;gap:8px;padding:0 12px 6px}.ai-att[hidden]{display:none}.ai-att img{width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .ai-dots{display:inline-flex;gap:4px}.ai-dots i{width:7px;height:7px;border-radius:50%;background:#64748b;animation:aiDot 1s infinite}.ai-dots i:nth-child(2){animation-delay:.15s}.ai-dots i:nth-child(3){animation-delay:.3s}@keyframes aiDot{50%{opacity:.25;transform:translateY(-3px)}}
 @media (max-width:760px){.ai-dr{inset:0;width:100%;border-radius:0}}
+.ai-mic{padding:6px;font-size:18px}.ai-mic.rec{background:#dc2626;color:#fff;border-radius:999px;animation:aiDot 1s infinite}
 .ub-out{color:#b91c1c!important;font-weight:700}
 .ub-ai{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--surface,#fff);font:inherit;font-weight:700;cursor:pointer;color:var(--ds-primary,#17347e)}.ub-ai:hover{border-color:var(--ds-primary,#17347e)}
 @media (max-width:760px){.ub-ai span{display:none}}`; document.head.appendChild(st); })();
