@@ -3700,6 +3700,9 @@ async function handleCTL(req, env, ctx, p) {
     await ctlPut(env, "ctlmeta", "lock", { on: true, at: now, by: W.name, exception: ctlS(b.reason, 300), crit: A.crit.map(x => x.t).slice(0, 20), n: studs.filter(s => !s.ex).length }); await ctlLog(env, W, "اعتماد نهائي وقفل التوزيع", A.crit.length ? "مع استثناء: " + ctlS(b.reason, 300) : "بلا أخطاء حرجة"); return json({ ok: true }); }
 
   /* small settings and the printing record: card design, what was printed, which cards are out of date */
+  /* the strip refreshes itself every minute: the exam times as they are now, its settings, and the server's clock */
+  if (p === "/api/ctl/strip") { const [sched, m] = await Promise.all([ctlAll(env, "ctlsched"), getDoc(env, "ctlmeta/strip").catch(() => null)]);
+    return json({ ok: true, now: Date.now(), set: m || null, sched: sched.filter(x => gOk(x.grade)).map(x => ({ id: x.id, date: x.date, from: x.from || "", half: x.half || "", to: x.to || "", period: x.period || 1, grade: String(x.grade || ""), subj: x.subj || "" })) }); }
   if (p === "/api/ctl/meta") { const k = ctlS(b.k, 20);
     if (k === "cardcfg") { if (!can("coms", 2)) return deny(); const v = b.v || {}; const c = { gate: ctlS(v.gate, 80), note: ctlS(v.note, 120), note2: ctlS(v.note2, 120), tips: (Array.isArray(v.tips) ? v.tips : []).map(x => ctlS(x, 120)).filter(Boolean).slice(0, 10), nid: !!v.nid, qr: v.qr !== false, desk: v.desk !== false, hall: v.hall !== false, cls: v.cls !== false, per: [1, 2, 4].includes(+v.per) ? +v.per : 2,
         themes: Object.fromEntries(Object.entries(v.themes || {}).slice(0, 12).map(([g, t]) => [ctlS(g, 8), ["blue", "rose", "gold", "green", "purple", "navy"].includes(t) ? t : "blue"])) };
@@ -3710,6 +3713,10 @@ async function handleCTL(req, env, ctx, p) {
       const nv = { tpls, hist, approved: ctlS(v.approved, 40) }; const changedAp = (cur.approved || "") !== nv.approved || JSON.stringify(ap(cur)) !== JSON.stringify(ap(nv));
       if (changedAp && !can("coms", 3)) return json({ error: "approve" }, 403);
       await ctlPut(env, "ctlmeta", "stk", { ...nv, at: now, by: W.name }); await ctlLog(env, W, "مصمم البطاقات", changedAp ? "اعتماد قالب البطاقات: " + ((ap(nv) || {}).name || "—") : "حفظ قوالب البطاقات"); return json({ ok: true }); }
+    /* «شريط متابعة الاختبار»: shown or hidden, for which control roles, and the minutes before the start for the envelopes and the question papers */
+    if (k === "strip") { if (!can("setup", 3)) return deny(); const roles = (Array.isArray(b.roles) ? b.roles : []).map(String).filter(r => CTL_ROLES[r]);
+      const envM = Math.max(5, Math.min(120, Math.round(+b.env || 30))), dlv = Math.max(0, Math.min(90, Math.round(b.dlv == null ? 10 : +b.dlv || 0)));
+      await ctlPut(env, "ctlmeta", "strip", { on: b.on !== false, roles, env: envM, dlv, by: W.name, at: now }); await ctlLog(env, W, "شريط متابعة الاختبار", b.on === false ? "إخفاء الشريط" : `إظهار الشريط${roles.length ? " لـ" + roles.map(r => CTL_ROLES[r]).join("، ") : " لجميع مستخدمي الكنترول"}`); return json({ ok: true }); }
     if (k === "obs") { if (!can("inv", 2)) return deny(); const per = [1, 2].includes(+b.per) ? +b.per : 2; const mix = per === 2 && !!b.mix; const one = mix ? [...new Set((Array.isArray(b.one) ? b.one : []).map(x => ctlS(x, 60)).filter(Boolean))].slice(0, 200) : [];
       await ctlPut(env, "ctlmeta", "obs", { per, mix, one, by: W.name, at: now }); await ctlLog(env, W, "عدد الملاحظين لكل لجنة", per === 1 ? "ملاحظ واحد" : mix ? `مختلط: ${one.length} لجنة بملاحظ واحد والباقي ملاحظان` : "ملاحظان"); return json({ ok: true }); }
     if (k === "print") { if (!can("coms", 1)) return deny(); const P = await ctlMeta("prints"); const kind = ctlS(b.kind, 30); P[kind] = { at: now, by: W.name, n: parseInt(b.n, 10) || 0 };
