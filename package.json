@@ -1,0 +1,1 @@
+{"description":"Al Andalus School Platform","devDependencies":{"wrangler":"^4.0.0"},"name":"andalus-school-platform","private":true,"scripts":{"build":"mkdir -p dist && cp index.html dist/index.html && rm -rf dist/chess && cp -r chess dist/chess","deploy":"npm run build && npx wrangler deploy"},"version":"1.0.0"}
