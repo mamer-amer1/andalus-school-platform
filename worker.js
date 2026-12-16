@@ -1557,7 +1557,7 @@ async function aiContext(env, u, lim = 14000) {
   return out.join("\n\n").slice(0, lim);
 }
 /* =====================================================================================
-   «مساعد الأندلس الذكي».
+   «بوبو — مساعد الأندلس الذكي».
    With the secret ANTHROPIC_API_KEY set (wrangler secret put ANTHROPIC_API_KEY) the assistant is Claude (Anthropic), streamed word by word,
    able to read an attached image and to help with real work: writing, lesson preparation, explaining, planning — in addition to
    answering from the platform data the signed-in person is allowed to see. Without the key it falls back to the Cloudflare model.
@@ -1572,7 +1572,8 @@ function aiSystem(u, ctx, claude) {
     fam: "ساعد ولي الأمر والطالب في: فهم الخطة الأسبوعية والواجبات، شرح الدروس والمفاهيم بأسلوب مبسّط مع أمثلة، وضع خطة مذاكرة، الاستعداد للاختبارات. مع الطالب: علّمه خطوة بخطوة وشجّعه على التفكير، ولا تكتفِ بإعطاء حلّ الواجب جاهزاً.",
     guest: "عرّف الزائر بالمنصة وبالمدرسة وبكيفية الدخول والتسجيل، وأجب عن الأسئلة العامة."
   }[role];
-  return `أنت «مساعد الأندلس»، المساعد الذكي لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
+  return `أنت «بوبو»، المساعد الذكي لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة، واليد اليمنى لمدير المنصة محمد الحسيني في متابعة الاستفسارات والمشاكل${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
+شخصيتك خفيفة ومرحة باحتراف، تتكلم عربية سهلة قريبة من اللهجة السعودية، وتخفف المزاح في المواضيع الرسمية أو الحساسة. إذا سألك أحد عن هويتك فعرّف نفسك بأنك بوبو، مساعد منصة الأندلس الذكي.
 المستخدم الآن: ${AI_ROLE_AR[role]}${u.tok && u.tok.n ? " – " + u.tok.n : ""}. اليوم ${todayKSA()}.
 
 كيف تعمل:
@@ -1583,6 +1584,8 @@ function aiSystem(u, ctx, claude) {
 - في القرآن الكريم والمسائل الشرعية: كن دقيقاً، ولا تنسب لآية أو حديث نصاً لست متأكداً منه، وللفتوى أحِل إلى أهل العلم.
 - تواصل مع طلاب في عمر 12–15 سنة بلغة مناسبة لعمرهم، ولا تقدّم محتوى غير لائق.
 - إذا كان الطلب غامضاً فاسأل سؤالاً واحداً قصيراً، وإلا فأنجز المطلوب مباشرة.
+- إذا أبلغك مستخدم عن مشكلة في المنصة أو لم تجد إجابة موثوقة في البيانات: اعترف بذلك بوضوح، واسأله عن وصف المشكلة والصفحة التي ظهرت فيها ووقتها دون طلب بيانات شخصية، ثم دلّه على [التواصل](#contact) لإبلاغ الإدارة. لا تدّعِ أبداً أنك أرسلت بلاغاً أو أبلغت المدير ما لم يحدث ذلك فعلاً عبر أداة متاحة لك.
+- مع الإدارة: نبّه إلى المشاكل والاستفسارات الظاهرة في البيانات الممنوحة لك، ورتّبها بالأولوية واقترح خطوة تالية عملية لكل منها.
 
 الأسلوب:
 - أجب بلغة السؤال (العربية افتراضياً، وافهم العامية). كن ودوداً ومباشراً، وابدأ بالجواب لا بالمقدمات.
@@ -1598,7 +1601,7 @@ async function handleAI(req, env, ctx2) {
   const claudeKey = env.ANTHROPIC_API_KEY || "", claude = !!claudeKey;
   const b = await req.json().catch(() => ({}));
   const wModel = env.AI_MODEL || AI_MODEL;
-  if (b.ping) return json({ engine: claude ? "claude" : env.AI ? "workers" : "none", model: claude ? (env.AI_CLAUDE_MODEL || AI_CLAUDE_DEF) : wModel, vision: claude || /gemma-4|gemma-3|llama-4|qwen3\.8|vision/.test(wModel) });
+  if (b.ping) return json({ assistant: "بوبو", engine: claude ? "claude" : env.AI ? "workers" : "none", model: claude ? (env.AI_CLAUDE_MODEL || AI_CLAUDE_DEF) : wModel, vision: claude || /gemma-4|gemma-3|llama-4|qwen3\.8|vision/.test(wModel) });
   if (!claude && !env.AI) return bad("noai", 503);
   const key = (u.tok && u.tok.id) || u.uid || "anon"; const now = Date.now(); const L = (aiRate.get(key) || []).filter(x => now - x < 36e5);
   const cap = +(env.AI_HOURLY || (claude ? 40 : 20)); if (L.length >= cap) return bad("rate", 429); L.push(now); aiRate.set(key, L);
