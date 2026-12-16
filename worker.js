@@ -3160,17 +3160,41 @@ function ctlSlots(sched, studs, coms) { const m = new Map();
   return [...m.values()].map(x => ({ ...x, coms: C.filter(c => [...(used.get(c.id) || [])].some(g => x.grades.includes(g))).map(c => c.id) })).sort((a, b) => a.key.localeCompare(b.key)); }
 const CTL_DUTY = { floor1: "إشراف الدور الأول", floor2: "إشراف الدور الثاني", move: "الإشراف على حركة الطلاب", corridor: "الإشراف على الممرات", reserve: "احتياط أثناء الاختبار", cover: "تغطية غياب مراقب", admin: "مهام إدارية في الكنترول", other: "أخرى" };
 /* invigilators, fairly: fewest duties first; nobody on a day off, nobody watching an exam of his own subject, the same hall avoided, a cap per person */
-function ctlObsAuto(pool, slots, per, reserve, keep, busy, one) { busy = busy || new Set(); one = one || new Set();
+/* invigilators rotate: nobody goes back to a committee they already watched, as long as there are enough people
+   (fair load still counts — a repeat is only taken when everyone free that day already sat in that committee) */
+function ctlObsAuto(pool, slots, per, reserve, keep, busy, one, tm) { busy = busy || new Set(); one = one || new Set();
+  /* who teaches the subjects of a period: the invigilator list's own subjects + the school timetable, spelling unified */
+  const tk = n => ctlArKey(nName(n)); const TT = {}; for (const [k, T] of Object.entries((tm && tm.ALL) || {})) TT[k] = new Set(Object.keys(T).map(tk));
+  const subjOf = (p, s) => { const ks = s.subj.map(ctlSubjK); return (p.subj || []).some(x => s.subj.includes(x) || ks.includes(ctlSubjK(x))) || ks.some(k => TT[k] && TT[k].has(tk(p.name))); };
   const load = new Map(pool.map(p => [nName(p.name), 0])), hall = new Map(); const bump = (n, c) => { const k = nName(n); load.set(k, (load.get(k) || 0) + 1); if (c) hall.set(k + "|" + c, (hall.get(k + "|" + c) || 0) + 1); };
   for (const o of keep) { for (const [c, L] of Object.entries(o.coms || {})) L.forEach(n => bump(n, c)); (o.reserve || []).forEach(n => bump(n)); }
-  const plan = []; let short = 0;
-  for (const s of slots) { const used = new Set(); const coms = {};
-    const pick = c => { const ok = pool.filter(p => !used.has(nName(p.name)) && !busy.has(s.key + "|" + nName(p.name)) && !(p.off || []).includes(s.date) && !(p.subj || []).some(x => s.subj.includes(x)) && (!p.max || (load.get(nName(p.name)) || 0) < p.max));
-      ok.sort((a, b) => (load.get(nName(a.name)) || 0) - (load.get(nName(b.name)) || 0) || (c ? (hall.get(nName(a.name) + "|" + c) || 0) - (hall.get(nName(b.name) + "|" + c) || 0) : 0) || Math.random() - .5); const p = ok[0]; if (!p) return null; used.add(nName(p.name)); bump(p.name, c); return p.name; };
-    for (const c of s.coms) { coms[c] = []; const need = one.has(String(c)) ? 1 : per; for (let i = 0; i < need; i++) { const n = pick(c); if (n) coms[c].push(n); else short++; } }
-    const res = []; for (let i = 0; i < reserve; i++) { const n = pick(""); if (n) res.push(n); }
+  const H = (n, c) => hall.get(nName(n) + "|" + c) || 0, Ld = n => load.get(nName(n)) || 0;
+  const plan = []; let short = 0, repeats = 0, resSubj = 0;
+  for (const s of slots) { const used = new Set();
+    const avail = p => !used.has(nName(p.name)) && !busy.has(s.key + "|" + nName(p.name)) && !(p.off || []).includes(s.date) && (!p.max || Ld(p.name) < p.max);
+    const free = p => avail(p) && !subjOf(p, s);
+    /* score: each earlier sitting in this committee weighs like 3 extra duties */
+    const score = (n, c) => Ld(n) + (c ? 3 * H(n, c) : 0);
+    const pick = c => { const ok = pool.filter(free); if (!ok.length) return null; let best = null, bs = 1e9; for (const p of ok) { const v = score(p.name, c) + Math.random() * .5; if (v < bs) { bs = v; best = p; } } used.add(nName(best.name)); return best.name; };
+    /* committees whose people have the fewest fresh options go first */
+    const order = [...s.coms].sort((x, y) => pool.filter(p => free(p) && !H(p.name, x)).length - pool.filter(p => free(p) && !H(p.name, y)).length);
+    const coms = {}; s.coms.forEach(c => coms[c] = []);
+    for (const c of order) { const need = one.has(String(c)) ? 1 : per; for (let i = 0; i < need; i++) { const n = pick(c); if (n) coms[c].push(n); else short++; } }
+    /* clean-up: swap between committees, or with someone free today, wherever that removes a repeat */
+    for (let pass = 0; pass < 4; pass++) { let moved = false;
+      for (const c1 of s.coms) for (let i = 0; i < coms[c1].length; i++) { const n1 = coms[c1][i]; if (!H(n1, c1)) continue;
+        let done = false;
+        for (const c2 of s.coms) { if (c2 === c1 || done) continue; for (let j = 0; j < coms[c2].length; j++) { const n2 = coms[c2][j]; if (coms[c1].includes(n2) || coms[c2].includes(n1)) continue;
+          if (H(n1, c2) + H(n2, c1) < H(n1, c1) + H(n2, c2)) { coms[c1][i] = n2; coms[c2][j] = n1; moved = done = true; break; } } }
+        if (!done) { const q = pool.filter(p => free(p) && !H(p.name, c1) && Ld(p.name) <= Ld(n1) + 1).sort((a, b) => Ld(a.name) - Ld(b.name))[0];
+          if (q) { used.delete(nName(n1)); used.add(nName(q.name)); coms[c1][i] = q.name; moved = true; } } }
+      if (!moved) break; }
+    for (const c of s.coms) coms[c].forEach(n => { if (H(n, c)) repeats++; bump(n, c); });
+    /* the reserve: teachers of the subject examined in this period first (they are free from invigilating it anyway), fewest duties first */
+    const res = []; for (let i = 0; i < reserve; i++) { const ok = pool.filter(avail); if (!ok.length) break; ok.sort((a, b) => (subjOf(b, s) ? 1 : 0) - (subjOf(a, s) ? 1 : 0) || Ld(a.name) - Ld(b.name) || Math.random() - .5);
+      const n = ok[0].name; used.add(nName(n)); res.push(n); bump(n); if (subjOf(ok[0], s)) resSubj++; }
     plan.push({ key: s.key, date: s.date, period: s.period, coms, reserve: res }); }
-  return { plan, short, load: Object.fromEntries([...load.entries()].filter(([, v]) => v)) }; }
+  return { plan, short, repeats, resSubj, load: Object.fromEntries([...load.entries()].filter(([, v]) => v)) }; }
 /* ===== مركز التحكم المركزي: helpers shared by the distribution engine, the audit and the versions ===== */
 /* Arabic names compared the way people read them: hamza forms, taa marbuta, alef maqsura, tatweel and spacing folded */
 const ctlArKey = s => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(/[-_.]/g, " ").replace(/\s+/g, " ").trim();
@@ -3712,11 +3736,11 @@ async function handleCTL(req, env, ctx, p) {
     const slots = ctlSlots(sched, studs, coms); const slotOf = k => slots.find(s => s.key === k);
     if (b.auto) { const per = Math.max(1, Math.min(4, parseInt(b.auto.per, 10) || 2)), res = Math.max(0, Math.min(10, parseInt(b.auto.reserve, 10) || 0)); const want = Array.isArray(b.auto.slots) && b.auto.slots.length ? slots.filter(s => b.auto.slots.includes(s.key)) : slots;
       const pool = ((pool0 && pool0.list) || []).filter(x => !x.out && !x.gone); if (!pool.length) return bad("noPool"); const busy = new Set((await ctlAll(env, "ctlduty")).filter(d => d.slot && d.status !== "cancel").map(d => d.slot + "|" + nName(d.name)));
-      const keepOthers = cur.filter(o => o.id !== "pool" && !want.some(s => s.key === o.id)); const one = new Set(Array.isArray(b.auto.one) ? b.auto.one.map(String) : []); const R = ctlObsAuto(pool, want, per, res, keepOthers, busy, one);
-      if (b.dry) return json({ ok: true, plan: R.plan, short: R.short, load: R.load });
+      const keepOthers = cur.filter(o => o.id !== "pool" && !want.some(s => s.key === o.id)); const one = new Set(Array.isArray(b.auto.one) ? b.auto.one.map(String) : []); const tm = await ctlTeachMap(env).catch(() => null); const R = ctlObsAuto(pool, want, per, res, keepOthers, busy, one, tm);
+      if (b.dry) return json({ ok: true, plan: R.plan, short: R.short, repeats: R.repeats, resSubj: R.resSubj, load: R.load });
       const had = cur.filter(o => want.some(s => s.key === o.id) && Object.values(o.coms || {}).some(a => a.length)); if (had.length && !b.confirm) return json({ error: "confirm", n: had.length }, 409);
       await upsert(env, R.plan.map(x => ({ id: "ctlobs/" + x.key, col: "ctlobs", data: { key: x.key, date: x.date, period: x.period, coms: x.coms, reserve: x.reserve, by: W.name, at: now, updatedAt: now }, updated_at: now })));
-      await ctlLog(env, W, "توزيع الملاحظين", `${R.plan.length} فترة، ${per} لكل لجنة${one.size ? ` (${one.size} لجنة بملاحظ واحد)` : ""}${R.short ? `، نقص ${R.short}` : ""}`); return json({ ok: true, short: R.short }); }
+      await ctlLog(env, W, "توزيع الملاحظين", `${R.plan.length} فترة، ${per} لكل لجنة${one.size ? ` (${one.size} لجنة بملاحظ واحد)` : ""}${R.short ? `، نقص ${R.short}` : ""}${R.repeats ? `، تكرار ملاحظ في لجنته ${R.repeats}` : "، بلا تكرار للملاحظ في اللجنة نفسها"}`); return json({ ok: true, short: R.short, repeats: R.repeats }); }
     /* غياب معلم: his places on that day go to the period's reserve first, then to the least-loaded free teacher; each replacement is recorded as «تغطية غياب» */
     if (b.absent) { const nm = ctlS(b.absent.name, 80), date = ctlS(b.absent.date, 10); if (!nm || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad("fields"); const duties = await ctlAll(env, "ctlduty"); const pool = ((pool0 && pool0.list) || []);
       const load = new Map(); cur.filter(o => o.id !== "pool").forEach(o => [...Object.values(o.coms || {}).flat(), ...(o.reserve || [])].forEach(n => load.set(nName(n), (load.get(nName(n)) || 0) + 1)));
