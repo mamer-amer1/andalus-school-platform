@@ -2322,6 +2322,27 @@ async function handleCV(req, env, ctx, p) {
   } else if (p === "/api/cv/consent") {            /* the teacher agrees (or not) to share a practice in the practice bank */
     if (!me.t) return bad("forbidden", 403);
     data = { ...v, consent: { ok: !!b.ok, at: now }, log: cvLog(v, u, b.ok ? "موافقة المعلم على نشر الممارسة" : "اعتذار المعلم عن نشر الممارسة") };
+  } else if (p === "/api/cv/evrestore") {   /* the administration brings back ONE deleted evaluation (from a deleted report or a deleted evaluation) */
+    if (!me.adm) return bad("forbidden", 403); if (v.status === "cancelled") return bad("cancelled", 409);
+    const i = parseInt(b.i, 10); let ev = null, nm = "";
+    if (b.from === "rh") { const h = (v.reportHist || [])[i]; if (!h) return bad("noEval", 404); const k = String(b.k || "");
+      if (k && h.evals && h.evals[k]) { ev = h.evals[k]; nm = ev.name || ""; } else if (!k && h.by) { ev = { ...Object.fromEntries(CV_EV_FIELDS.filter(x => h[x] !== undefined).map(x => [x, h[x]])), name: h.by, state: ["submitted", "approved"].includes(h.state) ? "submitted" : "draft", at: h.updatedAt || h.submittedAt || now }; nm = h.by; } }
+    else if (b.from === "eh") { const h = (v.evHist || [])[i]; if (h && h.ev) { ev = h.ev; nm = h.name || h.ev.name || ""; } }
+    if (!ev || !nm) return bad("noEval", 404);
+    const evals = { ...(v.evals && typeof v.evals === "object" ? v.evals : {}) }; if (cvEvFind(evals, nm) && !b.replace) return json({ error: "exists", name: nm }, 409);
+    const key = cvEvFind(evals, nm) || cvEvKey(nm); evals[key] = { ...ev, name: nm, rubric: ev.rubric || "c1448", restoredAt: now, restoredBy: (u.tok && u.tok.n) || "" };
+    const cur = v.report || {}; let evDel = (v.evDel || []).filter(x => nName(x) !== nName(nm));
+    /* «only the evaluations that are there»: visitors without an evaluation are not waited for */
+    if (b.only) evDel = [...new Set([...evDel, ...(v.visitors || []).map(x => x.name).filter(n => n && !Object.values(evals).some(e => nName(e.name) === nName(n)))])];
+    const u2 = cvUnify({ ...v, evals, report: { ...cur } }); const rep2 = { ...u2.report }; const left = Object.values(evals);
+    const names = (v.visitors || []).map(x => x.name).filter(Boolean).filter(n => !evDel.some(d => nName(d) === nName(n)));
+    const pend = names.length > 1 ? names.filter(n => !left.some(e => e.state === "submitted" && nName(e.name) === nName(n))) : [];
+    if (!left.some(e => e.state === "submitted")) { rep2.state = "draft"; delete rep2.pend; }
+    else if (pend.length && cur.state !== "approved") { rep2.state = "submitted"; rep2.pend = pend; delete rep2.approvedAt; }
+    else { rep2.state = cur.state === "approved" || v.needApproval === false ? "approved" : "submitted"; delete rep2.pend; if (rep2.state === "approved") rep2.approvedAt = cur.approvedAt || now; else delete rep2.approvedAt; }
+    rep2.updatedAt = now; if (!rep2.submittedAt && rep2.state !== "draft") rep2.submittedAt = ev.at || now;
+    data = { ...v, evals, evDel, report: rep2, status: v.status === "scheduled" || v.status === "postponed" ? "done" : v.status,
+      log: cvLog(v, u, "استعادة تقييم محذوف", `${nm}${rep2.score !== "" && rep2.score != null ? " — النتيجة الآن " + rep2.score + "%" : ""}`) };
   } else if (p === "/api/cv/evdel") {   /* an evaluator deletes HIS OWN evaluation only; the report is the average of the others again */
     if (!me.vis) return bad("forbidden", 403); if (v.status === "cancelled") return bad("cancelled", 409);
     const nm = (u.tok && u.tok.n) || ""; const why = String(b.why || "").trim().slice(0, 300); const cur = v.report || {};
