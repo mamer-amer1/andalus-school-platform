@@ -1557,7 +1557,7 @@ async function aiContext(env, u, lim = 14000) {
   return out.join("\n\n").slice(0, lim);
 }
 /* =====================================================================================
-   «مساعد الأندلس الذكي».
+   «بوبو» — المساعد الذكي.
    With the secret ANTHROPIC_API_KEY set (wrangler secret put ANTHROPIC_API_KEY) the assistant is Claude (Anthropic), streamed word by word,
    able to read an attached image and to help with real work: writing, lesson preparation, explaining, planning — in addition to
    answering from the platform data the signed-in person is allowed to see. Without the key it falls back to the Cloudflare model.
@@ -1572,7 +1572,7 @@ function aiSystem(u, ctx, claude) {
     fam: "ساعد ولي الأمر والطالب في: فهم الخطة الأسبوعية والواجبات، شرح الدروس والمفاهيم بأسلوب مبسّط مع أمثلة، وضع خطة مذاكرة، الاستعداد للاختبارات. مع الطالب: علّمه خطوة بخطوة وشجّعه على التفكير، ولا تكتفِ بإعطاء حلّ الواجب جاهزاً.",
     guest: "عرّف الزائر بالمنصة وبالمدرسة وبكيفية الدخول والتسجيل، وأجب عن الأسئلة العامة."
   }[role];
-  return `أنت «مساعد الأندلس»، المساعد الذكي لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
+  return `أنت «بوبو»، المساعد الذكي لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
 المستخدم الآن: ${AI_ROLE_AR[role]}${u.tok && u.tok.n ? " – " + u.tok.n : ""}. اليوم ${todayKSA()}.
 
 كيف تعمل:
