@@ -1557,7 +1557,7 @@ async function aiContext(env, u, lim = 14000) {
   return out.join("\n\n").slice(0, lim);
 }
 /* =====================================================================================
-   «بوبو» — المساعد الذكي.
+   «مساعد الأندلس الذكي».
    With the secret ANTHROPIC_API_KEY set (wrangler secret put ANTHROPIC_API_KEY) the assistant is Claude (Anthropic), streamed word by word,
    able to read an attached image and to help with real work: writing, lesson preparation, explaining, planning — in addition to
    answering from the platform data the signed-in person is allowed to see. Without the key it falls back to the Cloudflare model.
@@ -1572,19 +1572,17 @@ function aiSystem(u, ctx, claude) {
     fam: "ساعد ولي الأمر والطالب في: فهم الخطة الأسبوعية والواجبات، شرح الدروس والمفاهيم بأسلوب مبسّط مع أمثلة، وضع خطة مذاكرة، الاستعداد للاختبارات. مع الطالب: علّمه خطوة بخطوة وشجّعه على التفكير، ولا تكتفِ بإعطاء حلّ الواجب جاهزاً.",
     guest: "عرّف الزائر بالمنصة وبالمدرسة وبكيفية الدخول والتسجيل، وأجب عن الأسئلة العامة."
   }[role];
-  return `أنت «بوبو»، المساعد الذكي لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
+  return `أنت «مساعد الأندلس»، المساعد الذكي لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
 المستخدم الآن: ${AI_ROLE_AR[role]}${u.tok && u.tok.n ? " – " + u.tok.n : ""}. اليوم ${todayKSA()}.
 
 كيف تعمل:
 - أنت مساعد حقيقي ومتمكّن، لست محرّك بحث في المنصة فقط. ${help}
 - أجب عن الأسئلة العامة (اللغة العربية، الرياضيات، العلوم، الإنجليزية، الدراسات الاجتماعية، المهارات الرقمية، التربية، الكتابة…) من معرفتك بدقة ووضوح.
 - معلومات المنصة والمدرسة (أسماء، خطط، مواعيد، أرقام، مهام، طلاب) تؤخذ فقط من «بيانات المنصة» أدناه. لا تخترع منها شيئاً. إن لم تجدها فقل ذلك بوضوح ودُلّ على الصفحة المناسبة.
-- البيانات أدناه هي كل ما يحق لهذا المستخدم رؤيته، وهي حدّك الصارم: أجب كل شخص وفق صلاحيته فقط، فلا تجب عن بيانات أو أقسام أو أشخاص خارج صلاحيته، ولا تذكر وجود بيانات أخرى ولا تكشف بيانات شخصية لغير صاحب الحق. إذا سُئلت عمّا هو خارج صلاحية السائل فاعتذر باختصار ودلّه على تسجيل الدخول بالحساب المختص أو على [التواصل](#contact)، دون تأكيد أو نفي وجود المعلومة.
+- البيانات أدناه هي كل ما يحق لهذا المستخدم رؤيته. لا تذكر وجود بيانات أخرى ولا تكشف بيانات شخصية لغير صاحب الحق.
 - في القرآن الكريم والمسائل الشرعية: كن دقيقاً، ولا تنسب لآية أو حديث نصاً لست متأكداً منه، وللفتوى أحِل إلى أهل العلم.
 - تواصل مع طلاب في عمر 12–15 سنة بلغة مناسبة لعمرهم، ولا تقدّم محتوى غير لائق.
 - إذا كان الطلب غامضاً فاسأل سؤالاً واحداً قصيراً، وإلا فأنجز المطلوب مباشرة.
-- إذا أبلغك مستخدم عن مشكلة في المنصة أو لم تجد إجابة موثوقة في البيانات: اعترف بذلك بوضوح، واسأله عن وصف المشكلة والصفحة التي ظهرت فيها ووقتها دون طلب بيانات شخصية، ثم دلّه على [التواصل](#contact) لإبلاغ الإدارة. لا تدّعِ أبداً أنك أرسلت بلاغاً أو أبلغت المدير ما لم يحدث ذلك فعلاً عبر أداة متاحة لك.
-- مع الإدارة: نبّه إلى المشاكل والاستفسارات الظاهرة في البيانات الممنوحة لك، ورتّبها بالأولوية واقترح خطوة تالية عملية لكل منها.
 
 الأسلوب:
 - أجب بلغة السؤال (العربية افتراضياً، وافهم العامية). كن ودوداً ومباشراً، وابدأ بالجواب لا بالمقدمات.
@@ -1719,9 +1717,9 @@ async function cvFor(env, u) {
   for (const r of rows) { const v = r.data || {}; if (!v.pub) continue; const me = cvMeIs(v, u); if (!me.t && !me.vis) continue;
     const d = { ...v }; delete d.log; delete d.adminNote; delete d.notes;
     if (!me.vis && !cvRepVisible(v)) { d.report = { state: v.report && v.report.state && v.report.state !== "none" ? "hidden" : "none" }; delete d.actions; if (d.meet) d.meet = { at: d.meet.at, place: d.meet.place }; delete d.reportHist; }
-    delete d.signHist;
+    delete d.signHist; delete d.evHist;
     /* the visited teacher sees «إدارة المدرسة», never the evaluators' names nor their separate evaluations */
-    if (!me.vis) { d.visitors = [{ name: "إدارة المدرسة" }]; delete d.evals; if (d.report) d.report = { ...d.report, by: "إدارة المدرسة" }; delete d.reportHist; if (d.meet) delete d.meet.by; }
+    if (!me.vis) { d.visitors = [{ name: "إدارة المدرسة" }]; delete d.evals; delete d.evDel; if (d.report) d.report = { ...d.report, by: "إدارة المدرسة" }; delete d.reportHist; if (d.meet) delete d.meet.by; }
     else if (d.evals) { const mine = cvEvFind(d.evals, (u.tok && u.tok.n) || ""); d.evals = mine ? { [mine]: d.evals[mine] } : {}; }
     d.me = { teacher: me.t, visitor: me.vis };
     out.push({ id: r.id, data: d }); }
@@ -2279,11 +2277,12 @@ async function handleCV(req, env, ctx, p) {
       if (!Object.keys(evals).length && cur.by && nName(cur.by) !== nName(nm) && (Object.keys(cur.domains || {}).length || CV_EV_TEXT.some(k => cur[k]))) {
         evals[cvEvKey(cur.by)] = { ...Object.fromEntries(CV_EV_FIELDS.filter(k => cur[k] !== undefined).map(k => [k, cur[k]])), name: cur.by, state: ["submitted", "approved"].includes(cur.state) ? "submitted" : "draft", at: cur.updatedAt || cur.submittedAt || now }; }
       const key = cvEvFind(evals, nm) || cvEvKey(nm);
+      if (Array.isArray(data.evDel)) data.evDel = data.evDel.filter(x => nName(x) !== nName(nm));
       evals[key] = { ...Object.fromEntries(CV_EV_FIELDS.filter(k => rep[k] !== undefined && b.report && b.report[k] !== undefined).map(k => [k, rep[k]])), rubric: "c1448", name: nm, aid: (u.tok && u.tok.aid) || "", state: b.submit ? "submitted" : "draft", at: now };
       data = cvUnify({ ...data, evals });
     }
     /* several visitors: the report is complete when ALL of them have submitted — then it waits for the school's approval (unless the visit needs none) */
-    if (b.submit) { const R = { ...data.report }; const E = Object.values(data.evals || {}); const names = (v.visitors || []).map(x => x.name).filter(Boolean);
+    if (b.submit) { const R = { ...data.report }; const E = Object.values(data.evals || {}); const names = (v.visitors || []).map(x => x.name).filter(Boolean).filter(n => !(data.evDel || []).some(d => nName(d) === nName(n)));
       const pend = E.length && names.length > 1 ? names.filter(n => !E.some(e => e.state === "submitted" && nName(e.name) === nName(n))) : [];
       if (pend.length) { R.state = "submitted"; R.pend = pend; delete R.approvedAt; } else { R.state = v.needApproval === false ? "approved" : "submitted"; if (R.state === "approved") R.approvedAt = now; else delete R.approvedAt; delete R.pend; }
       data = { ...data, report: R }; }
@@ -2323,6 +2322,30 @@ async function handleCV(req, env, ctx, p) {
   } else if (p === "/api/cv/consent") {            /* the teacher agrees (or not) to share a practice in the practice bank */
     if (!me.t) return bad("forbidden", 403);
     data = { ...v, consent: { ok: !!b.ok, at: now }, log: cvLog(v, u, b.ok ? "موافقة المعلم على نشر الممارسة" : "اعتذار المعلم عن نشر الممارسة") };
+  } else if (p === "/api/cv/evdel") {   /* an evaluator deletes HIS OWN evaluation only; the report is the average of the others again */
+    if (!me.vis) return bad("forbidden", 403); if (v.status === "cancelled") return bad("cancelled", 409);
+    const nm = (u.tok && u.tok.n) || ""; const why = String(b.why || "").trim().slice(0, 300); const cur = v.report || {};
+    const evals = { ...(v.evals && typeof v.evals === "object" ? v.evals : {}) }; let key = cvEvFind(evals, nm); let mine = key ? evals[key] : null;
+    /* an old single report (before separate evaluations) written by him counts as his evaluation */
+    if (!mine && !Object.keys(evals).length && cur.by && nName(cur.by) === nName(nm) && cur.state && cur.state !== "none") mine = { ...Object.fromEntries(CV_EV_FIELDS.filter(k => cur[k] !== undefined).map(k => [k, cur[k]])), name: nm, state: cur.state, at: cur.updatedAt || now };
+    if (!mine) return bad("noEval", 404);
+    if (key) delete evals[key];
+    const evHist = [...(v.evHist || []), { name: nm, ev: mine, at: now, why }].slice(-20); const evDel = [...new Set([...(v.evDel || []).filter(x => nName(x) !== nName(nm)), nm])];
+    let rep2; const left = Object.values(evals).filter(e => e && typeof e === "object");
+    if (left.length) { const u2 = cvUnify({ ...v, evals, report: { ...cur } }); rep2 = { ...u2.report };
+      const sub = left.filter(e => e.state === "submitted"); const names = (v.visitors || []).map(x => x.name).filter(Boolean).filter(n => !evDel.some(d => nName(d) === nName(n)));
+      const pend = names.length > 1 ? names.filter(n => !left.some(e => e.state === "submitted" && nName(e.name) === nName(n))) : [];
+      if (!sub.length) { rep2.state = "draft"; delete rep2.pend; delete rep2.approvedAt; }
+      else if (pend.length) { rep2.state = "submitted"; rep2.pend = pend; delete rep2.approvedAt; }
+      /* an approved report stays approved (only its result is recalculated), so the teacher keeps seeing it */
+      else { rep2.state = cur.state === "approved" || v.needApproval === false ? "approved" : "submitted"; delete rep2.pend; if (rep2.state === "approved") rep2.approvedAt = cur.approvedAt || now; else delete rep2.approvedAt; }
+      rep2.updatedAt = now; }
+    else rep2 = { state: "none", ...(cur.files ? { files: cur.files } : {}), updatedAt: now };
+    /* the teacher's signature is never touched */
+    data = { ...v, evals, report: rep2, evHist, evDel,
+      log: cvLog(v, u, "حذف المقيِّم تقييمه", `${why ? why + " — " : ""}${left.length ? `النتيجة الآن من ${left.filter(e => e.state === "submitted").length || left.length} تقييم${rep2.score !== "" && rep2.score != null ? "، " + rep2.score + "%" : ""}` : "لم يبقَ تقييم"}`) };
+    if (!Object.keys(evals).length) delete data.evals;
+    note = { title: "🗑 حذف مقيِّم تقييمه في زيارة صفية", body: `${nm} • ${v.teacher} • ${v.date}${left.length ? ` • النتيجة الآن ${rep2.score !== "" && rep2.score != null ? rep2.score + "%" : "—"}` : " • لم يبقَ تقييم"}`, to: { roles: ["adm"] } };
   } else return bad("not found", 404);
   await upsert(env, [{ id, col: "cvisit", data, updated_at: now }]);
   if (note && ctx) ctx.waitUntil(notifyUsers(env, { src: id, ev: "note", doc: data, key: "cvn:" + id + ":" + note.title + ":" + now, ...note, url: "#cv", kind: "task", exp: addD(todayKSA(), 14), log: false }, note.to).catch(() => {}));
