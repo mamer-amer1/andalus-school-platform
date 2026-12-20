@@ -1439,110 +1439,6 @@ async function wpPubDue(env) {
     for (const wk of wks) await notifyUsers(env, { key: "wpwa:" + col + ":" + wk, title: "📲 خطط الأسبوع " + wk + " نُشرت — جاهزة لجروبات واتساب", body: "رسائل جاهزة لكل فصل؛ اضغط لفتحها وإرسال كل رسالة لجروب الفصل.", url: "#wp-admin-wa", kind: "admin", exp: addD(todayKSA(), 7) }, { roles: ["adm"] }).catch(() => {});
   }
 }
-
-/* =====================================================================================
-   Assistant introduction + appointment reminders for the owner and the two admins.
-   «بوبو» is the owner's name for the assistant: Mohamed alone is addressed by it; the
-   educational deputy (الأستاذ أحمد العطاس) and the principal (الأستاذ داود) — and everyone
-   else — get «المساعد الذكي». Each of the three is reminded only of his own appointments
-   and tasks (the owner, as platform manager, of everything recorded); no platform secret
-   or private platform information is ever included. One grouped message per person per
-   day at most (the notify key claims once), plus a one-time introduction.
-   Sources: competitions (regClose 7/3/1 days before, compDate 7/1), classroom visits
-   (the day before is already covered by cvDaily; here: the morning of the visit),
-   control tasks ctltask (due 3/1/0 while not done), assigned pln tasks (due 3/1/0),
-   and calendar events whose audience includes الإدارة (the morning of the event;
-   tomorrow's agenda is already covered by calendarDigest).
-   ===================================================================================== */
-const asstNorm = s => nName(s).replace(/\s+/g, " ");
-const asstIsOwnerName = n => /(^| )محمد الحسيني( |$)|ابو اياد/.test(asstNorm(n));
-const asstIsAhmedName = n => asstNorm(n).includes("احمد العطاس");
-const asstIsDawoodName = n => /(^| )داود( |$)/.test(asstNorm(n));
-async function asstPeople(env) {
-  const au = await getDoc(env, "secure/auth").catch(() => null);
-  const admUsers = ((au && au.users) || []).filter(u => u && u.name);
-  const accts = (await sbRows(env, "col", ["accts"], "id,data")).map(r => r.data || {}).filter(a => a.status === "active" && a.phone && a.name);
-  const people = [
-    { id: "owner", label: "أبو إياد", asst: "بوبو", match: asstIsOwnerName, names: [], keys: [] },
-    { id: "ahmed", label: "الأستاذ أحمد", asst: "المساعد الذكي", match: asstIsAhmedName, names: [], keys: [] },
-    { id: "dawood", label: "الأستاذ داود", asst: "المساعد الذكي", match: asstIsDawoodName, names: [], keys: [] }
-  ];
-  for (const p of people) {
-    for (const u of admUsers) if (p.match(u.name)) { p.names.push(u.name); if (u.hash) p.keys.push("adm_" + String(u.hash).slice(0, 20)); }
-    for (const a of accts) if (p.match(a.name) && (p.id !== "dawood" || LEADS.includes(a.role) || LEADS.includes(a.rk))) { p.names.push(a.name); p.keys.push(await staffKey(a.phone)); }
-    p.names = [...new Set(p.names)]; p.keys = [...new Set(p.keys)];
-  }
-  const owner = people[0];
-  if (!owner.keys.length) owner.keys.push("adm_root"); /* the root admin account is Mohamed's */
-  return people;
-}
-const asstMine = (p, name) => { const n = asstNorm(name); return !!n && p.names.some(x => { const m = asstNorm(x); return m && (m === n || m.includes(n) || n.includes(m)); }); };
-async function asstDaily(env) {
-  const hourKSA = new Date(Date.now() + 3 * 36e5).getUTCHours();
-  if (hourKSA < 6) return; /* morning onwards, Riyadh time */
-  const today = todayKSA(), inDays = d => { const x = String(d || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? Math.round((Date.parse(x + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 864e5) : null; };
-  const whenAr = n => n === 0 ? "اليوم" : n === 1 ? "غداً" : "بعد " + n + " أيام";
-  const people = await asstPeople(env);
-  const [comps, visits, ctasks, ptasks, cal] = await Promise.all([
-    sbRows(env, "col", ["competitions"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["cvisit"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["ctltask"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["pln"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["calendar"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => [])
-  ]);
-  for (const p of people) {
-    if (!p.keys.length) continue; /* no account matched: nothing safe to send to */
-    /* one-time introduction, in the assistant name this person is addressed by */
-    await notifyUsers(env, {
-      key: "asstintro:v1:" + p.id,
-      title: "👋 السلام عليكم " + p.label + "، معك " + p.asst,
-      body: "من اليوم أنا مساعدك الشخصي في منصة المراكز التنافسية" + (p.id === "owner" ? "" : "، بتكليف من أبو إياد") + ". هذكّرك بمواعيدك ومهامك في المنصة: المسابقات والتسجيل والاختبارات، الزيارات الصفية، أعمال الكنترول، وكل مهمة مسجلة تخصك — قبل موعدها بوقت كافٍ ومن غير إزعاج. وأي استفسار عن مهامك ومواعيدك، اسألني هنا وأساعدك فيها.",
-      url: "#ntf", kind: "info", imp: "high", by: p.asst, exp: addD(today, 30)
-    }, { keys: p.keys }).catch(() => {});
-    /* today's grouped reminders: only this person's own items (the owner: everything) */
-    const items = [];
-    for (const c of comps) {
-      if (!c.name || c.published === false) continue;
-      if (!(p.id === "owner" || asstMine(p, c.coach))) continue;
-      const rc = inDays(c.regClose), cd = inDays(c.compDate);
-      if ([7, 3, 1].includes(rc)) items.push("🏆 إغلاق تسجيل «" + c.name + "» " + whenAr(rc) + " (" + String(c.regClose).slice(0, 10) + ")");
-      if ([7, 1].includes(cd)) items.push("🏆 موعد مسابقة «" + c.name + "» " + whenAr(cd) + " (" + String(c.compDate).slice(0, 10) + ")");
-    }
-    for (const v of visits) {
-      if (!v.pub || v.status !== "scheduled" || inDays(v.date) !== 0) continue;
-      const mine = asstMine(p, v.teacher) || (v.visitors || []).some(x => asstMine(p, x.name));
-      if (!(p.id === "owner" || mine)) continue;
-      items.push("👁️ زيارة صفية اليوم: " + (v.teacher || "") + (v.subj ? " • " + v.subj : "") + (v.secLabel ? " • " + v.secLabel : "") + (v.pName ? " • الحصة " + v.pName : ""));
-    }
-    for (const t of ctasks) {
-      if (!t.title || t.status === "done") continue;
-      if (!(p.id === "owner" || (t.owners || []).some(o => asstMine(p, o)))) continue;
-      const n = inDays(t.due);
-      if ([3, 1, 0].includes(n)) items.push("🗂️ مهمة كنترول " + (n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
-    }
-    for (const t of ptasks) {
-      if (!t.title || !asstMine(p, t.teacher)) continue;
-      if (["approved", "done"].includes(String(t.status || ""))) continue;
-      const n = inDays(t.due);
-      if ([3, 1, 0].includes(n)) items.push("🧩 مهمة " + (n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
-    }
-    for (const e of cal) {
-      if (!e.title || e.sealed || e.published === false || inDays(e.start) !== 0) continue;
-      const aud = (e.aud || []).map(a => AUD_ROLE[a]).filter(Boolean);
-      if (!(p.id === "owner" || aud.includes("adm"))) continue;
-      items.push("📆 موعد اليوم: " + String(e.title).slice(0, 80) + (e.time ? " • " + e.time : ""));
-    }
-    if (!items.length) continue;
-    const shown = items.slice(0, 6);
-    await notifyUsers(env, {
-      key: "asstrem:" + p.id + ":" + today,
-      title: "⏰ " + p.asst + " يذكّرك: " + (items.length === 1 ? "موعد يحتاج انتباهك" : items.length + " مواعيد ومهام تحتاج انتباهك"),
-      body: shown.join(" • ") + (items.length > shown.length ? " • و" + (items.length - shown.length) + " أخرى في المنصة" : ""),
-      url: "#ntf", kind: "task", imp: "high", by: p.asst, exp: addD(today, 3)
-    }, { keys: p.keys }).catch(() => {});
-  }
-}
-
 async function runQueue(env) {
   await calendarDigest(env).catch(() => {});
   await cvDaily(env).catch(() => {});
@@ -1554,7 +1450,6 @@ async function runQueue(env) {
   await wpPubDue(env).catch(() => {});
   await plnDue(env).catch(() => {});
   await plnLateDaily(env).catch(() => {});
-  await asstDaily(env).catch(() => {});
   const rows = JSON.parse(await exRaw(env, "col=eq.ntflog&data->>state=eq.scheduled&select=id,data"));
   for (const r of rows) { const d = r.data || {}; if (d.state !== "scheduled" || !d.at || Date.parse(d.at) > Date.now()) continue;
     await upsert(env, [{ id: r.id, col: "ntflog", data: { ...d, state: "sending" }, updated_at: new Date().toISOString() }]);
@@ -1662,7 +1557,7 @@ async function aiContext(env, u, lim = 14000) {
   return out.join("\n\n").slice(0, lim);
 }
 /* =====================================================================================
-   «بوبو» — المساعد الذكي.
+   «مساعد الأندلس الذكي».
    With the secret ANTHROPIC_API_KEY set (wrangler secret put ANTHROPIC_API_KEY) the assistant is Claude (Anthropic), streamed word by word,
    able to read an attached image and to help with real work: writing, lesson preparation, explaining, planning — in addition to
    answering from the platform data the signed-in person is allowed to see. Without the key it falls back to the Cloudflare model.
@@ -1670,10 +1565,6 @@ async function aiContext(env, u, lim = 14000) {
 const AI_CLAUDE_DEF = "claude-sonnet-5-5";
 const AI_ROLE_AR = { admin: "إداري في المدرسة", staff: "معلم أو موظف في المدرسة", fam: "ولي أمر أو طالب", guest: "زائر غير مسجّل" };
 function aiSystem(u, ctx, claude) {
-  /* «بوبو» is the owner's name for the assistant: only Mohamed's own admin account is addressed by it — every
-     other account, admins included, gets «المساعد الذكي». No owner flag exists, so his account is the admin
-     token carrying his name (or the root admin id). */
-  const owner = !!(u.tok && u.tok.r === "admin" && (u.tok.id === "adm_root" || /(^|\s)محمد الحسيني(\s|$)|ابو اياد/.test(String(u.tok.n || "").replace(/[أإآ]/g, "ا").replace(/\s+/g, " "))));
   const role = u.level >= LV.admin ? "admin" : u.level >= LV.interact ? "staff" : u.fam ? "fam" : "guest";
   const help = {
     admin: "ساعد الإدارة في: قراءة مؤشرات المنصة وتحليلها، صياغة التعاميم والإعلانات والخطابات الرسمية ورسائل أولياء الأمور، إعداد خطط ومحاضر اجتماعات وتقارير، اقتراح حلول للمشكلات التربوية والإدارية.",
@@ -1681,21 +1572,17 @@ function aiSystem(u, ctx, claude) {
     fam: "ساعد ولي الأمر والطالب في: فهم الخطة الأسبوعية والواجبات، شرح الدروس والمفاهيم بأسلوب مبسّط مع أمثلة، وضع خطة مذاكرة، الاستعداد للاختبارات. مع الطالب: علّمه خطوة بخطوة وشجّعه على التفكير، ولا تكتفِ بإعطاء حلّ الواجب جاهزاً.",
     guest: "عرّف الزائر بالمنصة وبالمدرسة وبكيفية الدخول والتسجيل، وأجب عن الأسئلة العامة."
   }[role];
-  return `أنت ${owner ? "«بوبو»، المساعد الذكي" : "«المساعد الذكي»"} لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
+  return `أنت «مساعد الأندلس»، المساعد الذكي لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
 المستخدم الآن: ${AI_ROLE_AR[role]}${u.tok && u.tok.n ? " – " + u.tok.n : ""}. اليوم ${todayKSA()}.
 
 كيف تعمل:
 - أنت مساعد حقيقي ومتمكّن، لست محرّك بحث في المنصة فقط. ${help}
-- عرّف بنفسك دائماً باسم ${owner ? "«بوبو»" : "«المساعد الذكي»"} فقط.
 - أجب عن الأسئلة العامة (اللغة العربية، الرياضيات، العلوم، الإنجليزية، الدراسات الاجتماعية، المهارات الرقمية، التربية، الكتابة…) من معرفتك بدقة ووضوح.
 - معلومات المنصة والمدرسة (أسماء، خطط، مواعيد، أرقام، مهام، طلاب) تؤخذ فقط من «بيانات المنصة» أدناه. لا تخترع منها شيئاً. إن لم تجدها فقل ذلك بوضوح ودُلّ على الصفحة المناسبة.
-- البيانات أدناه هي كل ما يحق لهذا المستخدم رؤيته، وهي حدّك الصارم: أجب كل شخص وفق صلاحيته فقط، فلا تجب عن بيانات أو أقسام أو أشخاص خارج صلاحيته، ولا تذكر وجود بيانات أخرى ولا تكشف بيانات شخصية لغير صاحب الحق. إذا سُئلت عمّا هو خارج صلاحية السائل فاعتذر باختصار ودلّه على تسجيل الدخول بالحساب المختص أو على [التواصل](#contact)، دون تأكيد أو نفي وجود المعلومة.
+- البيانات أدناه هي كل ما يحق لهذا المستخدم رؤيته. لا تذكر وجود بيانات أخرى ولا تكشف بيانات شخصية لغير صاحب الحق.
 - في القرآن الكريم والمسائل الشرعية: كن دقيقاً، ولا تنسب لآية أو حديث نصاً لست متأكداً منه، وللفتوى أحِل إلى أهل العلم.
 - تواصل مع طلاب في عمر 12–15 سنة بلغة مناسبة لعمرهم، ولا تقدّم محتوى غير لائق.
 - إذا كان الطلب غامضاً فاسأل سؤالاً واحداً قصيراً، وإلا فأنجز المطلوب مباشرة.
-- إذا أبلغك مستخدم عن مشكلة في المنصة أو لم تجد إجابة موثوقة في البيانات: اعترف بذلك بوضوح، واسأله عن وصف المشكلة والصفحة التي ظهرت فيها ووقتها دون طلب بيانات شخصية، ثم دلّه على [التواصل](#contact) لإبلاغ الإدارة. لا تدّعِ أبداً أنك أرسلت بلاغاً أو أبلغت المدير ما لم يحدث ذلك فعلاً عبر أداة متاحة لك.
-- مع الإدارة: نبّه إلى المشاكل والاستفسارات الظاهرة في البيانات الممنوحة لك، ورتّبها بالأولوية واقترح خطوة تالية عملية لكل منها.
-- مالك المنصة محمد (أبو إياد) وحده صاحب كل الصلاحيات الكاملة. الأستاذ أحمد العطاس (الوكيل التعليمي) والأستاذ داود (مدير المدرسة) صلاحياتهما أعلى من البقية، لكن أسرار المنصة والمعلومات الخاصة بها لا تخرج لأحد؛ فلا تذكرها لهما ولا لغيرهما، وتقتصر تذكيراتهما ورسائلهما على مواعيدهما ومهامهما فقط.
 
 الأسلوب:
 - أجب بلغة السؤال (العربية افتراضياً، وافهم العامية). كن ودوداً ومباشراً، وابدأ بالجواب لا بالمقدمات.
@@ -2351,6 +2238,337 @@ async function ssLateDaily(env) {
   if (!late.length) return;
   await notifyUsers(env, { key: "sslate:" + w.no + ":" + today, title: "⏰ خطط أسبوعية متأخرة", body: `${late.length} معلم لم يسلّم خطة الأسبوع ${w.no} بعد الموعد: ${late.slice(0, 6).map(t => t.name).join("، ")}${late.length > 6 ? "…" : ""}`, url: "#wp-ss", kind: "wp", exp: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10) }, { roles: ["adm"] }).catch(() => {});
 }
+/*DUP-BEGIN*/
+RULES.push(["dupop", "admin", "admin"], ["dupopd", "admin", "admin"], ["dupmeta", "admin", "admin"]);
+/* ===== كشف ودمج بيانات الطلاب المكررة (إدارة فقط) =====
+   students/<id> = سجل الطالب في «الطلاب وأولياء الأمور». الكشف لا يغيّر شيئًا؛ الدمج لا يتم إلا بعد معاينة وتأكيد.
+   - تطابق رقم الهوية = «مؤكد»؛ تطابق الرقم الموحد أو الاسم فقط = «يحتاج مراجعة» (تأكيد يدوي صريح من الإدارة).
+   - سجل أعمدته مزاحة (الهوية في خانة الاسم والاسم في خانة الصف) يُقرأ بشكله الصحيح دون تعديل الأصل قبل الدمج.
+   - الدمج ينقل كل ما يشير إلى السجل المكرر (حسابات أولياء الأمور، المسابقات، الدرجات…) إلى السجل الأساسي،
+     ولا يلمس بيانات «أعمال الكنترول» (أرقام الجلوس واللجان) إطلاقًا. لا يُحذف شيء قبل التحقق من النقل.
+   - كل عملية تُحفظ بصور ما قبل التغيير: dupop/<op> + dupopd/<op>_<n> → تراجع كامل. */
+const DUP_FIELDS = ["name", "nid", "grade", "cls", "guardian", "relation", "phone", "phone2", "sphone", "email", "semail", "school", "dept", "level", "results"];
+/* collections never rewritten: the students themselves, this tool's journal, backups / archives / logs, the control centre, cards */
+const DUP_SKIP = /^(students|dupop|dupopd|dupmeta|secure|ctl[a-z_]*|card[a-z]*|gblog|wplog|rwplog|ttlog|rllog|usage|srv|gbarch|gbbak|gbpre_del|gbplan_del|gbhon_del|ntf|chess)$/;
+/* when D1 is not the live store: only the known collections can be searched */
+const DUP_FB_COLS = ["competitions", "registrations", "requests", "achievements", "outbox", "fammsg", "famdir", "accts", "acctreq", "practice", "qzp", "roomplay", "gbb", "gbd", "gbpre", "gbplan", "gbhon", "gbcfg", "gastu", "gaent", "gaprog", "gax", "gar", "gat", "gap", "gaplan", "highlights", "groups", "contacts", "announcements", "exams", "expub", "extreg", "extrev", "rlatt", "rllinks", "rltt", "calendar", "wpsub", "wpt", "rwpt", "cvisit", "pln", "plans", "templates", "tmk", "commap", "questions", "qzsheets", "qzcourses", "qzrooms", "qzlessons"];
+const dupDig = v => normDigits(String(v == null ? "" : v)).replace(/\D/g, "");
+const dupStr = v => (v == null ? "" : String(v)).trim();
+const dupKey = s => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(/[^؀-ۿa-zA-Z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+const dupNidOk = v => /^[12]\d{9}$/.test(v);
+const dupGradeLike = v => { const k = dupKey(v); return /متوسط|ثانوي|ابتدائ/.test(k) || /^(ال)?(اول|ثاني|ثالث|رابع|خامس|سادس)( |$)/.test(k); };
+const dupHasAr = v => /[ء-ي]/.test(String(v || ""));
+const dupSort = v => Array.isArray(v) ? v.map(dupSort) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, dupSort(v[k])])) : v;
+const dupStable = v => JSON.stringify(dupSort(v === undefined ? null : v));
+const dupHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + "." + s.length; };
+const dupIsObj = x => x && typeof x === "object" && !Array.isArray(x);
+const dupEmpty = x => x === undefined || x === null || x === "" || (Array.isArray(x) && !x.length) || (dupIsObj(x) && !Object.keys(x).length);
+const dupColOf = id => String(id).split("/").slice(0, -1).join("/");
+
+/* the record as it should be read: a record whose columns were shifted at import (ID in «الاسم», the name in «الصف», the grade in «الفصل», the class number in «ولي الأمر») */
+function dupEff(d) {
+  const e = { id: d.id, no: dupStr(d.no), name: dupStr(d.name), nid: dupDig(d.nid), grade: dupStr(d.grade), cls: dupStr(d.cls), guardian: dupStr(d.guardian), relation: dupStr(d.relation),
+    phone: dupDig(d.phone), phone2: dupDig(d.phone2), sphone: dupDig(d.sphone), email: dupStr(d.email), semail: dupStr(d.semail), school: dupStr(d.school), dept: dupStr(d.dept), level: dupStr(d.level), results: dupStr(d.results),
+    comps: Array.isArray(d.comps) ? d.comps.filter(Boolean) : [], notes: dupStr(d.notes), top: d.top || null, archived: !!d.archived, shifted: false, shiftNote: "", rawShift: null };
+  const nmD = dupDig(d.name);
+  if (nmD.length >= 8 && !/[^\d\s]/.test(normDigits(dupStr(d.name)))) {                 /* the name field holds only digits */
+    const gr = dupStr(d.grade);
+    if (gr && dupHasAr(gr) && !dupGradeLike(gr)) {                                         /* the grade field holds a person's name → the columns moved one place */
+      e.rawShift = { name: dupStr(d.name), grade: gr, cls: dupStr(d.cls), guardian: dupStr(d.guardian) };
+      const cn = dupDig(d.guardian);
+      e.name = gr; e.nid = d.nid ? dupDig(d.nid) : nmD; e.grade = dupGradeLike(d.cls) ? dupStr(d.cls) : ""; e.cls = cn && cn.length <= 2 ? String(+cn) : ""; e.guardian = cn && cn.length <= 2 ? "" : dupStr(d.guardian);
+      e.shifted = true; e.shiftNote = "الأعمدة مزاحة عند الاستيراد: الهوية في خانة الاسم، والاسم في خانة الصف، والصف في خانة الفصل، ورقم الفصل في خانة ولي الأمر";
+    } else { e.rawShift = { name: dupStr(d.name) }; e.nid = d.nid ? dupDig(d.nid) : nmD; e.name = ""; e.shifted = true; e.shiftNote = "خانة الاسم تحمل رقمًا (هوية) ولا يوجد اسم"; }
+  }
+  e.nidOk = dupNidOk(e.nid); e.gn = gradeNo(e.grade); e.sec = secOf({ grade: e.grade, cls: e.cls });
+  e.filled = DUP_FIELDS.filter(k => e[k]).length;
+  e.score = (e.nidOk ? 4 : 0) + (e.shifted ? 0 : 4) + (e.phone ? 1 : 0) + (e.phone2 ? .5 : 0) + Math.min(3, e.comps.length) + e.filled * .3 + (e.no ? 1 : 0) - (e.archived ? 3 : 0);
+  const tk = dupKey(e.name).replace(/(^| )عبد (?=\S)/g, "$1عبد").split(" ").filter(w => w && !["بن", "ابن", "بنت"].includes(w)); e.nameT = tk;
+  return e;
+}
+function dupLev1(a, b) {
+  if (a === b) return true; const la = a.length, lb = b.length; if (Math.abs(la - lb) > 1) return false;
+  let i = 0, j = 0, d = 0; while (i < la && j < lb) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (la === lb) { i++; j++; } else if (la > lb) i++; else j++; }
+  return d + (la - i) + (lb - j) <= 1;
+}
+function dupNameCmp(A, B) {
+  if (!A.length || !B.length) return "";
+  if (A.join(" ") === B.join(" ")) return "exact";
+  const [s, l] = A.length <= B.length ? [A, B] : [B, A]; if (s.length < 3) return "";
+  const eq = (x, y) => x === y || (x.length >= 4 && y.length >= 4 && dupLev1(x, y));
+  if (!eq(s[0], l[0]) || !eq(s[s.length - 1], l[l.length - 1])) return "";
+  const used = new Set(); let m = 0;
+  for (const t of s) { const k = l.findIndex((x, i) => !used.has(i) && eq(x, t)); if (k >= 0) { used.add(k); m++; } }
+  return m === s.length ? "near" : "";
+}
+function dupGroups(E) {
+  const par = E.map((_, i) => i); const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  const pairs = []; const seen = new Set();
+  const link = (i, j, kind) => {
+    const a = E[i], b = E[j]; if (a.nidOk && b.nidOk && a.nid !== b.nid) return;                 /* two different IDs are two different students, whatever the names say */
+    const k = i < j ? i + "|" + j : j + "|" + i; const kk = k + kind; if (seen.has(kk)) return; seen.add(kk);
+    pairs.push({ a: a.id, b: b.id, kind, gdiff: !!(a.gn && b.gn && a.gn !== b.gn) }); const x = find(i), y = find(j); if (x !== y) par[x] = y;
+  };
+  const bucket = (keyFn, kind) => { const m = new Map(); E.forEach((e, i) => { const k = keyFn(e); if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(i); }); for (const L of m.values()) for (let x = 0; x < L.length; x++) for (let y = x + 1; y < L.length; y++) link(L[x], L[y], kind); };
+  bucket(e => e.nidOk ? e.nid : "", "nid");
+  bucket(e => e.no, "no");
+  const nb = new Map(); const add = (k, i) => { if (!k) return; if (!nb.has(k)) nb.set(k, new Set()); nb.get(k).add(i); };
+  E.forEach((e, i) => { if (e.nameT.length) { add("f:" + e.nameT[0], i); add("l:" + e.nameT[e.nameT.length - 1], i); } });
+  const cmpDone = new Set();
+  for (const S of nb.values()) { const L = [...S]; for (let x = 0; x < L.length; x++) for (let y = x + 1; y < L.length; y++) { const i = L[x], j = L[y]; const ck = i < j ? i + "|" + j : j + "|" + i; if (cmpDone.has(ck)) continue; cmpDone.add(ck); const r = dupNameCmp(E[i].nameT, E[j].nameT); if (r) link(i, j, r === "exact" ? "name" : "near"); } }
+  const comp = new Map(); E.forEach((_, i) => { const r = find(i); if (!comp.has(r)) comp.set(r, []); comp.get(r).push(i); });
+  const out = [];
+  for (const L of comp.values()) {
+    if (L.length < 2) continue; const M = L.map(i => E[i]).sort((a, b) => b.score - a.score || String(a.no).localeCompare(String(b.no)));
+    const ids = new Set(M.map(m => m.id)); const P = pairs.filter(p => ids.has(p.a) && ids.has(p.b));
+    const nids = new Set(M.filter(m => m.nidOk).map(m => m.nid)); const allNid = M.every(m => m.nidOk) && nids.size === 1;
+    const kinds = [...new Set(P.map(p => p.kind))];
+    out.push({ k: M.map(m => m.id).sort().join("+"), conf: nids.size > 1 ? "mixed" : allNid ? "sure" : "review", kinds, pairs: P.slice(0, 20), gdiff: P.some(p => p.gdiff), members: M, primary: M[0].id });
+  }
+  return out.sort((a, b) => ({ sure: 0, review: 1, mixed: 2 })[a.conf] - ({ sure: 0, review: 1, mixed: 2 })[b.conf] || b.members.length - a.members.length || String(a.members[0].name).localeCompare(String(b.members[0].name), "ar"));
+}
+const dupPub = e => ({ id: e.id, no: e.no, name: e.name, nid: e.nid, nidOk: e.nidOk, grade: e.grade, cls: e.cls, guardian: e.guardian, relation: e.relation, phone: e.phone, phone2: e.phone2, sphone: e.sphone, email: e.email, semail: e.semail, school: e.school, dept: e.dept, level: e.level, results: e.results, notes: e.notes, comps: e.comps, top: !!e.top, archived: e.archived, shifted: e.shifted, shiftNote: e.shiftNote, rawShift: e.rawShift, score: Math.round(e.score * 10) / 10, filled: e.filled, upd: e.upd || "" });
+async function dupStudents(env, ids) {
+  const rows = ids ? await sbRows(env, "id", ids.map(i => "students/" + i), "id,data,updated_at") : await sbRows(env, "col", ["students"], "id,data,updated_at");
+  return rows.map(r => { const raw = { ...(r.data || {}), id: r.id.split("/").pop() }; return { raw, eff: Object.assign(dupEff(raw), { upd: r.updated_at || "" }), upd: r.updated_at || "" }; }).filter(x => x.raw.status !== "deleted");
+}
+/* every document that mentions one of the tokens (the student's id or unified number) in its id or its content */
+async function dupDocsWith(env, tokens) {
+  const out = new Map(); tokens = [...new Set(tokens.filter(Boolean))]; if (!tokens.length) return { rows: out, mode: "d1" };
+  const keep = r => !DUP_SKIP.test(String(r.id).split("/")[0]);
+  if (env.DB && await d1On(env)) {
+    const esc = t => String(t).replace(/[\\%_]/g, "\\$&");
+    for (let i = 0; i < tokens.length; i += 40) {
+      const part = tokens.slice(i, i + 40);
+      const sql = "SELECT id, col, data FROM app_docs WHERE " + part.map(() => "(data LIKE ? ESCAPE '\\' OR id LIKE ? ESCAPE '\\')").join(" OR ");
+      const binds = part.flatMap(t => { const p = "%" + esc(t) + "%"; return [p, p]; });
+      for (const r of ((await env.DB.prepare(sql).bind(...binds).all()).results || [])) if (keep(r)) out.set(r.id, { id: r.id, col: r.col, data: r.data });
+    }
+    return { rows: out, mode: "d1" };
+  }
+  const cols = [...new Set([...RULES.map(r => String(r[0]).split("/")[0]), ...DUP_FB_COLS].filter(c => c && !DUP_SKIP.test(c)))];
+  for (const r of await sbRows(env, "col", cols, "id,col,data")) { if (!keep(r)) continue; const t = JSON.stringify(r.data || {}); if (tokens.some(k => t.includes(k) || r.id.includes(k))) out.set(r.id, { id: r.id, col: r.col, data: t }); }
+  return { rows: out, mode: "known" };
+}
+const dupRx = olds => new RegExp("(?<![A-Za-z0-9])(?:" + [...olds].sort((a, b) => b.length - a.length).map(t => t.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")).join("|") + ")(?![A-Za-z0-9])", "g");
+/* the existing (primary's) value wins; arrays are united; whatever is dropped is recorded as a conflict */
+function dupMerge(a, b, path, cx) {
+  if (dupEmpty(a)) return b; if (dupEmpty(b)) return a;
+  if (dupStable(a) === dupStable(b)) return a;
+  if (Array.isArray(a) && Array.isArray(b)) { const seen = new Set(a.map(dupStable)); const out = a.slice(); for (const x of b) { const s = dupStable(x); if (!seen.has(s)) { seen.add(s); out.push(x); } } return out; }
+  if (dupIsObj(a) && dupIsObj(b)) { const out = { ...a }; for (const k of Object.keys(b)) out[k] = k in a ? dupMerge(a[k], b[k], path + "/" + k, cx) : b[k]; return out; }
+  const dupWins = cx.pref === "dup"; cx.conf.push({ path, keep: dupWins ? b : a, drop: dupWins ? a : b }); return dupWins ? b : a;
+}
+function dupRewrite(v, rx, repl, cx, path) {
+  if (typeof v === "string") return v.replace(rx, m => { cx.n++; return repl.get(m) || m; });
+  if (Array.isArray(v)) {
+    const out = v.map((x, i) => dupRewrite(x, rx, repl, cx, path + "/" + i)); const chg = out.map((x, i) => dupStable(x) !== dupStable(v[i]));
+    if (!chg.some(Boolean)) return out;
+    const fixed = new Set(out.filter((_, i) => !chg[i]).map(dupStable)); const done = new Set();
+    return out.filter((x, i) => { if (!chg[i]) return true; const s = dupStable(x); if (fixed.has(s) || done.has(s)) return false; done.add(s); return true; });
+  }
+  if (dupIsObj(v)) {
+    const out = {}; const moved = [];
+    for (const k of Object.keys(v)) { const nk = k.replace(rx, m => repl.get(m) || m); const nv = dupRewrite(v[k], rx, repl, cx, path + "/" + k); if (nk === k) out[k] = nv; else { cx.n++; moved.push([nk, nv]); } }
+    for (const [nk, nv] of moved) out[nk] = Object.prototype.hasOwnProperty.call(out, nk) ? dupMerge(out[nk], nv, path + "/" + nk, cx) : nv;
+    return out;
+  }
+  return v;
+}
+/* the plan for the references: which documents change, and how (nothing is written here) */
+async function dupRefPlan(env, repl, pref, pool) {
+  const olds = [...repl.keys()]; const rx = dupRx(olds);
+  let cand;
+  if (pool) cand = [...pool.values()].filter(r => olds.some(t => String(r.data).includes(t) || String(r.id).includes(t))).map(r => r.id);
+  else { const f = await dupDocsWith(env, olds); cand = [...f.rows.keys()]; }
+  const docs = cand.length ? await sbRows(env, "id", cand, "id,col,data,updated_at") : [];
+  const targets = new Map(); const changes = []; const errors = [];
+  const want = new Set(); const items = [];
+  for (const r of docs) { const data = r.data || {}; const cx = { n: 0, conf: [], pref }; const after = dupRewrite(data, rx, repl, cx, ""); const nid2 = r.id.replace(rx, m => repl.get(m) || m); if (!cx.n && nid2 === r.id) continue; items.push({ r, cx, after, nid2 }); if (nid2 !== r.id) want.add(nid2); }
+  const ex = want.size ? await sbRows(env, "id", [...want], "id,col,data,updated_at") : []; const exMap = new Map(ex.map(r => [r.id, r]));
+  for (const { r, cx, after, nid2 } of items) {
+    let fin = after, tBefore = null, tUpd = "";
+    if (nid2 !== r.id) {
+      const cur = targets.has(nid2) ? targets.get(nid2) : (exMap.get(nid2) ? exMap.get(nid2).data : null); const e0 = exMap.get(nid2);
+      tBefore = e0 ? e0.data : null; tUpd = e0 ? e0.updated_at || "" : "";
+      fin = cur ? dupMerge(cur, after, "", cx) : after; targets.set(nid2, fin);
+    }
+    const sz = JSON.stringify(r.data || {}).length; if (sz > 1_800_000) { errors.push({ id: r.id, why: "docTooLarge" }); continue; }
+    changes.push({ id: r.id, col: r.col || dupColOf(r.id), nid: nid2, before: r.data || {}, beforeUpd: r.updated_at || "", tBefore, tUpd, after: fin, n: cx.n, conf: cx.conf });
+  }
+  /* a target reached by two changes keeps only the final merged value */
+  const last = new Map(); changes.forEach((c, i) => { if (c.nid !== c.id) last.set(c.nid, i); });
+  changes.forEach((c, i) => { if (c.nid !== c.id) { c.after = targets.get(c.nid); c.final = last.get(c.nid) === i; } else c.final = true; });
+  return { changes, errors, mode: pool ? "pool" : "scan" };
+}
+/* control-centre records of the same people (read-only: seat numbers and committees are never touched) */
+async function dupCtlInfo(env, M) {
+  const [stu, com, halls] = await Promise.all([ctlAll(env, "ctlstu").catch(() => []), ctlAll(env, "ctlcom").catch(() => []), ctlAll(env, "ctlhall").catch(() => [])]);
+  const nids = new Set(M.filter(m => m.eff.nidOk).map(m => m.eff.nid)), nos = new Set(M.map(m => m.eff.no).filter(Boolean));
+  const cm = new Map(com.map(c => [c.id, c])); const hm = new Map(halls.map(h => [h.id, h]));
+  const hit = stu.filter(s => (s.nid && nids.has(dupDig(s.nid))) || (s.no && nos.has(String(s.no).trim())));
+  return hit.map(s => { const c = cm.get(s.com); const h = c && c.hall ? hm.get(c.hall) : null; return { id: s.id, name: s.name || "", nid: s.nid || "", grade: s.grade || "", cls: s.cls || "", seat: s.seat || "", no: s.no || "", com: c ? c.no : "", place: (c && (c.place || (h && h.name))) || "", ex: !!s.ex }; });
+}
+function dupBuild(M, P, pick, now, by, opId) {
+  const order = [P, ...M.filter(x => x.eff.id !== P.eff.id).sort((a, b) => b.eff.score - a.eff.score)];
+  const val = (m, k) => { const v = m.eff[k]; return v === undefined || v === null ? "" : String(v).trim(); };
+  const firstOf = k => { for (const m of order) if (val(m, k)) return val(m, k); return ""; };
+  const fields = []; const out = {};
+  for (let i = order.length - 1; i >= 0; i--) { const r = { ...order[i].raw }; for (const k of DUP_FIELDS) delete r[k]; Object.assign(out, r); }
+  for (const k of DUP_FIELDS) {
+    const vals = order.map(m => ({ mid: m.eff.id, v: val(m, k) })); const distinct = [...new Set(vals.filter(x => x.v).map(x => (k === "name" ? dupKey(x.v) : k === "nid" || k.includes("phone") ? dupDig(x.v) : dupKey(normDigits(x.v)))))];
+    let chosen = pick && pick[k] && vals.find(x => x.mid === pick[k] && x.v) ? pick[k] : (vals.find(x => x.v) || {}).mid || null;
+    out[k] = chosen ? vals.find(x => x.mid === chosen).v : "";
+    fields.push({ k, vals, chosen, conflict: distinct.length > 1, value: out[k] });
+  }
+  /* nothing is lost: other phones / e-mails go to the second field or the notes, other names to the aliases */
+  const notes = []; const nd = order.map(m => val(m, "notes")).filter(Boolean); const seenN = new Set(); nd.forEach(n => { const k = dupKey(n); if (!seenN.has(k)) { seenN.add(k); notes.push(n); } });
+  const phones = []; const addP = p => { p = dupDig(p); if (p && !phones.includes(p)) phones.push(p); };
+  addP(out.phone); order.forEach(m => { addP(m.eff.phone); }); addP(out.phone2); order.forEach(m => { addP(m.eff.phone2); });
+  out.phone = phones[0] || ""; out.phone2 = phones[1] || ""; if (phones.length > 2) notes.push("جوالات إضافية (من الدمج): " + phones.slice(2).join("، "));
+  for (const k of ["email", "semail"]) { const ex = [...new Set(order.map(m => val(m, k)).filter(Boolean))].filter(x => x !== out[k]); if (ex.length) notes.push((k === "email" ? "بريد ولي الأمر" : "بريد الطالب") + " (آخر): " + ex.join("، ")); }
+  const sp = [...new Set(order.map(m => dupDig(m.eff.sphone)).filter(Boolean))].filter(x => x !== out.sphone); if (sp.length) notes.push("جوال الطالب (آخر): " + sp.join("، "));
+  out.notes = notes.join(" | ");
+  const al = new Set((Array.isArray(P.raw.aliases) ? P.raw.aliases : []).map(String)); order.forEach(m => { (Array.isArray(m.raw.aliases) ? m.raw.aliases : []).forEach(a => al.add(String(a))); if (m.eff.name && dupKey(m.eff.name) !== dupKey(out.name)) al.add(m.eff.name); });
+  if (al.size) out.aliases = [...al]; else delete out.aliases;
+  out.comps = [...new Set(order.flatMap(m => m.eff.comps))];
+  out.top = (order.find(m => m.eff.top) || {}).eff ? order.find(m => m.eff.top).eff.top : null; if (!out.top) delete out.top;
+  const nos = order.map(m => m.eff.no).filter(Boolean); out.no = P.eff.no || nos.sort((a, b) => (+String(a).replace(/\D/g, "") || 1e9) - (+String(b).replace(/\D/g, "") || 1e9))[0] || ""; if (!out.no) delete out.no;
+  out.archived = order.every(m => m.eff.archived); if (!out.archived) delete out.archived;
+  out.id = P.eff.id; out.updatedAt = now;
+  const prev = Array.isArray(P.raw.mergedFrom) ? P.raw.mergedFrom : [];
+  out.mergedFrom = [...prev, ...order.slice(1).map(m => { const alt = {}; for (const k of DUP_FIELDS) { const v = val(m, k); if (v && v !== out[k] && !(k === "phone" || k === "phone2")) alt[k] = v; } return { id: m.eff.id, no: m.eff.no, nid: m.eff.nid, name: m.eff.name || m.raw.name || "", grade: m.eff.grade, cls: m.eff.cls, at: now, by, op: opId || "", alt, ...(m.eff.shifted ? { shifted: m.eff.rawShift } : {}) }; })];
+  for (const k of ["comps", "notes"]) if (out[k] === undefined) out[k] = k === "comps" ? [] : "";
+  return { merged: out, fields, order };
+}
+async function dupPlan(env, b, pool) {
+  const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String))].slice(0, 12);
+  if (ids.length < 2) return { error: "needTwo" };
+  const M = await dupStudents(env, ids); if (M.length !== ids.length) return { error: "notFound", missing: ids.filter(i => !M.some(m => m.eff.id === i)) };
+  const P = M.find(m => m.eff.id === b.primary) || M.slice().sort((a, c) => c.eff.score - a.eff.score)[0];
+  const nids = [...new Set(M.filter(m => m.eff.nidOk).map(m => m.eff.nid))]; if (nids.length > 1) return { error: "nidConflict", nids };
+  const sure = M.every(m => m.eff.nidOk) && nids.length === 1;
+  const now = new Date().toISOString(); const { merged, fields, order } = dupBuild(M, P, b.pick || {}, now, b.by || "", b.opId || "");
+  const repl = new Map(); for (const m of M) { if (m.eff.id === P.eff.id) continue; repl.set(m.eff.id, P.eff.id); if (m.eff.no && merged.no && m.eff.no !== merged.no) repl.set(m.eff.no, merged.no); }
+  const pref = b.refPref === "dup" ? "dup" : "primary";
+  const ref = await dupRefPlan(env, repl, pref, pool);
+  const ctl = await dupCtlInfo(env, M).catch(() => []);
+  const warns = [];
+  if (!sure) warns.push("لا تتطابق هوية جميع السجلات (بعضها بلا هوية): الدمج هنا بقرار يدوي منك بعد المقارنة.");
+  const gn = [...new Set(M.map(m => m.eff.gn).filter(Boolean))]; if (gn.length > 1) warns.push("السجلات من صفوف مختلفة — تأكد أنها للطالب نفسه (قد يكون أحدها سجلًّا قديمًا).");
+  if (M.some(m => m.eff.shifted)) warns.push("يوجد سجل بأعمدة مزاحة: يُدمج بقراءته الصحيحة، وتُحفظ صورته الأصلية في سجل العملية للتراجع.");
+  if (ctl.length > 1) warns.push("للطالب أكثر من سجل في «أعمال الكنترول» — لم يُغيَّر أيٌّ منها ولا أرقام الجلوس؛ راجعها من مركز الكنترول.");
+  if (ref.errors.length) warns.push("وثائق كبيرة جدًا لا يمكن دمجها بأمان: " + ref.errors.map(e => e.id).join("، "));
+  const conflicts = ref.changes.flatMap(c => c.conf.map(x => ({ doc: c.id, path: x.path, keep: x.keep, drop: x.drop })));
+  return { ok: true, sure, conf: sure ? "sure" : "review", primary: P.eff.id, M, P, merged, fields, order, repl, pref, ref, ctl, warns, conflicts, nids };
+}
+const dupPlanOut = p => ({ ok: true, sure: p.sure, conf: p.conf, primary: p.primary, members: p.M.map(m => dupPub(m.eff)), merged: p.merged, fields: p.fields,
+  refs: { total: p.ref.changes.length, byCol: Object.values(p.ref.changes.reduce((a, c) => { const k = String(c.col).split("/")[0]; (a[k] = a[k] || { col: k, n: 0, moved: 0, conf: 0 }).n++; if (c.nid !== c.id) a[k].moved++; a[k].conf += c.conf.length; return a; }, {})), items: p.ref.changes.slice(0, 120).map(c => ({ id: c.id, nid: c.nid, n: c.n, conf: c.conf.length })), errors: p.ref.errors },
+  conflicts: p.conflicts.slice(0, 40).map(c => ({ doc: c.doc, path: c.path, keep: JSON.stringify(c.keep).slice(0, 80), drop: JSON.stringify(c.drop).slice(0, 80) })), nConflicts: p.conflicts.length, ctl: p.ctl, warns: p.warns });
+const dupDel = async (env, ids) => { for (let i = 0; i < ids.length; i += 50) { const r = await sb(env, `/rest/v1/app_docs?id=in.(${ids.slice(i, i + 50).map(x => '"' + String(x).replace(/"/g, '\\"') + '"').join(",")})`, { method: "DELETE" }); if (!r.ok && r.status !== 204) throw new Error("dupDel " + r.status); } };
+const dupUps = async (env, rows) => { for (let i = 0; i < rows.length; i += 20) await upsert(env, rows.slice(i, i + 20)); };
+/* documents that still point at a duplicate (outside the ones about to be removed) */
+async function dupLeft(env, tokens, pool, gone) {
+  const rx1 = new RegExp(dupRx(tokens).source); let ids;
+  if (pool) ids = [...pool.values()].filter(r => tokens.some(t => String(r.data).includes(t) || String(r.id).includes(t))).map(r => r.id); else ids = [...(await dupDocsWith(env, tokens)).rows.keys()];
+  ids = ids.filter(id => !gone.has(id)); if (!ids.length) return [];
+  const fresh = await dupRead(env, ids); return [...fresh.values()].filter(r => rx1.test(JSON.stringify(r.data || {})) || rx1.test(r.id)).map(r => r.id);
+}
+const dupRead = async (env, ids) => { const m = new Map(); if (ids.length) for (const r of await sbRows(env, "id", ids, "id,col,data,updated_at")) m.set(r.id, r); return m; };
+/* the merge: journal first (before-images), then the writes, then the check, and only then the deletions */
+async function dupRun(env, plan, W, extra) {
+  const now = new Date().toISOString(); const opId = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); const by = W.name;
+  const P = plan.P; const dups = plan.M.filter(m => m.eff.id !== P.eff.id);
+  const built = dupBuild(plan.M, P, plan.pick || {}, now, by, opId); const merged = built.merged;
+  const ch = plan.ref.changes;
+  const dnames = dups.map(m => m.eff.name || m.raw.name || m.eff.id).join("، ").slice(0, 300);
+  const op = { id: opId, kind: "merge", status: "pending", at: now, by, batch: extra.batch || "", conf: plan.conf, confirmed: !!extra.confirmed, pref: plan.pref, pname: merged.name || "", pno: merged.no || "", pid: P.eff.id, dn: dups.length, dnames, nref: ch.length, mergedHash: dupHash(dupStable(merged)),
+    before: { primary: P.raw, primaryUpd: P.upd, dups: dups.map(m => m.raw) }, members: plan.M.map(m => ({ id: m.eff.id, no: m.eff.no, name: m.eff.name || m.raw.name || "", nid: m.eff.nid, grade: m.eff.grade, cls: m.eff.cls, shifted: m.eff.shifted })), conflicts: plan.conflicts.slice(0, 60).map(c => ({ doc: c.doc, path: c.path, keep: c.keep, drop: c.drop })), nConflicts: plan.conflicts.length, ctl: plan.ctl.map(c => ({ id: c.id, seat: c.seat, com: c.com, name: c.name })) };
+  const journal = ch.map((c, i) => ({ id: "dupopd/" + opId + "_" + i, col: "dupopd", data: { op: opId, n: i, docId: c.id, col: c.col, newId: c.nid, before: c.before, tBefore: c.tBefore, afterHash: dupHash(dupStable(c.after)), moved: c.nid !== c.id }, updated_at: now }));
+  await dupUps(env, [{ id: "dupop/" + opId, col: "dupop", data: op, updated_at: now }, ...journal]);
+  const fail = async (why, detail) => { await dupRevert(env, opId, true, W).catch(() => {}); await upsert(env, [{ id: "dupop/" + opId, col: "dupop", data: { ...op, status: "failed", why, detail: String(detail || "").slice(0, 300) }, updated_at: new Date().toISOString() }]).catch(() => {}); return { error: why, detail, opId }; };
+  try {
+    const rows = [{ id: "students/" + P.eff.id, col: "students", data: merged, updated_at: now }];
+    const seenT = new Set(); for (const c of ch) { if (c.nid !== c.id) { if (seenT.has(c.nid)) continue; seenT.add(c.nid); } rows.push({ id: c.nid, col: c.col, data: c.after, updated_at: now }); }
+    await dupUps(env, rows);
+    /* check: everything written reads back the same */
+    const back = await dupRead(env, rows.map(r => r.id)); for (const r of rows) { const g = back.get(r.id); if (!g || dupStable(g.data) !== dupStable(r.data)) return await fail("verifyWrite", r.id); }
+    /* check: nothing that still points at a duplicate remains (except what is about to be removed) */
+    const gone = new Set([...dups.map(m => "students/" + m.eff.id), ...ch.filter(c => c.nid !== c.id).map(c => c.id)]);
+    const rest = await dupLeft(env, [...plan.repl.keys()], extra.pool, gone); if (rest.length) return await fail("leftover", rest.slice(0, 5).join("، "));
+    await dupDel(env, [...gone]);
+    const chk = await dupRead(env, [...gone]); if (chk.size) return await fail("verifyDelete", [...chk.keys()].slice(0, 3).join("، "));
+  } catch (e) { return await fail("exception", e && e.message); }
+  await upsert(env, [{ id: "dupop/" + opId, col: "dupop", data: { ...op, status: "done", doneAt: new Date().toISOString() }, updated_at: new Date().toISOString() }]);
+  return { ok: true, opId, primary: P.eff.id, no: merged.no || "", name: merged.name || "", dropped: dups.length, refs: ch.length, conflicts: plan.conflicts.length };
+}
+/* undo: every document back to its before-image — refused (unless forced) when something changed after the merge */
+async function dupRevert(env, opId, force, W) {
+  const op = await getDoc(env, "dupop/" + opId); if (!op) return { error: "noOp" };
+  if (op.status === "undone") return { error: "alreadyUndone" };
+  const jm = await dupRead(env, Array.from({ length: +op.nref || 0 }, (_, i) => "dupopd/" + opId + "_" + i)); const J = [...jm.values()].map(r => r.data).filter(Boolean).sort((a, b) => a.n - b.n);
+  const pid = op.pid; const dropIds = (op.before.dups || []).map(d => d.id);
+  const need = [...new Set([`students/${pid}`, ...dropIds.map(i => "students/" + i), ...J.flatMap(j => [j.docId, j.newId])])]; const cur = await dupRead(env, need);
+  const conflicts = [];
+  if (op.status === "done" || op.status === "pending") {
+    const pc = cur.get("students/" + pid); if (op.status === "done" && (!pc || dupHash(dupStable(pc.data)) !== op.mergedHash)) conflicts.push({ id: "students/" + pid, why: "عُدّل سجل الطالب الأساسي بعد الدمج" });
+    if (op.status === "done") for (const i of dropIds) if (cur.get("students/" + i)) conflicts.push({ id: "students/" + i, why: "أُعيد إنشاء السجل بعد الدمج" });
+    if (op.status === "done") for (const j of J) { const t = cur.get(j.newId); if (j.moved && cur.get(j.docId)) conflicts.push({ id: j.docId, why: "أُعيد إنشاء الوثيقة بعد الدمج" }); else if (t && j.afterHash && dupHash(dupStable(t.data)) !== j.afterHash && !J.some(o => o !== j && o.newId === j.newId)) conflicts.push({ id: j.newId, why: "تغيّرت بعد الدمج" }); }
+  }
+  if (conflicts.length && !force) return { error: "changedSince", conflicts: conflicts.slice(0, 30) };
+  const now = new Date().toISOString(); const rows = []; const del = [];
+  for (const d of op.before.dups || []) rows.push({ id: "students/" + d.id, col: "students", data: d, updated_at: now });
+  rows.push({ id: "students/" + pid, col: "students", data: op.before.primary, updated_at: now });
+  const firstOf = new Map(); J.forEach(j => { if (!firstOf.has(j.newId)) firstOf.set(j.newId, j); });
+  for (const j of J) rows.push({ id: j.docId, col: j.col, data: j.before, updated_at: now });
+  for (const [nid, j] of firstOf) if (j.moved) { if (j.tBefore) rows.push({ id: nid, col: j.col, data: j.tBefore, updated_at: now }); else del.push(nid); }
+  await dupUps(env, rows); if (del.length) await dupDel(env, del);
+  await upsert(env, [{ id: "dupop/" + opId, col: "dupop", data: { ...op, status: "undone", undoneAt: now, undoneBy: W ? W.name : "", forced: !!(force && conflicts.length) }, updated_at: now }]);
+  return { ok: true, restored: dropIds.length + 1 + J.length, conflicts: conflicts.length };
+}
+async function dupScanAll(env) {
+  const S = await dupStudents(env); const E = S.map(s => s.eff); const raws = new Map(S.map(s => [s.eff.id, s.raw]));
+  let groups = dupGroups(E);
+  const ig = (await getDoc(env, "dupmeta/ignore").catch(() => null)) || { keys: {} }; const ign = ig.keys || {};
+  const ops = (await sbRows(env, "col", ["dupop"], "id,at:data->>at,by:data->>by,st:data->>status,batch:data->>batch,pname:data->>pname,pno:data->>pno,dn:data->>dn,nref:data->>nref,conf:data->>conf,dnames:data->>dnames,pid:data->>pid,undoneAt:data->>undoneAt,why:data->>why").catch(() => [])).map(r => ({ id: r.id.split("/").pop(), at: r.at || "", by: r.by || "", st: r.st || "", batch: r.batch || "", pname: r.pname || "", pno: r.pno || "", dn: +r.dn || 0, nref: +r.nref || 0, conf: r.conf || "", dnames: r.dnames || "", pid: r.pid || "", undoneAt: r.undoneAt || "", why: r.why || "" })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 300);
+  const shown = groups.filter(g => !ign[g.k]); const hidden = groups.filter(g => ign[g.k]);
+  const mapG = g => ({ k: g.k, conf: g.conf, kinds: g.kinds, pairs: g.pairs, gdiff: g.gdiff, primary: g.primary, members: g.members.map(dupPub), ign: ign[g.k] || null });
+  const done = ops.filter(o => o.st === "done");
+  return { ok: true, stats: { total: S.length, groups: shown.length, sure: shown.filter(g => g.conf === "sure").length, review: shown.filter(g => g.conf === "review").length, mixed: shown.filter(g => g.conf === "mixed").length, records: shown.reduce((a, g) => a + g.members.length, 0), shifted: E.filter(e => e.shifted).length, ignored: hidden.length, mergedOps: done.length, mergedStudents: done.reduce((a, o) => a + o.dn, 0), undone: ops.filter(o => o.st === "undone").length, failed: ops.filter(o => o.st === "failed").length },
+    groups: shown.map(mapG), ignored: hidden.map(mapG), ops, shifted: E.filter(e => e.shifted).slice(0, 200).map(e => ({ id: e.id, no: e.no, name: e.name, nid: e.nid, grade: e.grade, cls: e.cls, note: e.shiftNote })) };
+}
+async function handleDup(req, env, ctx, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  if (!u.tok || u.tok.r !== "admin" || u.level < LV.admin) return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({})); const W = { name: (u.tok && u.tok.n) || "الإدارة" }; const now = new Date().toISOString();
+  if (p === "/api/dup/scan") return json(await dupScanAll(env));
+  if (p === "/api/dup/preview") { const pl = await dupPlan(env, { ...b, by: W.name }); if (pl.error) return json(pl, pl.error === "notFound" ? 404 : 409); return json(dupPlanOut(pl)); }
+  if (p === "/api/dup/merge") {
+    const pl = await dupPlan(env, { ...b, by: W.name }); if (pl.error) return json(pl, pl.error === "notFound" ? 404 : 409);
+    if (!pl.sure && b.confirm !== true) return json({ error: "needConfirm" }, 409);
+    if (pl.ref.errors.length) return json({ error: "docTooLarge", docs: pl.ref.errors }, 409);
+    pl.pick = b.pick || {}; const r = await dupRun(env, pl, W, { confirmed: b.confirm === true }); return json(r, r.error ? 500 : 200);
+  }
+  if (p === "/api/dup/bulk") {
+    const G = (Array.isArray(b.groups) ? b.groups : []).slice(0, 15); const batch = b.batch || ("b" + Date.now().toString(36)); const res = [];
+    const allIds = [...new Set(G.flatMap(g => (Array.isArray(g.ids) ? g.ids : []).map(String)))];
+    const SS = allIds.length ? await dupStudents(env, allIds) : []; const pool = SS.length ? (await dupDocsWith(env, [...SS.map(s => s.eff.id), ...SS.map(s => s.eff.no)])).rows : null;
+    if (b.dry) { const out = []; for (const g of G) { const pl = await dupPlan(env, { ids: g.ids, primary: g.primary, by: W.name }, pool); out.push(pl.error ? { ids: g.ids, error: pl.error } : { ids: g.ids, sure: pl.sure, name: pl.merged.name, no: pl.merged.no, drop: pl.M.length - 1, refs: pl.ref.changes.length, conflicts: pl.conflicts.length, warns: pl.warns.length }); } return json({ ok: true, batch, groups: out }); }
+    for (const g of G) {
+      const pl = await dupPlan(env, { ids: g.ids, primary: g.primary, by: W.name }, pool); if (pl.error) { res.push({ ids: g.ids, error: pl.error }); continue; }
+      if (!pl.sure) { res.push({ ids: g.ids, error: "notSure" }); continue; }                                /* the bulk path never merges on a name alone */
+      if (pl.ref.errors.length) { res.push({ ids: g.ids, error: "docTooLarge" }); continue; }
+      pl.pick = {}; const r = await dupRun(env, pl, W, { batch, confirmed: false, pool }); res.push({ ids: g.ids, ...r });
+    }
+    return json({ ok: true, batch, results: res, done: res.filter(r => r.ok).length, failed: res.filter(r => r.error).length });
+  }
+  if (p === "/api/dup/undo") { const r = await dupRevert(env, String(b.op || ""), b.force === true, W); return json(r, r.error ? (r.error === "changedSince" ? 409 : 404) : 200); }
+  if (p === "/api/dup/undobatch") { const ops = (await sbRows(env, "col", ["dupop"], "id,at:data->>at,st:data->>status,batch:data->>batch")).filter(r => r.batch === String(b.batch || "") && r.st === "done").sort((a, c) => c.at.localeCompare(a.at)); const out = []; for (const o of ops) { const r = await dupRevert(env, o.id.split("/").pop(), b.force === true, W); out.push({ op: o.id.split("/").pop(), ...r }); if (r.error) break; } return json({ ok: !out.some(x => x.error), results: out }); }
+  if (p === "/api/dup/ignore") { const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String))]; if (ids.length < 2) return bad("ids", 400); const k = ids.slice().sort().join("+"); const cur = (await getDoc(env, "dupmeta/ignore").catch(() => null)) || { keys: {} }; const keys = { ...(cur.keys || {}) }; if (b.off) delete keys[k]; else keys[k] = { by: W.name, at: now, note: String(b.note || "").slice(0, 200) }; await upsert(env, [{ id: "dupmeta/ignore", col: "dupmeta", data: { keys }, updated_at: now }]); return json({ ok: true }); }
+  return bad("not found", 404);
+}
+
+/*DUP-END*/
 async function handleCV(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   if (u.level < LV.interact) return bad("forbidden", 403);
@@ -4534,6 +4752,7 @@ export default {
         if (p === "/api/w") return await handleWrite(req, env, ctx);
         if (p.startsWith("/api/push/")) return await handlePush(req, env, ctx, p);
         if (p === "/api/ai") return await handleAI(req, env);
+        if (p.startsWith("/api/dup/")) return await handleDup(req, env, ctx, p);
         if (p.startsWith("/api/cv/")) return await handleCV(req, env, ctx, p);
         if (p.startsWith("/api/ex/")) return await handleEX(req, env, ctx, p);
         if (p.startsWith("/api/ss/")) return await handleSS(req, env, ctx, p);
