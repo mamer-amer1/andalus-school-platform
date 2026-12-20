@@ -3756,7 +3756,8 @@ function openStudentEditor(s){
     Object.assign(st,{name:g("#sName"),grade:g("#sGrade"),cls:g("#sCls"),nid:normNid(g("#sNid")),guardian:g("#sGu"),relation:g("#sRel"),phone:normDigits(g("#sPh")),phone2:normDigits(g("#sPh2")),email:g("#sEm"),semail:g("#sSEm"),sphone:normDigits(g("#sSPh")),school:g("#sSch"),dept:g("#sDept"),level:g("#sLvl"),results:g("#sRes"),notes:g("#sNotes"),top:m.querySelector("#sTop").checked?{note:g("#sTopNote"),at:st.top?.at||new Date().toISOString()}:null,comps:[...m.querySelectorAll("[data-cc]:checked")].map(x=>x.dataset.cc),updatedAt:new Date().toISOString()});
     try{ await S.db.doc("students/"+st.id).set(st); const loc=S.students.find(x=>x.id===st.id); if(loc) Object.assign(loc,st); else S.students.push({...st}); m.remove(); toast("تم حفظ بيانات "+st.name); if(document.querySelector("#rsBody")&&S.rosterRedraw) S.rosterRedraw(); }catch(e){ toast(e&&e.code==="quota_exceeded"?"امتلأت سعة قاعدة البيانات":"تعذّر الحفظ","bad"); } };
 }
-function openImport(){
+function openImport(){ return openStuImportX(); }
+function openImportPasteOld(){
   const m=document.createElement("div"); m.className="modal";
   m.innerHTML=`<div class="box"><div class="mh"><h3>استيراد الطلاب من Excel</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb">
     <div class="note info">انسخ الصفوف من Excel أو Google Sheets والصقها هنا. ترتيب الأعمدة: اسم الطالب | الصف | الفصل | اسم ولي الأمر | الجوال. صف العناوين يُتجاهل تلقائياً.</div>
@@ -11099,21 +11100,55 @@ async function stuImportRun(P,m){
 function openStuImportX(){
   const m=document.createElement("div"); m.className="modal"; m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true");
   m.innerHTML=`<div class="box" style="max-width:760px"><div class="mh"><h3>📥 استيراد وتحديث الطلاب من Excel</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:12px">
-   <div class="note info small" style="margin:0">ارفع ملف Excel صفه الأول عناوين الأعمدة. يُطابَق كل صف بسجل موجود (الرقم الموحد، ثم رقم الهوية، ثم الاسم والجوال) فيُحدَّث بدل إنشاء طالب مكرر. تُحفظ نسخة قبل الاستيراد ويمكن التراجع عنه.</div>
-   <div class="row"><input type="file" class="in" id="siF" accept=".xlsx,.xls,.csv"><button class="btn sm" id="siT">⬇ تنزيل القالب</button></div><div id="siP"></div><div id="siMsg" class="small"></div></div></div>`;
+   <div class="note info small" style="margin:0">ارفع ملف <b>Excel</b> (صفه الأول عناوين الأعمدة) أو ملف <b>PDF</b> فيه قائمة الطلاب (يلزم أن يحمل كل سطر رقم الهوية أو الجوال أو الصف)، أو الصق الصفوف من Excel / Google Sheets. يُطابَق كل صف بسجل موجود (الرقم الموحد، ثم رقم الهوية، ثم الاسم والجوال) فيُحدَّث بدل إنشاء طالب مكرر. تُحفظ نسخة قبل الاستيراد ويمكن التراجع عنه.</div>
+   <div class="row"><input type="file" class="in" id="siF" accept=".xlsx,.xls,.csv,.pdf,application/pdf"><button class="btn sm" id="siT">⬇ تنزيل القالب</button></div>
+   <details><summary class="small" style="cursor:pointer">أو الصق الصفوف من Excel / Google Sheets</summary><div class="stack" style="gap:6px;margin-top:6px"><textarea class="in num" id="siTxt" style="min-height:110px" placeholder="اسم الطالب | الصف | الفصل | رقم الهوية | الجوال  (الصف الأول عناوين اختيارياً)"></textarea><div class="row"><button class="btn sm" id="siTxtGo">معاينة المُلصَق</button></div></div></details><div id="siP"></div><div id="siMsg" class="small"></div></div></div>`;
   document.body.append(m); m.querySelector("[data-x]").onclick=()=>m.remove();
   m.querySelector("#siT").onclick=()=>xlsxOut("قالب-استيراد-الطلاب.xlsx",[{name:"الطلاب",rows:[STU_COLS.map(c=>c[1]),["","محمد أحمد العتيبي",GRADES[0],"1","","أحمد العتيبي","05xxxxxxxx","",""]]}]);
-  m.querySelector("#siF").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; const box=m.querySelector("#siP"); box.innerHTML='<div class="muted small">جارٍ القراءة…</div>';
-    let rows; try{ rows=await xlsxIn(f); }catch(err){ box.innerHTML='<div class="note bad">تعذّر قراءة الملف.</div>'; return; }
+  const siRun=async rows=>{ const box=m.querySelector("#siP");
     const P=await stuImportPreview(rows,m); if(P.err){ box.innerHTML=`<div class="note bad">${P.err}</div>`; return; }
     const lst=(arr,f2)=>arr.slice(0,8).map(f2).join("")+(arr.length>8?`<div class="muted small">و${arr.length-8} غيرها…</div>`:"");
     box.innerHTML=`<div class="statrow num">${[["طلاب جدد",P.add.length],["سجلات ستُحدَّث",P.upd.length],["مرفوضة",P.bad.length],["مكررة في الملف",P.dup.length]].map(([l,v])=>`<div><b>${v}</b><small>${l}</small></div>`).join("")}</div>
      ${P.upd.length?`<details><summary>السجلات التي ستُحدَّث</summary>${lst(P.upd,x=>`<div class="small">صف ${x.row}: ${esc(x.o.name)} ← ${esc(x.hit.no||"")} ${esc(x.hit.name)}</div>`)}</details>`:""}
-     ${P.add.length?`<details><summary>الطلاب الجدد</summary>${lst(P.add,x=>`<div class="small">صف ${x.row}: ${esc(x.o.name)} — ${esc(x.o.grade||"")}</div>`)}</details>`:""}
+     ${P.add.length?`<details><summary>الطلاب الجدد</summary>${lst(P.add,x=>`<div class="small">صف ${x.row}: ${esc(x.o.name)} — ${esc(x.o.grade||"")} ${esc(x.o.cls||"")}</div>`)}</details>`:""}
      ${P.bad.length+P.dup.length?`<details open><summary>صفوف لن تُستورد</summary>${lst([...P.bad,...P.dup],r=>`<div class="small">صف ${r[0]}: ${esc(r[1])} — ${esc(r[2])}</div>`)}</details>`:""}
      <div class="row"><button class="btn primary" id="siGo" ${P.add.length+P.upd.length?"":"disabled"}>اعتماد الاستيراد (${P.add.length+P.upd.length})</button></div>`;
     const go=m.querySelector("#siGo"); if(go) go.onclick=async()=>{ go.disabled=true; const r=await stuImportRun(P,m); toast(`✓ أُضيف ${r.added} وحُدِّث ${r.updated}`); m.remove(); render(); }; };
+  m.querySelector("#siF").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; const box=m.querySelector("#siP"); const isPdf=/\.pdf$/i.test(f.name)||f.type==="application/pdf"; box.innerHTML='<div class="muted small">'+(isPdf?"جارٍ قراءة ملف PDF…":"جارٍ القراءة…")+'</div>';
+    let rows; try{ rows=isPdf?await stuPdfRows(f):await xlsxIn(f); }catch(err){ box.innerHTML='<div class="note bad">تعذّر قراءة الملف'+(isPdf?' (يلزم اتصال بالإنترنت لقراءة PDF، وأن يكون الملف نصياً لا صورة ممسوحة)':'')+'.</div>'; return; }
+    if(!rows.length){ box.innerHTML='<div class="note bad">لم أجد صفوف طلاب في الملف. يلزم أن يحمل كل سطر رقم الهوية أو الجوال أو الصف.</div>'; return; }
+    await siRun(rows); };
+  m.querySelector("#siTxtGo").onclick=async()=>{ const box=m.querySelector("#siP"); let rows=m.querySelector("#siTxt").value.split(/\r?\n/).map(l=>l.split(/\t|;|,/).map(x=>x.trim())).filter(r=>r.some(Boolean));
+    if(!rows.length){ box.innerHTML='<div class="note bad">لم يتم العثور على صفوف.</div>'; return; }
+    if(!mapCols(rows[0],STU_COLS).includes("name")) rows=[["اسم الطالب","الصف","الفصل","ولي الأمر","الجوال"],...rows];
+    await siRun(rows); };
 }
+/* PDF student lists: read the text layer, one student per line; name / ID number / phones / grade / class are recognised by their shape */
+let STU_PDFJS=null;
+async function stuPdfRows(file){
+  const lib=await (STU_PDFJS||(STU_PDFJS=(async()=>{ const B="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/";
+    try{ const m=await import(B+"4.10.38/pdf.min.mjs"); m.GlobalWorkerOptions.workerSrc=B+"4.10.38/pdf.worker.min.mjs"; return m; }
+    catch(e){ await new Promise((ok,no)=>{ const sc=document.createElement("script"); sc.src=B+"3.11.174/pdf.min.js"; sc.onload=ok; sc.onerror=no; document.head.append(sc); }); const m=window.pdfjsLib; m.GlobalWorkerOptions.workerSrc=B+"3.11.174/pdf.worker.min.js"; return m; } })()));
+  STU_PDFJS.catch(()=>{ STU_PDFJS=null; });
+  const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise; const pages=[];
+  for(let i=1;i<=doc.numPages;i++){ const pg=await doc.getPage(i); const vp=pg.getViewport({scale:1}); const tc=await pg.getTextContent();
+    pages.push(tc.items.filter(x=>x.str&&x.str.trim()).map(x=>({s:x.str.normalize("NFKC").replace(/ـ/g,"").replace(/[\u200e\u200f\u202a-\u202e]/g,"").trim(),x:x.transform[4],y:vp.height-x.transform[5],w:x.width,h:Math.abs(x.height||x.transform[3]||10)}))); }
+  const rows=[]; const HEAD=/اسم الطالب|رقم الهوية|السجل المدني|الجوال|ولي الأمر|ملاحظات|المرحلة|الفصل|الصف$/;
+  const toGrade=t=>{ const k=String(t).normalize("NFKC").replace(/[\u064b-\u0652\u0640]/g,"").replace(/[أإآ]/g,"ا"); return k.includes("الاول")||k.startsWith("اول")?GRADES[0]:k.includes("الثاني")||k.startsWith("ثاني")?GRADES[1]:k.includes("الثالث")||k.startsWith("ثالث")?GRADES[2]:""; };
+  pages.forEach(it=>{ const L=[]; it.slice().sort((a,b)=>a.y-b.y||b.x-a.x).forEach(o=>{ const l=L.find(z=>Math.abs(z.y-o.y)<4); if(l) l.t.push(o); else L.push({y:o.y,t:[o]}); });
+    L.forEach(l=>{ const cells=[]; let cur=null,pl=0; l.t.sort((a,b)=>b.x-a.x).forEach(o=>{ const h=o.h||10, gap=pl-(o.x+o.w); if(!cur||gap>0.7*h){ cur={s:o.s}; cells.push(cur); } else cur.s+=(gap>0.12*h?" ":"")+o.s; pl=o.x; });
+      cells.forEach(c=>c.s=normDigits(c.s).replace(/\s+/g," ").trim()); const cl=cells.map(c=>c.s).filter(Boolean); cells.length=0; cells.push(...cl); if(!cells.length) return;
+      let nid="",ph=[],grade="",cls="",nm=[],digs=[],gi=-1;
+      cells.forEach((c,i)=>{ let t=c; const mn=t.match(/(?<!\d)[12]\d{9}(?!\d)/); if(mn&&!nid){ nid=mn[0]; t=t.replace(mn[0]," "); }
+        const mp=t.match(/(?<!\d)(?:00966|966)?0?5\d{8}(?!\d)/g); if(mp){ mp.forEach(x=>{ const d=x.replace(/^(00966|966)/,""); ph.push(d.startsWith("0")?d:"0"+d); t=t.replace(x," "); }); }
+        const g=/(الأول|الاول|الثاني|الثالث|أول|ثاني|ثالث)/.test(t)&&toGrade(t); if(g&&!grade){ grade=g; gi=i; t=t.replace(/(الصف\s*)?(الأول|الاول|الثاني|الثالث)(\s*المتوسط)?/g," "); }
+        t=t.replace(/\s+/g," ").trim(); if(!t) return; if(/^\d{1,2}$/.test(t)){ digs.push([i,t]); return; } if(/[؀-ۿ]/.test(t)) nm.push(t); });
+      const after=digs.find(d=>gi>=0&&d[0]===gi+1); cls=after?after[1]:(digs.length>1?digs[digs.length-1][1]:"");
+      let name=nm.join(" ").replace(/\s+/g," ").trim().replace(/^\d{1,3}\s+/,""); { const tm=name.match(/^(.*\S)\s+(\d{1,2})$/); if(tm){ name=tm[1]; if(!cls) cls=tm[2]; } } if(!name||name.split(/\s+/).length<2||(HEAD.test(name)&&!nid&&!ph.length)) return; if(!(nid||ph.length||grade)) return;
+      rows.push([name,grade,cls,nid,ph[0]||"",ph[1]||""]); }); });
+  return rows.length?[["اسم الطالب","الصف","الفصل","رقم الهوية","الجوال","جوال آخر"],...rows]:[];
+}
+
 async function undoLastImport(){
   let d=null; try{ const x=await S.db.doc("secure/lastimport").get(); d=x.exists?x.data():null; }catch(e){}
   if(!d||d.undone){ toast("لا يوجد استيراد يمكن التراجع عنه","bad"); return; }
@@ -16269,7 +16304,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="190";
+const PLAT_VER="191";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
