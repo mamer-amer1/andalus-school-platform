@@ -11070,13 +11070,13 @@ function mapCols(head,COLS){ const used=new Set(); return head.map(h=>{ const c=
 /* ---------- students import with preview, update-in-place and undo ---------- */
 async function stuImportPreview(rows,m){
   const head=rows[0]||[], map=mapCols(head,STU_COLS), body=rows.slice(1).filter(r=>r.some(Boolean));
-  const out={add:[],upd:[],bad:[],dup:[]}; const seen=new Map();
+  const out={add:[],upd:[],bad:[],dup:[],fresh:!(S.students||[]).length}; const seen=new Map();
   if(!map.includes("name")) return {err:"لم يُعثر على عمود «اسم الطالب» في الصف الأول."};
   body.forEach((r,i)=>{ const o={}; map.forEach((k,j)=>{ if(k) o[k]=r[j]; }); o.phone=normDigits(o.phone||""); o.phone2=normDigits(o.phone2||""); o.nid=normDigits(o.nid||"");
     if(!o.name||o.name.split(/\s+/).length<2){ out.bad.push([i+2,o.name||"—","الاسم ناقص (المطلوب الاسم الثلاثي)"]); return; }
     if(o.grade&&!GRADES.includes(o.grade)){ const g=GRADES.find(x=>arNorm(x).includes(arNorm(o.grade))||arNorm(o.grade).includes(arNorm(x).replace("ال",""))); if(g) o.grade=g; }
     const key=o.no||o.nid||arNorm(o.name)+"|"+(o.phone||o.grade||""); if(seen.has(key)){ out.dup.push([i+2,o.name,"مكرر في الملف نفسه (الصف "+seen.get(key)+")"]); return; } seen.set(key,i+2);
-    const hit=stuMatch(o); if(hit) out.upd.push({row:i+2,o,hit}); else if(o.no){ out.bad.push([i+2,o.name,"الرقم الموحد "+o.no+" غير موجود"]); } else out.add.push({row:i+2,o}); });
+    const hit=stuMatch(o); if(hit) out.upd.push({row:i+2,o,hit}); else if(o.no&&!out.fresh){ out.bad.push([i+2,o.name,"الرقم الموحد "+o.no+" غير موجود"]); } else out.add.push({row:i+2,o}); });
   return out;
 }
 async function stuImportRun(P,m){
@@ -11085,7 +11085,7 @@ async function stuImportRun(P,m){
   let n=0; const msg=m.querySelector("#siMsg");
   for(const x of P.upd){ const patch={}; Object.entries(x.o).forEach(([k,v])=>{ if(v&&k!=="no") patch[k]=v; }); patch.updatedAt=at; try{ await S.db.doc("students/"+x.hit.id).update(patch); n++; }catch(e){} msg.textContent=`جارٍ الحفظ… ${n}`; }
   let maxNo=S.students.reduce((a,s)=>Math.max(a,stuNoNum(s)),0);
-  for(const x of P.add){ const id=uid("s-"); maxNo++; const o={id,no:STU_PFX+String(maxNo).padStart(5,"0"),name:x.o.name,grade:x.o.grade||"",cls:x.o.cls||"",nid:x.o.nid||"",guardian:x.o.guardian||"",phone:x.o.phone||"",phone2:x.o.phone2||"",notes:x.o.notes||"",comps:[],createdAt:at,src:"استيراد Excel"};
+  for(const x of P.add){ const id=uid("s-"); maxNo++; const keepNo=P.fresh&&x.o.no&&/^AS-?\d+$/i.test(String(x.o.no).trim()); if(keepNo) maxNo=Math.max(maxNo,stuNoNum({no:String(x.o.no).trim()})); const o={id,no:keepNo?String(x.o.no).trim().toUpperCase():STU_PFX+String(maxNo).padStart(5,"0"),name:x.o.name,grade:x.o.grade||"",cls:x.o.cls||"",nid:x.o.nid||"",guardian:x.o.guardian||"",phone:x.o.phone||"",phone2:x.o.phone2||"",notes:x.o.notes||"",comps:[],createdAt:at,src:"استيراد Excel"};
     try{ await S.db.doc("students/"+id).set(o); snap.added.push(id); n++; }catch(e){} msg.textContent=`جارٍ الحفظ… ${n}`; }
   try{ await S.db.doc("secure/lastimport").set({kind:"students",...snap}); }catch(e){}
   return {added:snap.added.length,updated:P.upd.length};
@@ -11249,6 +11249,44 @@ function dupBadge(){ const b=document.querySelector("#dupBtn .dup-n"); if(b&&S.d
   imp.insertAdjacentHTML("beforebegin",`<button class="btn sm" id="dupBtn" title="كشف الطلاب المسجلين أكثر من مرة ودمجهم">🧬 كشف المكررين <span class="pill warn dup-n num" style="display:none"></span></button>`);
   el.querySelector("#dupBtn").onclick=()=>openDupPanel(); dupBadge();
   if(!S.dupC&&!S.dupBusy){ S.dupBusy=true; dupLoad().then(()=>dupBadge()).catch(()=>{}).finally(()=>{ S.dupBusy=false; }); } }; }
+
+/* ===== إصلاح الأسماء المزاحة · حذف كل الأسماء وإعادة إدخالها · النسخ الاحتياطية (الإدارة) ===== */
+const stwApi=(op,b)=>window.andalusApi("/api/stuwipe/"+op,b||{});
+const stwDig=v=>String(normDigits(String(v==null?"":v))).replace(/\s/g,"");
+const stwShifted=()=>(S.students||[]).filter(s=>s.status!=="deleted"&&/^\d{8,}$/.test(stwDig(s.name)));
+const stwErr=e=>{ const k=e&&(e.data&&e.data.error||e.message); return ({backupFailed:"تعذّر حفظ النسخة الاحتياطية، لم يُحذف أو يُغيَّر شيء",empty:"قائمة الطلاب فارغة",noOp:"النسخة غير موجودة",noBackup:"النسخة غير موجودة",forbidden:"هذه العملية للإدارة فقط",confirm:"عبارة التأكيد غير صحيحة",restoreIncomplete:"لم يكتمل الاسترجاع، أعد المحاولة"})[k]||("تعذّر التنفيذ ("+(k||"خطأ")+")"); };
+const stwFmt=iso=>{ try{ return new Date(iso).toLocaleString("ar-SA",{dateStyle:"short",timeStyle:"short"}); }catch(e){ return iso||""; } };
+{ const _as3=admStudents; admStudents=function(el){ _as3(el); const imp=el.querySelector("#impStu"); if(!imp||el.querySelector("#stwBtn")) return;
+  imp.insertAdjacentHTML("beforebegin",`<button class="btn sm" id="stwFix" title="إصلاح الأسماء التي ظهرت بأعمدة مزاحة (الهوية في خانة الاسم)">🛠 إصلاح الأسماء</button><button class="btn sm danger" id="stwBtn" title="حذف كل الأسماء ثم إعادة إدخالها من Excel، بنسخة احتياطية قابلة للاسترجاع">🗑️ حذف الكل وإعادة الإدخال</button>`);
+  el.querySelector("#stwFix").onclick=()=>stwFixOpen(); el.querySelector("#stwBtn").onclick=()=>stwWipeOpen();
+  const n=stwShifted().length; if(n){ const h=el.querySelector(".row"); if(h) h.insertAdjacentHTML("afterend",`<div class="note warn" id="stwBan" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0"><span><b>${n}</b> سجلاً ظهر اسمه كرقم هوية: غالباً الأعمدة مزاحة من الاستيراد. يمكن إصلاحها تلقائياً مع نسخة احتياطية.</span><button class="btn sm primary" id="stwBanGo">إصلاح الآن</button></div>`); el.querySelector("#stwBanGo").onclick=()=>stwFixOpen(); } }; }
+/* 1) repair the shifted columns: scan (nothing changes) → preview → backup → rewrite → verify */
+async function stwFixOpen(){ const m=mModal(`<div class="mh"><h3>🛠 إصلاح الأسماء المزاحة</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" id="stwB"><div class="muted">جارٍ فحص الأسماء… لا يتغيّر شيء أثناء الفحص.</div></div>`,720); const B=m.querySelector("#stwB");
+  try{ let after="",found=0,done=false,samp=[]; while(!done){ const r=await stwApi("fixscan",{after}); found+=r.found; after=r.last; done=r.done; if(samp.length<5) samp.push(...(r.sample||[]).slice(0,5-samp.length)); B.firstChild.textContent=`جارٍ الفحص… وُجد ${found}`; }
+    const nameless=Math.max(0,stwShifted().length-found);
+    if(!found){ B.innerHTML=`<div class="note ok">لا توجد سجلات بأعمدة مزاحة قابلة للإصلاح.</div>${nameless?`<div class="note warn small">${nameless} سجلاً اسمه رقم فقط ولا يوجد له اسم في أي خانة: لا يمكن استرجاع اسمه تلقائياً، أعد استيرادهم أو عدّلهم يدوياً.</div>`:""}`; return; }
+    B.innerHTML=`<div class="note warn">وُجد <b>${found}</b> سجلاً أعمدته مزاحة: رقم الهوية في خانة الاسم، واسم الطالب في خانة الصف. الإصلاح يضع كل قيمة في خانتها الصحيحة، ولا يغيّر الرقم الموحد ولا الجوال ولا المسابقات.</div>
+      <div class="tbl-wrap"><table><thead><tr><th>قبل</th><th>بعد الإصلاح</th></tr></thead><tbody>${samp.map(x=>`<tr><td class="small">الاسم: <b>${esc(x.before.name)}</b><br>الصف: ${esc(x.before.grade)}<br>الفصل: ${esc(x.before.cls)}<br>ولي الأمر: ${esc(x.before.guardian)}</td><td class="small">الاسم: <b>${esc(x.after.name)}</b><br>الهوية: ${esc(x.after.nid)}<br>الصف: ${esc(x.after.grade)}<br>الفصل: ${esc(x.after.cls)}<br>ولي الأمر: ${esc(x.after.guardian||"—")}</td></tr>`).join("")}</tbody></table></div>
+      ${nameless?`<div class="note small">${nameless} سجلاً آخر اسمه رقم فقط بلا اسم في أي خانة، لن يُمسّ.</div>`:""}
+      <div class="note info small">قبل أي تعديل تُحفظ نسخة كاملة من كل الأسماء، ويمكنك الرجوع إليها من زر «حذف الكل وإعادة الإدخال» ثم «النسخ المحفوظة». ولي الأمر: كان محلّه رقم الفصل، فيبقى فارغاً حتى تضيفه.</div>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" id="stwGo">إصلاح ${found} سجلاً</button></div>`;
+    B.querySelector("#stwGo").onclick=async e=>{ e.target.disabled=true; try{ e.target.textContent="جارٍ حفظ النسخة الاحتياطية…"; const b=await stwApi("fixbegin"); let a="",fx=0,dn=false; while(!dn){ const r=await stwApi("fixrun",{op:b.op,after:a}); fx+=r.fixed; a=r.last; dn=r.done; e.target.textContent=`جارٍ الإصلاح… ${fx} من ${found}`; } await stwApi("fixend",{op:b.op,fixed:fx});
+      B.innerHTML=`<div class="note ok">✓ أُصلح <b>${fx}</b> سجلاً. النسخة قبل الإصلاح محفوظة.</div>`; toast("✓ أُصلحت الأسماء"); setTimeout(()=>location.reload(),1200); }catch(err){ e.target.disabled=false; toast(stwErr(err),"bad"); } }; }
+  catch(err){ B.innerHTML=`<div class="note bad">${esc(stwErr(err))}</div>`; } }
+/* 2) delete every name (after a whole-list backup) and re-enter them from Excel; backups can be restored or deleted */
+async function stwWipeOpen(){ const m=mModal(`<div class="mh"><h3>🗑️ حذف كل الأسماء وإعادة إدخالها</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" id="stwB"><div class="muted">جارٍ التحميل…</div></div>`,760); const B=m.querySelector("#stwB"); let info; try{ info=await stwApi("info"); }catch(e){ B.innerHTML=`<div class="note bad">${esc(stwErr(e))}</div>`; return; }
+  const OK="حذف كل الطلاب";
+  const draw=()=>{ B.innerHTML=`<div class="note warn"><b>ستُحذف ${info.n} سجلاً</b> من «الطلاب وأولياء الأمور» (الأسماء وأولياء الأمور والجوالات وتسجيلات المسابقات المحفوظة داخل سجل كل طالب).<br><small>لا يتأثر: حسابات الدخول، المسابقات نفسها، «أعمال الكنترول» وأرقام الجلوس، الخطط والجداول. أما السجلات التي تشير إلى طالب محذوف (كالرسائل القديمة) فتبقى كما هي.</small></div>
+    <ol class="small" style="margin:0;padding-inline-start:20px;line-height:1.9"><li>تُحفظ تلقائياً نسخة كاملة قبل الحذف، ويمكن استرجاعها من هنا في أي وقت.</li><li>بعد الحذف تُفتح نافذة الاستيراد لتختار ملف Excel الجديد.</li><li>إذا احتوى ملفك على عمود «الرقم الموحد» فيُحفظ كما هو.</li></ol>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="stwXl" ${info.n?"":"disabled"}>⬇ نسخة Excel الآن (اختياري)</button></div>
+    <label class="f">للتأكيد اكتب: <b>${OK}</b><input class="in" id="stwT" autocomplete="off"></label><div class="row" style="justify-content:flex-end"><button class="btn danger" id="stwGo" disabled>حذف الكل ثم فتح الاستيراد</button></div>
+    <hr><b>النسخ المحفوظة</b>${info.backups.length?`<div class="tbl-wrap"><table><thead><tr><th>التاريخ</th><th>العدد</th><th>النوع</th><th></th></tr></thead><tbody>${info.backups.map(x=>`<tr><td class="small">${esc(stwFmt(x.at))}<br><span class="muted">${esc(x.by||"")}</span></td><td class="num">${x.n}</td><td class="small">${x.status==="restored"?"استُرجعت "+esc(stwFmt(x.restoredAt)):x.status==="fix"||x.status==="fixed"?"قبل إصلاح الأعمدة":esc(x.note||"قبل الحذف")}</td><td><div class="row" style="gap:4px"><button class="btn sm" data-rs="${x.id}">استرجاع</button><button class="btn sm danger" data-db="${x.id}">حذف النسخة</button></div></td></tr>`).join("")}</tbody></table></div><div class="small muted">الاسترجاع يستبدل القائمة الحالية بالنسخة، وتُحفظ القائمة الحالية كنسخة جديدة قبل ذلك.</div>`:'<div class="small muted">لا توجد نسخ محفوظة.</div>'}`;
+    const t=B.querySelector("#stwT"), g=B.querySelector("#stwGo"); t.oninput=()=>{ g.disabled=!info.n||t.value.trim()!==OK; };
+    B.querySelector("#stwXl").onclick=e=>qnBusy(e.target,async()=>{ const L=S.students.slice().sort((a,c)=>String(a.name).localeCompare(c.name,"ar")); await xlsxOut("نسخة-الطلاب-"+new Date().toISOString().slice(0,10)+".xlsx",[{name:"الطلاب",rows:[STU_COLS.map(c=>c[1]),...L.map(s=>STU_COLS.map(c=>s[c[0]]==null?"":s[c[0]]))]}]); });
+    g.onclick=e=>qnBusy(e.target,async()=>{ try{ const r=await stwApi("run",{confirm:OK}); S.students=[]; m.remove(); toast(`✓ حُذف ${r.n} سجلاً — النسخة محفوظة`); if(typeof render==="function") render(); setTimeout(()=>openStuImportX(),300); }catch(err){ toast(stwErr(err),"bad"); } });
+    B.querySelectorAll("[data-rs]").forEach(b=>b.onclick=async()=>{ if(!(await qzAsk("استرجاع هذه النسخة؟ ستُستبدل القائمة الحالية، وتُحفظ نسخة منها قبل ذلك."))) return; try{ const r=await stwApi("restore",{op:b.dataset.rs,confirm:"استرجاع"}); toast(`✓ استُرجع ${r.restored} سجلاً`); setTimeout(()=>location.reload(),900); }catch(err){ toast(stwErr(err),"bad"); } });
+    B.querySelectorAll("[data-db]").forEach(b=>b.onclick=async()=>{ if(!(await qzAsk("حذف هذه النسخة نهائياً؟ لن يمكن استرجاعها بعد ذلك."))) return; try{ await stwApi("dropbak",{op:b.dataset.db,confirm:"حذف النسخة"}); info=await stwApi("info"); draw(); }catch(err){ toast(stwErr(err),"bad"); } }); };
+  draw(); }
 function dupRows(g,full){ return `<div class="tbl-wrap"><table><thead><tr><th>الطالب</th><th>الرقم الموحد</th><th>رقم الهوية</th><th>الصف / الفصل</th><th>ولي الأمر</th><th>الجوال</th><th>المسابقات</th></tr></thead><tbody>${g.members.map(m=>`<tr><td><b>${esc(m.name||"— بلا اسم —")}</b>${m.id===g.primary?' <span class="pill ok">مقترح كأساسي</span>':""}${m.shifted?` <span class="sh" title="${esc(m.shiftNote)}">⚠ أعمدة مزاحة</span>`:""}${m.archived?' <span class="pill">مؤرشف</span>':""}</td><td class="num">${esc(m.no||"—")}</td><td class="num" dir="ltr">${esc(m.nid||"—")}</td><td>${esc(m.grade||"—")}${m.cls?" – "+esc(m.cls):""}</td><td>${esc(m.guardian||"—")}</td><td class="num" dir="ltr">${esc(m.phone||"—")}${m.phone2?"<br>"+esc(m.phone2):""}</td><td>${(m.comps||[]).length?(m.comps.map(id=>compById(id)).filter(Boolean).map(c=>`<span class="pill" style="margin:1px">${esc(c.name)}</span>`).join("")||`<span class="muted">${m.comps.length} نشاط</span>`):'<span class="muted">—</span>'}</td></tr>`).join("")}</tbody></table></div>`; }
 function dupGroupCard(g,i,sel){ const [cl,lb]=DUP_CONF[g.conf]; const why=[...new Set(g.kinds.map(k=>DUP_KIND[k]||k))]; return `<div class="dup-g ${g.conf}" data-gi="${i}"><div class="dup-gh">${g.conf==="sure"?`<label class="check" title="تحديد للدمج الجماعي"><input type="checkbox" data-sel="${i}" ${sel?"checked":""}></label>`:""}<span class="pill ${cl}">${lb}</span><span class="muted small">${why.map(esc).join(" • ")}${g.gdiff?" • ⚠ الصف مختلف":""}</span><span class="grow"></span><button class="btn sm primary" data-cmp="${i}">مقارنة ودمج</button><button class="btn sm ghost" data-ign="${i}" title="يخفي هذه المجموعة من القائمة">ليسا نفس الطالب</button></div>${dupRows(g)}</div>`; }
 async function openDupPanel(tab){
@@ -16187,7 +16225,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="186";
+const PLAT_VER="187";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];

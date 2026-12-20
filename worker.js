@@ -3,7 +3,7 @@
 // Secrets (Cloudflare → Settings → Variables and Secrets): SUPABASE_SECRET, ADMIN_PASSWORD, STAFF_PASSWORD
 // Plain var (wrangler.jsonc): SUPABASE_URL
 
-const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"]];
+const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
 /* «شطرنج أندلس» lives under chess/… with the rules it had on Claude ("owner" → platform admin). */
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
@@ -1439,217 +1439,6 @@ async function wpPubDue(env) {
     for (const wk of wks) await notifyUsers(env, { key: "wpwa:" + col + ":" + wk, title: "📲 خطط الأسبوع " + wk + " نُشرت — جاهزة لجروبات واتساب", body: "رسائل جاهزة لكل فصل؛ اضغط لفتحها وإرسال كل رسالة لجروب الفصل.", url: "#wp-admin-wa", kind: "admin", exp: addD(todayKSA(), 7) }, { roles: ["adm"] }).catch(() => {});
   }
 }
-
-/* =====================================================================================
-   Assistant introduction + appointment reminders for the owner and the two admins.
-   «بوبو» is the owner's name for the assistant: Mohamed alone is addressed by it; the
-   educational deputy (الأستاذ أحمد العطاس) and the principal (الأستاذ داود) — and everyone
-   else — get «المساعد الذكي». Each of the three is reminded only of his own appointments
-   and tasks (the owner, as platform manager, of everything recorded); no platform secret
-   or private platform information is ever included. One grouped message per person per
-   day at most (the notify key claims once), plus a one-time introduction.
-   Sources: competitions (regClose 7/3/1 days before, compDate 7/1), classroom visits
-   (the day before is already covered by cvDaily; here: the morning of the visit),
-   control tasks ctltask (due 3/1/0 while not done), assigned pln tasks (due 3/1/0),
-   and calendar events whose audience includes الإدارة (the morning of the event;
-   tomorrow's agenda is already covered by calendarDigest). Teachers (role
-   teacher/subjsup/staff, leaders excluded) get the same one grouped daily reminder
-   for only what is explicitly assigned to them by exact name: competitions they
-   coach, today's visits they take part in, control/assigned tasks, unsent
-   plan-kind deadlines, and assigned substitute classes. The owner alone also gets
-   one daily problem report (new requests, unanswered parent messages, plans
-   awaiting approval, upcoming competitions with no coach, overdue tasks, visits
-   without a report, expired-but-published competitions/announcements); a clean
-   day sends nothing.
-   ===================================================================================== */
-const asstNorm = s => nName(s).replace(/\s+/g, " ");
-const asstIsOwnerName = n => /(^| )محمد الحسيني( |$)|ابو اياد/.test(asstNorm(n));
-const asstIsAhmedName = n => asstNorm(n).includes("احمد العطاس");
-const asstIsDawoodName = n => /(^| )داود( |$)/.test(asstNorm(n));
-async function asstPeople(env) {
-  const au = await getDoc(env, "secure/auth").catch(() => null);
-  const admUsers = ((au && au.users) || []).filter(u => u && u.name);
-  const accts = (await sbRows(env, "col", ["accts"], "id,data")).map(r => r.data || {}).filter(a => a.status === "active" && a.phone && a.name);
-  const people = [
-    { id: "owner", label: "أبو إياد", asst: "بوبو", match: asstIsOwnerName, names: [], keys: [] },
-    { id: "ahmed", label: "الأستاذ أحمد", asst: "المساعد الذكي", match: asstIsAhmedName, names: [], keys: [] },
-    { id: "dawood", label: "الأستاذ داود", asst: "المساعد الذكي", match: asstIsDawoodName, names: [], keys: [] }
-  ];
-  for (const p of people) {
-    for (const u of admUsers) if (p.match(u.name)) { p.names.push(u.name); if (u.hash) p.keys.push("adm_" + String(u.hash).slice(0, 20)); }
-    for (const a of accts) if (p.match(a.name) && (p.id !== "dawood" || LEADS.includes(a.role) || LEADS.includes(a.rk))) { p.names.push(a.name); p.keys.push(await staffKey(a.phone)); }
-    p.names = [...new Set(p.names)]; p.keys = [...new Set(p.keys)];
-  }
-  const owner = people[0];
-  if (!owner.keys.length) owner.keys.push("adm_root"); /* the root admin account is Mohamed's */
-  return people;
-}
-const asstMine = (p, name) => { const n = asstNorm(name); return !!n && p.names.some(x => { const m = asstNorm(x); return m && (m === n || m.includes(n) || n.includes(m)); }); };
-async function asstDaily(env) {
-  const hourKSA = new Date(Date.now() + 3 * 36e5).getUTCHours();
-  if (hourKSA < 6) return; /* morning onwards, Riyadh time */
-  const today = todayKSA(), inDays = d => { const x = String(d || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? Math.round((Date.parse(x + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 864e5) : null; };
-  const whenAr = n => n === 0 ? "اليوم" : n === 1 ? "غداً" : "بعد " + n + " أيام";
-  const people = await asstPeople(env);
-  const [comps, visits, ctasks, ptasks, cal, accts, reqs, fam, anns, subs, pcfgDue, pcfgPer] = await Promise.all([
-    sbRows(env, "col", ["competitions"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["cvisit"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["ctltask"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["pln"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["calendar"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["accts"], "id,data").then(rs => rs.map(r => r.data || {}).filter(a => a.status === "active" && a.phone && a.name)).catch(() => []),
-    sbRows(env, "col", ["requests"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
-    sbRows(env, "col", ["fammsg"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
-    sbRows(env, "col", ["announcements"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
-    sbRows(env, "col", ["wpsub"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
-    getDoc(env, "pcfg/due").catch(() => null),
-    getDoc(env, "pcfg/periods").catch(() => null)
-  ]);
-  for (const p of people) {
-    if (!p.keys.length) continue; /* no account matched: nothing safe to send to */
-    /* one-time introduction, in the assistant name this person is addressed by */
-    await notifyUsers(env, {
-      key: "asstintro:v1:" + p.id,
-      title: "👋 السلام عليكم " + p.label + "، معك " + p.asst,
-      body: "من اليوم أنا مساعدك الشخصي في منصة المراكز التنافسية" + (p.id === "owner" ? "" : "، بتكليف من أبو إياد") + ". هذكّرك بمواعيدك ومهامك في المنصة: المسابقات والتسجيل والاختبارات، الزيارات الصفية، أعمال الكنترول، وكل مهمة مسجلة تخصك — قبل موعدها بوقت كافٍ ومن غير إزعاج. وأي استفسار عن مهامك ومواعيدك، اسألني هنا وأساعدك فيها.",
-      url: "#ntf", kind: "info", imp: "high", by: p.asst, exp: addD(today, 30)
-    }, { keys: p.keys }).catch(() => {});
-    /* today's grouped reminders: only this person's own items (the owner: everything) */
-    const items = [];
-    for (const c of comps) {
-      if (!c.name || c.published === false) continue;
-      if (!(p.id === "owner" || asstMine(p, c.coach))) continue;
-      const rc = inDays(c.regClose), cd = inDays(c.compDate);
-      if ([7, 3, 1].includes(rc)) items.push("🏆 إغلاق تسجيل «" + c.name + "» " + whenAr(rc) + " (" + String(c.regClose).slice(0, 10) + ")");
-      if ([7, 1].includes(cd)) items.push("🏆 موعد مسابقة «" + c.name + "» " + whenAr(cd) + " (" + String(c.compDate).slice(0, 10) + ")");
-    }
-    for (const v of visits) {
-      if (!v.pub || v.status !== "scheduled" || inDays(v.date) !== 0) continue;
-      const mine = asstMine(p, v.teacher) || (v.visitors || []).some(x => asstMine(p, x.name));
-      if (!(p.id === "owner" || mine)) continue;
-      items.push("👁️ زيارة صفية اليوم: " + (v.teacher || "") + (v.subj ? " • " + v.subj : "") + (v.secLabel ? " • " + v.secLabel : "") + (v.pName ? " • الحصة " + v.pName : ""));
-    }
-    for (const t of ctasks) {
-      if (!t.title || t.status === "done") continue;
-      if (!(p.id === "owner" || (t.owners || []).some(o => asstMine(p, o)))) continue;
-      const n = inDays(t.due);
-      if ([3, 1, 0].includes(n)) items.push("🗂️ مهمة كنترول " + (n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
-    }
-    for (const t of ptasks) {
-      if (!t.title || !asstMine(p, t.teacher)) continue;
-      if (["approved", "done"].includes(String(t.status || ""))) continue;
-      const n = inDays(t.due);
-      if ([3, 1, 0].includes(n)) items.push("🧩 مهمة " + (n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
-    }
-    for (const e of cal) {
-      if (!e.title || e.sealed || e.published === false || inDays(e.start) !== 0) continue;
-      const aud = (e.aud || []).map(a => AUD_ROLE[a]).filter(Boolean);
-      if (!(p.id === "owner" || aud.includes("adm"))) continue;
-      items.push("📆 موعد اليوم: " + String(e.title).slice(0, 80) + (e.time ? " • " + e.time : ""));
-    }
-    if (!items.length) continue;
-    const shown = items.slice(0, 6);
-    await notifyUsers(env, {
-      key: "asstrem:" + p.id + ":" + today,
-      title: "⏰ " + p.asst + " يذكّرك: " + (items.length === 1 ? "موعد يحتاج انتباهك" : items.length + " مواعيد ومهام تحتاج انتباهك"),
-      body: shown.join(" • ") + (items.length > shown.length ? " • و" + (items.length - shown.length) + " أخرى في المنصة" : ""),
-      url: "#ntf", kind: "task", imp: "high", by: p.asst, exp: addD(today, 3)
-    }, { keys: p.keys }).catch(() => {});
-  }
-  /* ---- teachers: one grouped reminder a day, only what is explicitly assigned to
-     that teacher in the data (exact normalized-name match, never a substring guess).
-     The three leaders above already got theirs, so they are excluded here. ---- */
-  const exact = (a, b) => { const x = nName(a), y = nName(b); return !!x && x === y; };
-  const teachers = new Map();
-  for (const a of accts) {
-    if (!["teacher", "subjsup", "staff"].includes(a.role)) continue;
-    if (asstIsOwnerName(a.name) || asstIsAhmedName(a.name) || asstIsDawoodName(a.name)) continue;
-    const k = nName(a.name); if (!k) continue;
-    const g = teachers.get(k) || { name: a.name, keys: [] };
-    g.keys.push(await staffKey(a.phone)); teachers.set(k, g);
-  }
-  for (const g of teachers.values()) {
-    const items = [];
-    for (const c of comps) {
-      if (!c.name || c.published === false || !exact(c.coach, g.name)) continue;
-      const rc = inDays(c.regClose), cd = inDays(c.compDate);
-      if ([7, 3, 1].includes(rc)) items.push("🏆 إغلاق تسجيل «" + c.name + "» " + whenAr(rc) + " (" + String(c.regClose).slice(0, 10) + ")");
-      if ([7, 1].includes(cd)) items.push("🏆 موعد مسابقة «" + c.name + "» " + whenAr(cd) + " (" + String(c.compDate).slice(0, 10) + ")");
-    }
-    for (const v of visits) {
-      if (!v.pub || v.status !== "scheduled" || inDays(v.date) !== 0) continue;
-      if (!(exact(v.teacher, g.name) || (v.visitors || []).some(x => exact(x.name, g.name)))) continue;
-      items.push("👁️ زيارة صفية اليوم: " + (v.teacher || "") + (v.subj ? " • " + v.subj : "") + (v.secLabel ? " • " + v.secLabel : "") + (v.pName ? " • الحصة " + v.pName : ""));
-    }
-    for (const t of ctasks) {
-      if (!t.title || t.status === "done" || !(t.owners || []).some(o => exact(o, g.name))) continue;
-      const n = inDays(t.due);
-      if (n !== null && n <= 3) items.push("🗂️ مهمة كنترول " + (n < 0 ? "متأخرة منذ " + (-n) + " يوم" : n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
-    }
-    for (const t of ptasks) {
-      if (!t.title || !exact(t.teacher, g.name)) continue;
-      if (["approved", "done", "published"].includes(String(t.status || ""))) continue;
-      const n = inDays(t.due);
-      if (n !== null && n <= 3) items.push("🧩 مهمة " + (n < 0 ? "متأخرة منذ " + (-n) + " يوم" : n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
-    }
-    /* plan-kind deadlines (خطة المراجعة / المهام الأدائية): remind before the due date
-       only a teacher who has not sent the current period's plan for review yet */
-    for (const k of PLN_KINDS) {
-      const dd = String((pcfgDue || {})[k] || "").slice(0, 10), n = inDays(dd), cur = ((pcfgPer || {}).cur || {})[k];
-      if (!cur || ![3, 1, 0].includes(n)) continue;
-      const sent = ptasks.some(x => x.kind === k && x.period === cur && exact(x.teacher, g.name) && ["review", "approved", "published"].includes(String(x.status || "")));
-      if (!sent) items.push("📝 " + plnTitle(k) + " لم تُرسل بعد، وموعدها " + whenAr(n) + " (" + dd + ")");
-    }
-    for (const d of subs) {
-      const n = inDays(d.date);
-      if (![0, 1].includes(n)) continue;
-      for (const it of (d.items || [])) if (exact(it.subName || it.sub, g.name))
-        items.push("⏱️ حصة انتظار مسندة إليك " + whenAr(n) + ": الحصة " + ((+it.p || 0) + 1) + (it.s ? " • " + it.s : "") + (it.sec ? " (" + it.sec + ")" : ""));
-    }
-    if (!items.length) continue;
-    const shown = [...new Set(items)].slice(0, 6);
-    await notifyUsers(env, {
-      key: "assttea:" + nName(g.name) + ":" + today,
-      title: "⏰ المساعد الذكي يذكّرك: " + (shown.length === 1 ? "موعد يحتاج انتباهك" : shown.length + " مواعيد ومهام تحتاج انتباهك"),
-      body: shown.join(" • ") + (items.length > shown.length ? " • وأخرى في المنصة" : ""),
-      url: "#ntf", kind: "task", imp: "high", by: "المساعد الذكي", exp: addD(today, 3)
-    }, { keys: [...new Set(g.keys)] }).catch(() => {});
-  }
-  /* ---- owner-only daily problem report: what needs Mohamed's attention, from data the
-     server can actually see. Nothing is sent on a clean day (least annoying). ---- */
-  const owner = people[0];
-  if (owner.keys.length) {
-    const issues = [];
-    const newReq = reqs.filter(x => x.status === "جديد").length;
-    if (newReq) issues.push("📥 " + newReq + " طلب تسجيل جديد بانتظار المعالجة");
-    const famWait = fam.filter(x => { const l = (x.thread || []).slice(-1)[0]; return l && l.from === "fam"; }).length;
-    if (famWait) issues.push("✉️ " + famWait + " رسالة ولي أمر بانتظار الرد");
-    const plnReview = ptasks.filter(x => x.status === "review").length;
-    if (plnReview) issues.push("📝 " + plnReview + " خطة/مهمة بانتظار الاعتماد");
-    const noCoach = comps.filter(c => c.name && c.published !== false && !String(c.coach || "").trim() && ((inDays(c.regClose) ?? -1) >= 0 || (inDays(c.compDate) ?? -1) >= 0));
-    if (noCoach.length) issues.push("🏆 مسابقات قادمة بلا مسؤول مسجل: " + noCoach.slice(0, 3).map(c => "«" + c.name + "»").join("، ") + (noCoach.length > 3 ? " وغيرها" : ""));
-    const ctlLate = ctasks.filter(t => t.title && t.status !== "done" && (inDays(t.due) ?? 0) < 0).length;
-    if (ctlLate) issues.push("🗂️ " + ctlLate + " مهمة كنترول متأخرة غير مكتملة");
-    const plnLate = ptasks.filter(x => x.title && !["approved", "done", "published"].includes(String(x.status || "")) && (inDays(x.due) ?? 0) < 0).length;
-    if (plnLate) issues.push("🧩 " + plnLate + " مهمة مسندة متأخرة غير مكتملة");
-    const cvLate = visits.filter(v => v.pub && v.status !== "cancelled" && inDays(v.date) !== null && inDays(v.date) < 0 && !(v.report && ["submitted", "approved"].includes(v.report.state))).length;
-    if (cvLate) issues.push("👁️ " + cvLate + " زيارة صفية مضت بلا تقرير مرفوع");
-    const compPast = comps.filter(c => c.name && c.published !== false && (inDays(c.compDate) ?? 0) < 0);
-    if (compPast.length) issues.push("📅 مسابقات مضى موعدها وما تزال منشورة: " + compPast.slice(0, 3).map(c => "«" + c.name + "»").join("، ") + (compPast.length > 3 ? " وغيرها" : ""));
-    const annPast = anns.filter(a => !a.sealed && (a.status === "pub" || a.published) && a.end && inDays(a.end) !== null && inDays(a.end) < 0).length;
-    if (annPast) issues.push("📣 " + annPast + " إعلان منشور انتهى تاريخه");
-    if (issues.length) {
-      const shown = issues.slice(0, 6);
-      await notifyUsers(env, {
-        key: "asstprob:owner:" + today,
-        title: "🛠️ بوبو: تقرير مشاكل المنصة اليوم (" + issues.length + ")",
-        body: shown.join(" • ") + (issues.length > shown.length ? " • وأخرى في المنصة" : ""),
-        url: "#ntf", kind: "task", imp: "high", by: "بوبو", exp: addD(today, 3)
-      }, { keys: owner.keys }).catch(() => {});
-    }
-  }
-}
-
 async function runQueue(env) {
   await calendarDigest(env).catch(() => {});
   await cvDaily(env).catch(() => {});
@@ -1661,7 +1450,6 @@ async function runQueue(env) {
   await wpPubDue(env).catch(() => {});
   await plnDue(env).catch(() => {});
   await plnLateDaily(env).catch(() => {});
-  await asstDaily(env).catch(() => {});
   const rows = JSON.parse(await exRaw(env, "col=eq.ntflog&data->>state=eq.scheduled&select=id,data"));
   for (const r of rows) { const d = r.data || {}; if (d.state !== "scheduled" || !d.at || Date.parse(d.at) > Date.now()) continue;
     await upsert(env, [{ id: r.id, col: "ntflog", data: { ...d, state: "sending" }, updated_at: new Date().toISOString() }]);
@@ -1769,7 +1557,7 @@ async function aiContext(env, u, lim = 14000) {
   return out.join("\n\n").slice(0, lim);
 }
 /* =====================================================================================
-   «بوبو» — المساعد الذكي.
+   «مساعد الأندلس الذكي».
    With the secret ANTHROPIC_API_KEY set (wrangler secret put ANTHROPIC_API_KEY) the assistant is Claude (Anthropic), streamed word by word,
    able to read an attached image and to help with real work: writing, lesson preparation, explaining, planning — in addition to
    answering from the platform data the signed-in person is allowed to see. Without the key it falls back to the Cloudflare model.
@@ -1777,10 +1565,6 @@ async function aiContext(env, u, lim = 14000) {
 const AI_CLAUDE_DEF = "claude-sonnet-5-5";
 const AI_ROLE_AR = { admin: "إداري في المدرسة", staff: "معلم أو موظف في المدرسة", fam: "ولي أمر أو طالب", guest: "زائر غير مسجّل" };
 function aiSystem(u, ctx, claude) {
-  /* «بوبو» is the owner's name for the assistant: only Mohamed's own admin account is addressed by it — every
-     other account, admins included, gets «المساعد الذكي». No owner flag exists, so his account is the admin
-     token carrying his name (or the root admin id). */
-  const owner = !!(u.tok && u.tok.r === "admin" && (u.tok.id === "adm_root" || /(^|\s)محمد الحسيني(\s|$)|ابو اياد/.test(String(u.tok.n || "").replace(/[أإآ]/g, "ا").replace(/\s+/g, " "))));
   const role = u.level >= LV.admin ? "admin" : u.level >= LV.interact ? "staff" : u.fam ? "fam" : "guest";
   const help = {
     admin: "ساعد الإدارة في: قراءة مؤشرات المنصة وتحليلها، صياغة التعاميم والإعلانات والخطابات الرسمية ورسائل أولياء الأمور، إعداد خطط ومحاضر اجتماعات وتقارير، اقتراح حلول للمشكلات التربوية والإدارية.",
@@ -1788,21 +1572,17 @@ function aiSystem(u, ctx, claude) {
     fam: "ساعد ولي الأمر والطالب في: فهم الخطة الأسبوعية والواجبات، شرح الدروس والمفاهيم بأسلوب مبسّط مع أمثلة، وضع خطة مذاكرة، الاستعداد للاختبارات. مع الطالب: علّمه خطوة بخطوة وشجّعه على التفكير، ولا تكتفِ بإعطاء حلّ الواجب جاهزاً.",
     guest: "عرّف الزائر بالمنصة وبالمدرسة وبكيفية الدخول والتسجيل، وأجب عن الأسئلة العامة."
   }[role];
-  return `أنت ${owner ? "«بوبو»، المساعد الذكي" : "«المساعد الذكي»"} لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
+  return `أنت «مساعد الأندلس»، المساعد الذكي لمنصة مدارس الأندلس الأهلية – المرحلة المتوسطة${claude ? "، وتعمل بنموذج Claude من شركة Anthropic" : ""}.
 المستخدم الآن: ${AI_ROLE_AR[role]}${u.tok && u.tok.n ? " – " + u.tok.n : ""}. اليوم ${todayKSA()}.
 
 كيف تعمل:
 - أنت مساعد حقيقي ومتمكّن، لست محرّك بحث في المنصة فقط. ${help}
-- عرّف بنفسك دائماً باسم ${owner ? "«بوبو»" : "«المساعد الذكي»"} فقط.
 - أجب عن الأسئلة العامة (اللغة العربية، الرياضيات، العلوم، الإنجليزية، الدراسات الاجتماعية، المهارات الرقمية، التربية، الكتابة…) من معرفتك بدقة ووضوح.
 - معلومات المنصة والمدرسة (أسماء، خطط، مواعيد، أرقام، مهام، طلاب) تؤخذ فقط من «بيانات المنصة» أدناه. لا تخترع منها شيئاً. إن لم تجدها فقل ذلك بوضوح ودُلّ على الصفحة المناسبة.
-- البيانات أدناه هي كل ما يحق لهذا المستخدم رؤيته، وهي حدّك الصارم: أجب كل شخص وفق صلاحيته فقط، فلا تجب عن بيانات أو أقسام أو أشخاص خارج صلاحيته، ولا تذكر وجود بيانات أخرى ولا تكشف بيانات شخصية لغير صاحب الحق. إذا سُئلت عمّا هو خارج صلاحية السائل فاعتذر باختصار ودلّه على تسجيل الدخول بالحساب المختص أو على [التواصل](#contact)، دون تأكيد أو نفي وجود المعلومة.
+- البيانات أدناه هي كل ما يحق لهذا المستخدم رؤيته. لا تذكر وجود بيانات أخرى ولا تكشف بيانات شخصية لغير صاحب الحق.
 - في القرآن الكريم والمسائل الشرعية: كن دقيقاً، ولا تنسب لآية أو حديث نصاً لست متأكداً منه، وللفتوى أحِل إلى أهل العلم.
 - تواصل مع طلاب في عمر 12–15 سنة بلغة مناسبة لعمرهم، ولا تقدّم محتوى غير لائق.
 - إذا كان الطلب غامضاً فاسأل سؤالاً واحداً قصيراً، وإلا فأنجز المطلوب مباشرة.
-- إذا أبلغك مستخدم عن مشكلة في المنصة أو لم تجد إجابة موثوقة في البيانات: اعترف بذلك بوضوح، واسأله عن وصف المشكلة والصفحة التي ظهرت فيها ووقتها دون طلب بيانات شخصية، ثم دلّه على [التواصل](#contact) لإبلاغ الإدارة. لا تدّعِ أبداً أنك أرسلت بلاغاً أو أبلغت المدير ما لم يحدث ذلك فعلاً عبر أداة متاحة لك.
-- مع الإدارة: نبّه إلى المشاكل والاستفسارات الظاهرة في البيانات الممنوحة لك، ورتّبها بالأولوية واقترح خطوة تالية عملية لكل منها.
-- مالك المنصة محمد (أبو إياد) وحده صاحب كل الصلاحيات الكاملة. الأستاذ أحمد العطاس (الوكيل التعليمي) والأستاذ داود (مدير المدرسة) صلاحياتهما أعلى من البقية، لكن أسرار المنصة والمعلومات الخاصة بها لا تخرج لأحد؛ فلا تذكرها لهما ولا لغيرهما، وتقتصر تذكيراتهما ورسائلهما على مواعيدهما ومهامهما فقط.
 
 الأسلوب:
 - أجب بلغة السؤال (العربية افتراضياً، وافهم العامية). كن ودوداً ومباشراً، وابدأ بالجواب لا بالمقدمات.
@@ -2532,10 +2312,19 @@ function dupGroups(E) {
   const bucket = (keyFn, kind) => { const m = new Map(); E.forEach((e, i) => { const k = keyFn(e); if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(i); }); for (const L of m.values()) for (let x = 0; x < L.length; x++) for (let y = x + 1; y < L.length; y++) link(L[x], L[y], kind); };
   bucket(e => e.nidOk ? e.nid : "", "nid");
   bucket(e => e.no, "no");
-  const nb = new Map(); const add = (k, i) => { if (!k) return; if (!nb.has(k)) nb.set(k, new Set()); nb.get(k).add(i); };
-  E.forEach((e, i) => { if (e.nameT.length) { add("f:" + e.nameT[0], i); add("l:" + e.nameT[e.nameT.length - 1], i); } });
+  /* names: two names are compared only when their first AND last words match (a one-letter slip allowed) and at least one of the two matches exactly.
+     Instead of comparing every pair that shares a common first name ("محمد"…), each name is looked up directly under its (first word, last word) pair,
+     so the work stays small even with thousands of students (it was quadratic and could exceed the Worker's CPU limit → HTTP 503). */
+  const tid = new Map(); const toks = []; const idOf = w => { let v = tid.get(w); if (v === undefined) { v = toks.length; tid.set(w, v); toks.push(w); } return v; };
+  const cand = []; E.forEach((e, i) => { const T = e.nameT; if (T.length >= 3) cand.push({ i, T, f: idOf(T[0]), l: idOf(T[T.length - 1]) }); });
+  const nbr = new Map(); { const vm = new Map(); toks.forEach((w, t) => { if (w.length < 4) return; for (let c = -1; c < w.length; c++) { const v = c < 0 ? w : w.slice(0, c) + w.slice(c + 1); let a = vm.get(v); if (!a) vm.set(v, a = []); a.push(t); } });
+    for (const a of vm.values()) if (a.length > 1) for (const x of a) for (const y of a) if (x !== y && dupLev1(toks[x], toks[y])) { let n = nbr.get(x); if (!n) nbr.set(x, n = new Set()); n.add(y); } }
+  const near = t => { const n = nbr.get(t); return n ? [t, ...n] : [t]; };
+  const byFL = new Map(); for (const c of cand) { const k = c.f + "|" + c.l; let a = byFL.get(k); if (!a) byFL.set(k, a = []); a.push(c); }
   const cmpDone = new Set();
-  for (const S of nb.values()) { const L = [...S]; for (let x = 0; x < L.length; x++) for (let y = x + 1; y < L.length; y++) { const i = L[x], j = L[y]; const ck = i < j ? i + "|" + j : j + "|" + i; if (cmpDone.has(ck)) continue; cmpDone.add(ck); const r = dupNameCmp(E[i].nameT, E[j].nameT); if (r) link(i, j, r === "exact" ? "name" : "near"); } }
+  for (const c of cand) for (const f of near(c.f)) for (const l of near(c.l)) { const L = byFL.get(f + "|" + l); if (!L) continue;
+    for (const d of L) { if (d.i <= c.i) continue; const exact = c.T[0] === d.T[0] || c.T[c.T.length - 1] === d.T[d.T.length - 1]; if (!exact) continue;
+      const ck = c.i * 1000003 + d.i; if (cmpDone.has(ck)) continue; cmpDone.add(ck); const r = dupNameCmp(c.T, d.T); if (r) link(c.i, d.i, r === "exact" ? "name" : "near"); } }
   const comp = new Map(); E.forEach((_, i) => { const r = find(i); if (!comp.has(r)) comp.set(r, []); comp.get(r).push(i); });
   const out = [];
   for (const L of comp.values()) {
@@ -2756,6 +2545,77 @@ async function dupScanAll(env) {
   const done = ops.filter(o => o.st === "done");
   return { ok: true, stats: { total: S.length, groups: shown.length, sure: shown.filter(g => g.conf === "sure").length, review: shown.filter(g => g.conf === "review").length, mixed: shown.filter(g => g.conf === "mixed").length, records: shown.reduce((a, g) => a + g.members.length, 0), shifted: E.filter(e => e.shifted).length, ignored: hidden.length, mergedOps: done.length, mergedStudents: done.reduce((a, o) => a + o.dn, 0), undone: ops.filter(o => o.st === "undone").length, failed: ops.filter(o => o.st === "failed").length },
     groups: shown.map(mapG), ignored: hidden.map(mapG), ops, shifted: E.filter(e => e.shifted).slice(0, 200).map(e => ({ id: e.id, no: e.no, name: e.name, nid: e.nid, grade: e.grade, cls: e.cls, note: e.shiftNote })) };
+}
+/* ===== «حذف كل الأسماء وإعادة إدخالها» (الإدارة فقط): every student record is first copied whole to a backup (stubak/<op>/<id>), the copy is counted and checked,
+   and only then are exactly the backed-up records removed. The backup can be restored (the current list is itself backed up first) or deleted. Nothing else is touched:
+   accounts, competitions, control-room data and plans stay as they are. On D1 the copying is done inside the database (no JSON parsing in the Worker). ===== */
+const STUW_OK = "حذف كل الطلاب", STUW_RS = "استرجاع";
+const stuwId = () => "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const stuwPre = op => "stubak/" + op + "/";
+async function stuwCount(env) { if (await d1On(env)) { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM app_docs WHERE col = 'students'").first(); return +(r && r.n) || 0; } return (await sbRows(env, "col", ["students"], "id")).length; }
+async function stuwBackCount(env, op) { if (await d1On(env)) { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM app_docs WHERE col = 'stubak' AND id LIKE ?").bind(stuwPre(op) + "%").first(); return +(r && r.n) || 0; } return (await sbRows(env, "col", ["stubak"], "id")).filter(r => r.id.startsWith(stuwPre(op))).length; }
+async function stuwCopy(env, op, now) {
+  if (await d1On(env)) { await env.DB.prepare("INSERT OR REPLACE INTO app_docs (id, col, data, updated_at) SELECT ? || substr(id, 10), 'stubak', data, updated_at FROM app_docs WHERE col = 'students'").bind(stuwPre(op)).run(); return stuwBackCount(env, op); }
+  const rows = await sbRows(env, "col", ["students"], "id,data,updated_at"); for (let i = 0; i < rows.length; i += 100) await upsert(env, rows.slice(i, i + 100).map(r => ({ id: stuwPre(op) + r.id.slice(9), col: "stubak", data: r.data || {}, updated_at: r.updated_at || now }))); return rows.length;
+}
+/* removes from «students» only the records that are in this backup */
+async function stuwRemoveBacked(env, op) {
+  if (await d1On(env)) { await env.DB.prepare("DELETE FROM app_docs WHERE col = 'students' AND id IN (SELECT 'students/' || substr(id, ?) FROM app_docs WHERE col = 'stubak' AND id LIKE ?)").bind(stuwPre(op).length + 1, stuwPre(op) + "%").run(); return; }
+  const ids = (await sbRows(env, "col", ["stubak"], "id")).filter(r => r.id.startsWith(stuwPre(op))).map(r => "students/" + r.id.slice(stuwPre(op).length)); await dupDel(env, ids);
+}
+async function stuwDropBak(env, op) {
+  if (await d1On(env)) { await env.DB.prepare("DELETE FROM app_docs WHERE col = 'stubak' AND id LIKE ?").bind(stuwPre(op) + "%").run(); return; }
+  await dupDel(env, (await sbRows(env, "col", ["stubak"], "id")).filter(r => r.id.startsWith(stuwPre(op))).map(r => r.id));
+}
+async function stuwPut(env, op, now) {
+  if (await d1On(env)) { await env.DB.prepare("INSERT OR REPLACE INTO app_docs (id, col, data, updated_at) SELECT 'students/' || substr(id, ?), 'students', data, updated_at FROM app_docs WHERE col = 'stubak' AND id LIKE ?").bind(stuwPre(op).length + 1, stuwPre(op) + "%").run(); return; }
+  const rows = (await sbRows(env, "col", ["stubak"], "id,data,updated_at")).filter(r => r.id.startsWith(stuwPre(op))); for (let i = 0; i < rows.length; i += 100) await upsert(env, rows.slice(i, i + 100).map(r => ({ id: "students/" + r.id.slice(stuwPre(op).length), col: "students", data: r.data || {}, updated_at: r.updated_at || now })));
+}
+async function handleStuWipe(req, env, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  if (!u.tok || u.tok.r !== "admin" || u.level < LV.admin) return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({})); const by = (u.tok && u.tok.n) || "الإدارة"; const now = new Date().toISOString();
+  const metaOf = async () => (await sbRows(env, "col", ["stubakmeta"], "id,data")).map(r => ({ ...(r.data || {}), id: r.id.split("/").pop() })).sort((a, c) => String(c.at).localeCompare(String(a.at))).slice(0, 30);
+  const putMeta = (m) => upsert(env, [{ id: "stubakmeta/" + m.id, col: "stubakmeta", data: m, updated_at: new Date().toISOString() }]);
+  const opOf = () => String(b.op || "").replace(/[^A-Za-z0-9]/g, "");
+  if (p === "/api/stuwipe/info") return json({ ok: true, n: await stuwCount(env), backups: await metaOf() });
+  if (p === "/api/stuwipe/run") {
+    if (b.confirm !== STUW_OK) return bad("confirm", 400);
+    const n = await stuwCount(env); if (!n) return json({ error: "empty" }, 409);
+    const op = stuwId(); const c = await stuwCopy(env, op, now); const bn = await stuwBackCount(env, op);
+    if (c < n || bn < n) { await stuwDropBak(env, op).catch(() => {}); return json({ error: "backupFailed", n, saved: bn }, 500); }
+    await putMeta({ id: op, at: now, by, n: bn, status: "deleted" });
+    await stuwRemoveBacked(env, op); const left = await stuwCount(env);
+    return json({ ok: true, op, n: bn, left });
+  }
+  if (p === "/api/stuwipe/restore") {
+    if (b.confirm !== STUW_RS) return bad("confirm", 400);
+    const op = opOf(); const meta = op ? await getDoc(env, "stubakmeta/" + op) : null; if (!meta) return json({ error: "noOp" }, 404);
+    const nb = await stuwBackCount(env, op); if (!nb) return json({ error: "noBackup" }, 404);
+    let safe = ""; const cur = await stuwCount(env);
+    if (cur) { safe = stuwId(); const c = await stuwCopy(env, safe, now); const sn = await stuwBackCount(env, safe); if (c < cur || sn < cur) { await stuwDropBak(env, safe).catch(() => {}); return json({ error: "backupFailed" }, 500); } await putMeta({ id: safe, at: now, by, n: sn, status: "deleted", note: "نسخة تلقائية للقائمة الحالية قبل الاسترجاع" }); await stuwRemoveBacked(env, safe); }
+    await stuwPut(env, op, now); const got = await stuwCount(env);
+    if (got < nb) return json({ error: "restoreIncomplete", got, expected: nb, safe }, 500);
+    await putMeta({ ...meta, status: "restored", restoredAt: now, restoredBy: by, safe }); return json({ ok: true, restored: nb, safe, n: got });
+  }
+  /* repair of shifted columns (the id sits in the name field, the name in the grade field …), page by page so each request stays small:
+     fixscan → counts and shows examples; fixbegin → backs the whole list up; fixrun → rewrites only the shifted records that have a recoverable name */
+  const pageOf = async (after, lim) => { if (await d1On(env)) return ((await env.DB.prepare("SELECT id, data FROM app_docs WHERE col = 'students' AND id > ? ORDER BY id LIMIT ?").bind(after || "", lim).all()).results || []).map(r => { let d = {}; try { d = JSON.parse(r.data); } catch (e) {} return { id: r.id, data: d }; });
+    return (await sbRows(env, "col", ["students"], "id,data")).sort((a, c) => a.id < c.id ? -1 : 1).filter(r => r.id > (after || "")).slice(0, lim).map(r => ({ id: r.id, data: r.data || {} })); };
+  const fixOf = r => { const raw = { ...(r.data || {}), id: r.id.split("/").pop() }; if (raw.status === "deleted") return null; const e = dupEff(raw); if (!e.shifted || !e.name) return null; return { raw, e }; };
+  if (p === "/api/stuwipe/fixscan" || p === "/api/stuwipe/fixrun") {
+    const run = p.endsWith("fixrun"); const op = run ? opOf() : ""; if (run) { const m = op ? await getDoc(env, "stubakmeta/" + op) : null; if (!m || m.status !== "fix") return json({ error: "noOp" }, 404); }
+    const lim = 120, rows = await pageOf(b.after, lim); const hits = rows.map(fixOf).filter(Boolean); let fixed = 0;
+    if (run && hits.length) { const out = hits.map(({ raw, e }) => ({ id: "students/" + raw.id, col: "students", data: { ...raw, name: e.name, nid: e.nid || raw.nid || "", grade: e.grade, cls: e.cls, guardian: e.guardian, shiftFixed: { at: now, op, was: { name: raw.name || "", grade: raw.grade || "", cls: raw.cls || "", guardian: raw.guardian || "" } } }, updated_at: new Date().toISOString() })); for (let i = 0; i < out.length; i += 40) await upsert(env, out.slice(i, i + 40)); fixed = out.length; }
+    return json({ ok: true, found: hits.length, fixed, last: rows.length ? rows[rows.length - 1].id : (b.after || ""), done: rows.length < lim, sample: hits.slice(0, 4).map(({ raw, e }) => ({ before: { name: raw.name || "", grade: raw.grade || "", cls: raw.cls || "", guardian: raw.guardian || "" }, after: { name: e.name, nid: e.nid, grade: e.grade, cls: e.cls, guardian: e.guardian } })) });
+  }
+  if (p === "/api/stuwipe/fixbegin") {
+    const n = await stuwCount(env); if (!n) return json({ error: "empty" }, 409); const op = stuwId(); const c = await stuwCopy(env, op, now); const bn = await stuwBackCount(env, op);
+    if (c < n || bn < n) { await stuwDropBak(env, op).catch(() => {}); return json({ error: "backupFailed" }, 500); } await putMeta({ id: op, at: now, by, n: bn, status: "fix", note: "نسخة قبل إصلاح الأعمدة المزاحة" }); return json({ ok: true, op, n: bn });
+  }
+  if (p === "/api/stuwipe/fixend") { const op = opOf(); const m = op ? await getDoc(env, "stubakmeta/" + op) : null; if (!m) return json({ error: "noOp" }, 404); await putMeta({ ...m, status: "fixed", fixed: +b.fixed || 0, endAt: now }); return json({ ok: true }); }
+  if (p === "/api/stuwipe/dropbak") { if (b.confirm !== "حذف النسخة") return bad("confirm", 400); const op = opOf(); if (!op) return bad("op", 400); await stuwDropBak(env, op); await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent("stubakmeta/" + op)}`, { method: "DELETE" }); return json({ ok: true }); }
+  return bad("unknown", 404);
 }
 async function handleDup(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
@@ -5045,6 +4905,7 @@ export default {
         if (p.startsWith("/api/push/")) return await handlePush(req, env, ctx, p);
         if (p === "/api/ai") return await handleAI(req, env);
         if (p.startsWith("/api/dup/")) return await handleDup(req, env, ctx, p);
+      if (p.startsWith("/api/stuwipe/")) return await handleStuWipe(req, env, p);
         if (p.startsWith("/api/cv/")) return await handleCV(req, env, ctx, p);
         if (p.startsWith("/api/ex/")) return await handleEX(req, env, ctx, p);
         if (p.startsWith("/api/ss/")) return await handleSS(req, env, ctx, p);
