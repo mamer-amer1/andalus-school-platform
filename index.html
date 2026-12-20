@@ -9691,12 +9691,15 @@ async function acctBulk(){ const have=new Set((S.accts||[]).map(a=>intlPhone(a.p
   const tch=(S.teachers||[]).filter(t=>t.active!==false&&intlPhone(t.phone)&&!have.has(intlPhone(t.phone))&&!groups.has(intlPhone(t.phone)));
   if(!groups.size&&!tch.length){ toast("كل الطلاب والمعلمين لديهم حسابات بالفعل"); return; }
   const m=document.createElement("div"); m.className="modal"; m.innerHTML=`<div class="box" style="max-width:520px"><div class="mh"><h3>⚡ إنشاء الحسابات دفعة واحدة</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:10px">
-    <p style="margin:0">سيُنشأ <b>${groups.size}</b> حساب ولي أمر (حساب واحد لكل جوال يجمع أبناءه) و<b>${tch.length}</b> حساب معلم.</p>
+    <div class="note info small" style="margin:0"><b>الطلاب وأولياء الأمور:</b> لا يحتاجون إلى إنشاء حسابات؛ يدخلون جميعاً برقم هوية الطالب، وحساباتهم تُنشأ تلقائياً: <b>${S.students.filter(s=>validNid(s.nid)).length}</b> من ${S.students.length} طالب لديهم رقم هوية${S.students.filter(s=>!validNid(s.nid)).length?` (و${S.students.filter(s=>!validNid(s.nid)).length} بلا هوية لا يستطيعون الدخول)`:""}.</div>
+    <p style="margin:0">سيُنشأ <b>${tch.length}</b> حساب معلم.</p>
+    <label class="check"><input type="checkbox" id="bkP"> أنشئ أيضاً حسابات أولياء أمور بالجوال (<b>${groups.size}</b> حساب، حساب لكل جوال يجمع أبناءه) — غير مطلوب عادةً</label>
     <label class="check"><input type="checkbox" id="bkN" checked> اجعل رمز الدخول = رقم الهوية الحالي (هوية الطالب لولي الأمر، وهوية المعلم) إن وُجد، حتى لا يتغير الدخول على من يستخدمه الآن</label>
     <p class="small muted" style="margin:0">من ليس له رقم هوية يُولَّد له رمز من 6 أرقام. بعدها أرسل بيانات الدخول من القائمة.</p>
     <div class="row"><button class="btn primary" id="bkGo">إنشاء</button><span id="bkM" class="small"></span></div></div></div>`;
   document.body.append(m); m.querySelector("[data-x]").onclick=()=>m.remove();
-  m.querySelector("#bkGo").onclick=async e=>{ e.target.disabled=true; const keep=m.querySelector("#bkN").checked; const all=[...[...groups.values()].map(g=>({role:"parent",name:g.name||("ولي أمر "+(S.students.find(x=>x.id===g.ids[0])||{name:""}).name),phone:g.phone,studentIds:g.ids,code:keep&&g.nid?g.nid:genCode()})),...tch.map(t=>({role:"teacher",name:t.name,phone:t.phone,studentIds:[],code:keep&&validNid(t.nid)?normNid(t.nid):genCode()}))];
+  m.querySelector("#bkGo").onclick=async e=>{ e.target.disabled=true; const keep=m.querySelector("#bkN").checked; const all=[...(m.querySelector("#bkP").checked?[...groups.values()]:[]).map(g=>({role:"parent",name:g.name||("ولي أمر "+(S.students.find(x=>x.id===g.ids[0])||{name:""}).name),phone:g.phone,studentIds:g.ids,code:keep&&g.nid?g.nid:genCode()})),...tch.map(t=>({role:"teacher",name:t.name,phone:t.phone,studentIds:[],code:keep&&validNid(t.nid)?normNid(t.nid):genCode()}))];
+    if(!all.length){ m.querySelector("#bkM").textContent="لا يوجد ما يُنشأ — اختر إنشاء حسابات أولياء الأمور أو أضف معلمين بجوالات."; e.target.disabled=false; return; }
     let n=0; for(const x of all){ const a={...x,id:"a"+intlPhone(x.phone),programs:[],status:"active",canChange:true,verified:false,createdAt:new Date().toISOString(),log:[{at:new Date().toISOString(),by:admMe(),what:"إنشاء الحساب (دفعة واحدة)"}]}; try{ await S.db.doc("accts/"+a.id).set(a); n++; }catch(err){} m.querySelector("#bkM").textContent=`${n} / ${all.length}`; }
     toast(`أُنشئ ${n} حساب`); m.remove(); maybeSync(); render(); }; }
 function admAccounts(el){ const tab=S.acTab||"reg"; const reqs=(S.acctReqs||[]).filter(r=>r.kind==="forgot"||r.done);
@@ -16304,7 +16307,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="191";
+const PLAT_VER="192";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
