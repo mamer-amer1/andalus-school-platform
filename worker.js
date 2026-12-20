@@ -1452,7 +1452,15 @@ async function wpPubDue(env) {
    (the day before is already covered by cvDaily; here: the morning of the visit),
    control tasks ctltask (due 3/1/0 while not done), assigned pln tasks (due 3/1/0),
    and calendar events whose audience includes الإدارة (the morning of the event;
-   tomorrow's agenda is already covered by calendarDigest).
+   tomorrow's agenda is already covered by calendarDigest). Teachers (role
+   teacher/subjsup/staff, leaders excluded) get the same one grouped daily reminder
+   for only what is explicitly assigned to them by exact name: competitions they
+   coach, today's visits they take part in, control/assigned tasks, unsent
+   plan-kind deadlines, and assigned substitute classes. The owner alone also gets
+   one daily problem report (new requests, unanswered parent messages, plans
+   awaiting approval, upcoming competitions with no coach, overdue tasks, visits
+   without a report, expired-but-published competitions/announcements); a clean
+   day sends nothing.
    ===================================================================================== */
 const asstNorm = s => nName(s).replace(/\s+/g, " ");
 const asstIsOwnerName = n => /(^| )محمد الحسيني( |$)|ابو اياد/.test(asstNorm(n));
@@ -1483,12 +1491,19 @@ async function asstDaily(env) {
   const today = todayKSA(), inDays = d => { const x = String(d || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? Math.round((Date.parse(x + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 864e5) : null; };
   const whenAr = n => n === 0 ? "اليوم" : n === 1 ? "غداً" : "بعد " + n + " أيام";
   const people = await asstPeople(env);
-  const [comps, visits, ctasks, ptasks, cal] = await Promise.all([
+  const [comps, visits, ctasks, ptasks, cal, accts, reqs, fam, anns, subs, pcfgDue, pcfgPer] = await Promise.all([
     sbRows(env, "col", ["competitions"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
     sbRows(env, "col", ["cvisit"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
     sbRows(env, "col", ["ctltask"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
     sbRows(env, "col", ["pln"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
-    sbRows(env, "col", ["calendar"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => [])
+    sbRows(env, "col", ["calendar"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
+    sbRows(env, "col", ["accts"], "id,data").then(rs => rs.map(r => r.data || {}).filter(a => a.status === "active" && a.phone && a.name)).catch(() => []),
+    sbRows(env, "col", ["requests"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
+    sbRows(env, "col", ["fammsg"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
+    sbRows(env, "col", ["announcements"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
+    sbRows(env, "col", ["wpsub"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
+    getDoc(env, "pcfg/due").catch(() => null),
+    getDoc(env, "pcfg/periods").catch(() => null)
   ]);
   for (const p of people) {
     if (!p.keys.length) continue; /* no account matched: nothing safe to send to */
@@ -1540,6 +1555,98 @@ async function asstDaily(env) {
       body: shown.join(" • ") + (items.length > shown.length ? " • و" + (items.length - shown.length) + " أخرى في المنصة" : ""),
       url: "#ntf", kind: "task", imp: "high", by: p.asst, exp: addD(today, 3)
     }, { keys: p.keys }).catch(() => {});
+  }
+  /* ---- teachers: one grouped reminder a day, only what is explicitly assigned to
+     that teacher in the data (exact normalized-name match, never a substring guess).
+     The three leaders above already got theirs, so they are excluded here. ---- */
+  const exact = (a, b) => { const x = nName(a), y = nName(b); return !!x && x === y; };
+  const teachers = new Map();
+  for (const a of accts) {
+    if (!["teacher", "subjsup", "staff"].includes(a.role)) continue;
+    if (asstIsOwnerName(a.name) || asstIsAhmedName(a.name) || asstIsDawoodName(a.name)) continue;
+    const k = nName(a.name); if (!k) continue;
+    const g = teachers.get(k) || { name: a.name, keys: [] };
+    g.keys.push(await staffKey(a.phone)); teachers.set(k, g);
+  }
+  for (const g of teachers.values()) {
+    const items = [];
+    for (const c of comps) {
+      if (!c.name || c.published === false || !exact(c.coach, g.name)) continue;
+      const rc = inDays(c.regClose), cd = inDays(c.compDate);
+      if ([7, 3, 1].includes(rc)) items.push("🏆 إغلاق تسجيل «" + c.name + "» " + whenAr(rc) + " (" + String(c.regClose).slice(0, 10) + ")");
+      if ([7, 1].includes(cd)) items.push("🏆 موعد مسابقة «" + c.name + "» " + whenAr(cd) + " (" + String(c.compDate).slice(0, 10) + ")");
+    }
+    for (const v of visits) {
+      if (!v.pub || v.status !== "scheduled" || inDays(v.date) !== 0) continue;
+      if (!(exact(v.teacher, g.name) || (v.visitors || []).some(x => exact(x.name, g.name)))) continue;
+      items.push("👁️ زيارة صفية اليوم: " + (v.teacher || "") + (v.subj ? " • " + v.subj : "") + (v.secLabel ? " • " + v.secLabel : "") + (v.pName ? " • الحصة " + v.pName : ""));
+    }
+    for (const t of ctasks) {
+      if (!t.title || t.status === "done" || !(t.owners || []).some(o => exact(o, g.name))) continue;
+      const n = inDays(t.due);
+      if (n !== null && n <= 3) items.push("🗂️ مهمة كنترول " + (n < 0 ? "متأخرة منذ " + (-n) + " يوم" : n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
+    }
+    for (const t of ptasks) {
+      if (!t.title || !exact(t.teacher, g.name)) continue;
+      if (["approved", "done", "published"].includes(String(t.status || ""))) continue;
+      const n = inDays(t.due);
+      if (n !== null && n <= 3) items.push("🧩 مهمة " + (n < 0 ? "متأخرة منذ " + (-n) + " يوم" : n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
+    }
+    /* plan-kind deadlines (خطة المراجعة / المهام الأدائية): remind before the due date
+       only a teacher who has not sent the current period's plan for review yet */
+    for (const k of PLN_KINDS) {
+      const dd = String((pcfgDue || {})[k] || "").slice(0, 10), n = inDays(dd), cur = ((pcfgPer || {}).cur || {})[k];
+      if (!cur || ![3, 1, 0].includes(n)) continue;
+      const sent = ptasks.some(x => x.kind === k && x.period === cur && exact(x.teacher, g.name) && ["review", "approved", "published"].includes(String(x.status || "")));
+      if (!sent) items.push("📝 " + plnTitle(k) + " لم تُرسل بعد، وموعدها " + whenAr(n) + " (" + dd + ")");
+    }
+    for (const d of subs) {
+      const n = inDays(d.date);
+      if (![0, 1].includes(n)) continue;
+      for (const it of (d.items || [])) if (exact(it.subName || it.sub, g.name))
+        items.push("⏱️ حصة انتظار مسندة إليك " + whenAr(n) + ": الحصة " + ((+it.p || 0) + 1) + (it.s ? " • " + it.s : "") + (it.sec ? " (" + it.sec + ")" : ""));
+    }
+    if (!items.length) continue;
+    const shown = [...new Set(items)].slice(0, 6);
+    await notifyUsers(env, {
+      key: "assttea:" + nName(g.name) + ":" + today,
+      title: "⏰ المساعد الذكي يذكّرك: " + (shown.length === 1 ? "موعد يحتاج انتباهك" : shown.length + " مواعيد ومهام تحتاج انتباهك"),
+      body: shown.join(" • ") + (items.length > shown.length ? " • وأخرى في المنصة" : ""),
+      url: "#ntf", kind: "task", imp: "high", by: "المساعد الذكي", exp: addD(today, 3)
+    }, { keys: [...new Set(g.keys)] }).catch(() => {});
+  }
+  /* ---- owner-only daily problem report: what needs Mohamed's attention, from data the
+     server can actually see. Nothing is sent on a clean day (least annoying). ---- */
+  const owner = people[0];
+  if (owner.keys.length) {
+    const issues = [];
+    const newReq = reqs.filter(x => x.status === "جديد").length;
+    if (newReq) issues.push("📥 " + newReq + " طلب تسجيل جديد بانتظار المعالجة");
+    const famWait = fam.filter(x => { const l = (x.thread || []).slice(-1)[0]; return l && l.from === "fam"; }).length;
+    if (famWait) issues.push("✉️ " + famWait + " رسالة ولي أمر بانتظار الرد");
+    const plnReview = ptasks.filter(x => x.status === "review").length;
+    if (plnReview) issues.push("📝 " + plnReview + " خطة/مهمة بانتظار الاعتماد");
+    const noCoach = comps.filter(c => c.name && c.published !== false && !String(c.coach || "").trim() && ((inDays(c.regClose) ?? -1) >= 0 || (inDays(c.compDate) ?? -1) >= 0));
+    if (noCoach.length) issues.push("🏆 مسابقات قادمة بلا مسؤول مسجل: " + noCoach.slice(0, 3).map(c => "«" + c.name + "»").join("، ") + (noCoach.length > 3 ? " وغيرها" : ""));
+    const ctlLate = ctasks.filter(t => t.title && t.status !== "done" && (inDays(t.due) ?? 0) < 0).length;
+    if (ctlLate) issues.push("🗂️ " + ctlLate + " مهمة كنترول متأخرة غير مكتملة");
+    const plnLate = ptasks.filter(x => x.title && !["approved", "done", "published"].includes(String(x.status || "")) && (inDays(x.due) ?? 0) < 0).length;
+    if (plnLate) issues.push("🧩 " + plnLate + " مهمة مسندة متأخرة غير مكتملة");
+    const cvLate = visits.filter(v => v.pub && v.status !== "cancelled" && inDays(v.date) !== null && inDays(v.date) < 0 && !(v.report && ["submitted", "approved"].includes(v.report.state))).length;
+    if (cvLate) issues.push("👁️ " + cvLate + " زيارة صفية مضت بلا تقرير مرفوع");
+    const compPast = comps.filter(c => c.name && c.published !== false && (inDays(c.compDate) ?? 0) < 0);
+    if (compPast.length) issues.push("📅 مسابقات مضى موعدها وما تزال منشورة: " + compPast.slice(0, 3).map(c => "«" + c.name + "»").join("، ") + (compPast.length > 3 ? " وغيرها" : ""));
+    const annPast = anns.filter(a => !a.sealed && (a.status === "pub" || a.published) && a.end && inDays(a.end) !== null && inDays(a.end) < 0).length;
+    if (annPast) issues.push("📣 " + annPast + " إعلان منشور انتهى تاريخه");
+    if (issues.length) {
+      const shown = issues.slice(0, 6);
+      await notifyUsers(env, {
+        key: "asstprob:owner:" + today,
+        title: "🛠️ بوبو: تقرير مشاكل المنصة اليوم (" + issues.length + ")",
+        body: shown.join(" • ") + (issues.length > shown.length ? " • وأخرى في المنصة" : ""),
+        url: "#ntf", kind: "task", imp: "high", by: "بوبو", exp: addD(today, 3)
+      }, { keys: owner.keys }).catch(() => {});
+    }
   }
 }
 
