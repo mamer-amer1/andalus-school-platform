@@ -1439,6 +1439,110 @@ async function wpPubDue(env) {
     for (const wk of wks) await notifyUsers(env, { key: "wpwa:" + col + ":" + wk, title: "📲 خطط الأسبوع " + wk + " نُشرت — جاهزة لجروبات واتساب", body: "رسائل جاهزة لكل فصل؛ اضغط لفتحها وإرسال كل رسالة لجروب الفصل.", url: "#wp-admin-wa", kind: "admin", exp: addD(todayKSA(), 7) }, { roles: ["adm"] }).catch(() => {});
   }
 }
+
+/* =====================================================================================
+   Assistant introduction + appointment reminders for the owner and the two admins.
+   «بوبو» is the owner's name for the assistant: Mohamed alone is addressed by it; the
+   educational deputy (الأستاذ أحمد العطاس) and the principal (الأستاذ داود) — and everyone
+   else — get «المساعد الذكي». Each of the three is reminded only of his own appointments
+   and tasks (the owner, as platform manager, of everything recorded); no platform secret
+   or private platform information is ever included. One grouped message per person per
+   day at most (the notify key claims once), plus a one-time introduction.
+   Sources: competitions (regClose 7/3/1 days before, compDate 7/1), classroom visits
+   (the day before is already covered by cvDaily; here: the morning of the visit),
+   control tasks ctltask (due 3/1/0 while not done), assigned pln tasks (due 3/1/0),
+   and calendar events whose audience includes الإدارة (the morning of the event;
+   tomorrow's agenda is already covered by calendarDigest).
+   ===================================================================================== */
+const asstNorm = s => nName(s).replace(/\s+/g, " ");
+const asstIsOwnerName = n => /(^| )محمد الحسيني( |$)|ابو اياد/.test(asstNorm(n));
+const asstIsAhmedName = n => asstNorm(n).includes("احمد العطاس");
+const asstIsDawoodName = n => /(^| )داود( |$)/.test(asstNorm(n));
+async function asstPeople(env) {
+  const au = await getDoc(env, "secure/auth").catch(() => null);
+  const admUsers = ((au && au.users) || []).filter(u => u && u.name);
+  const accts = (await sbRows(env, "col", ["accts"], "id,data")).map(r => r.data || {}).filter(a => a.status === "active" && a.phone && a.name);
+  const people = [
+    { id: "owner", label: "أبو إياد", asst: "بوبو", match: asstIsOwnerName, names: [], keys: [] },
+    { id: "ahmed", label: "الأستاذ أحمد", asst: "المساعد الذكي", match: asstIsAhmedName, names: [], keys: [] },
+    { id: "dawood", label: "الأستاذ داود", asst: "المساعد الذكي", match: asstIsDawoodName, names: [], keys: [] }
+  ];
+  for (const p of people) {
+    for (const u of admUsers) if (p.match(u.name)) { p.names.push(u.name); if (u.hash) p.keys.push("adm_" + String(u.hash).slice(0, 20)); }
+    for (const a of accts) if (p.match(a.name) && (p.id !== "dawood" || LEADS.includes(a.role) || LEADS.includes(a.rk))) { p.names.push(a.name); p.keys.push(await staffKey(a.phone)); }
+    p.names = [...new Set(p.names)]; p.keys = [...new Set(p.keys)];
+  }
+  const owner = people[0];
+  if (!owner.keys.length) owner.keys.push("adm_root"); /* the root admin account is Mohamed's */
+  return people;
+}
+const asstMine = (p, name) => { const n = asstNorm(name); return !!n && p.names.some(x => { const m = asstNorm(x); return m && (m === n || m.includes(n) || n.includes(m)); }); };
+async function asstDaily(env) {
+  const hourKSA = new Date(Date.now() + 3 * 36e5).getUTCHours();
+  if (hourKSA < 6) return; /* morning onwards, Riyadh time */
+  const today = todayKSA(), inDays = d => { const x = String(d || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? Math.round((Date.parse(x + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 864e5) : null; };
+  const whenAr = n => n === 0 ? "اليوم" : n === 1 ? "غداً" : "بعد " + n + " أيام";
+  const people = await asstPeople(env);
+  const [comps, visits, ctasks, ptasks, cal] = await Promise.all([
+    sbRows(env, "col", ["competitions"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
+    sbRows(env, "col", ["cvisit"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
+    sbRows(env, "col", ["ctltask"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
+    sbRows(env, "col", ["pln"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => []),
+    sbRows(env, "col", ["calendar"], "id,data").then(rs => rs.map(r => ({ id: r.id, ...(r.data || {}) }))).catch(() => [])
+  ]);
+  for (const p of people) {
+    if (!p.keys.length) continue; /* no account matched: nothing safe to send to */
+    /* one-time introduction, in the assistant name this person is addressed by */
+    await notifyUsers(env, {
+      key: "asstintro:v1:" + p.id,
+      title: "👋 السلام عليكم " + p.label + "، معك " + p.asst,
+      body: "من اليوم أنا مساعدك الشخصي في منصة المراكز التنافسية" + (p.id === "owner" ? "" : "، بتكليف من أبو إياد") + ". هذكّرك بمواعيدك ومهامك في المنصة: المسابقات والتسجيل والاختبارات، الزيارات الصفية، أعمال الكنترول، وكل مهمة مسجلة تخصك — قبل موعدها بوقت كافٍ ومن غير إزعاج. وأي استفسار عن مهامك ومواعيدك، اسألني هنا وأساعدك فيها.",
+      url: "#ntf", kind: "info", imp: "high", by: p.asst, exp: addD(today, 30)
+    }, { keys: p.keys }).catch(() => {});
+    /* today's grouped reminders: only this person's own items (the owner: everything) */
+    const items = [];
+    for (const c of comps) {
+      if (!c.name || c.published === false) continue;
+      if (!(p.id === "owner" || asstMine(p, c.coach))) continue;
+      const rc = inDays(c.regClose), cd = inDays(c.compDate);
+      if ([7, 3, 1].includes(rc)) items.push("🏆 إغلاق تسجيل «" + c.name + "» " + whenAr(rc) + " (" + String(c.regClose).slice(0, 10) + ")");
+      if ([7, 1].includes(cd)) items.push("🏆 موعد مسابقة «" + c.name + "» " + whenAr(cd) + " (" + String(c.compDate).slice(0, 10) + ")");
+    }
+    for (const v of visits) {
+      if (!v.pub || v.status !== "scheduled" || inDays(v.date) !== 0) continue;
+      const mine = asstMine(p, v.teacher) || (v.visitors || []).some(x => asstMine(p, x.name));
+      if (!(p.id === "owner" || mine)) continue;
+      items.push("👁️ زيارة صفية اليوم: " + (v.teacher || "") + (v.subj ? " • " + v.subj : "") + (v.secLabel ? " • " + v.secLabel : "") + (v.pName ? " • الحصة " + v.pName : ""));
+    }
+    for (const t of ctasks) {
+      if (!t.title || t.status === "done") continue;
+      if (!(p.id === "owner" || (t.owners || []).some(o => asstMine(p, o)))) continue;
+      const n = inDays(t.due);
+      if ([3, 1, 0].includes(n)) items.push("🗂️ مهمة كنترول " + (n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
+    }
+    for (const t of ptasks) {
+      if (!t.title || !asstMine(p, t.teacher)) continue;
+      if (["approved", "done"].includes(String(t.status || ""))) continue;
+      const n = inDays(t.due);
+      if ([3, 1, 0].includes(n)) items.push("🧩 مهمة " + (n === 0 ? "تستحق اليوم" : "تستحق " + whenAr(n)) + ": " + String(t.title).slice(0, 80));
+    }
+    for (const e of cal) {
+      if (!e.title || e.sealed || e.published === false || inDays(e.start) !== 0) continue;
+      const aud = (e.aud || []).map(a => AUD_ROLE[a]).filter(Boolean);
+      if (!(p.id === "owner" || aud.includes("adm"))) continue;
+      items.push("📆 موعد اليوم: " + String(e.title).slice(0, 80) + (e.time ? " • " + e.time : ""));
+    }
+    if (!items.length) continue;
+    const shown = items.slice(0, 6);
+    await notifyUsers(env, {
+      key: "asstrem:" + p.id + ":" + today,
+      title: "⏰ " + p.asst + " يذكّرك: " + (items.length === 1 ? "موعد يحتاج انتباهك" : items.length + " مواعيد ومهام تحتاج انتباهك"),
+      body: shown.join(" • ") + (items.length > shown.length ? " • و" + (items.length - shown.length) + " أخرى في المنصة" : ""),
+      url: "#ntf", kind: "task", imp: "high", by: p.asst, exp: addD(today, 3)
+    }, { keys: p.keys }).catch(() => {});
+  }
+}
+
 async function runQueue(env) {
   await calendarDigest(env).catch(() => {});
   await cvDaily(env).catch(() => {});
@@ -1450,6 +1554,7 @@ async function runQueue(env) {
   await wpPubDue(env).catch(() => {});
   await plnDue(env).catch(() => {});
   await plnLateDaily(env).catch(() => {});
+  await asstDaily(env).catch(() => {});
   const rows = JSON.parse(await exRaw(env, "col=eq.ntflog&data->>state=eq.scheduled&select=id,data"));
   for (const r of rows) { const d = r.data || {}; if (d.state !== "scheduled" || !d.at || Date.parse(d.at) > Date.now()) continue;
     await upsert(env, [{ id: r.id, col: "ntflog", data: { ...d, state: "sending" }, updated_at: new Date().toISOString() }]);
