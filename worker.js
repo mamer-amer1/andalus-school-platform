@@ -2799,6 +2799,43 @@ async function stuwPut(env, op, now) {
   if (await d1On(env)) { await env.DB.prepare("INSERT OR REPLACE INTO app_docs (id, col, data, updated_at) SELECT 'students/' || substr(id, ?), 'students', data, updated_at FROM app_docs WHERE col = 'stubak' AND id LIKE ?").bind(stuwPre(op).length + 1, stuwPre(op) + "%").run(); return; }
   const rows = (await sbRows(env, "col", ["stubak"], "id,data,updated_at")).filter(r => r.id.startsWith(stuwPre(op))); for (let i = 0; i < rows.length; i += 100) await upsert(env, rows.slice(i, i + 100).map(r => ({ id: "students/" + r.id.slice(stuwPre(op).length), col: "students", data: r.data || {}, updated_at: r.updated_at || now })));
 }
+/* ---- «إرجاع تسجيل المسابقات» من نسخة محفوظة: matches each backed-up student that was registered in competitions to the student now in the list (ID number first, then the same name, then a close name),
+   shows the plan, and on approval ONLY adds the competition ids (and fills still-empty registration fields) — names, IDs, classes and phones of the current list are never changed ===== */
+const STUW_FILL = ["email", "semail", "sphone", "school", "dept", "level", "results", "relation"];
+async function stuwBackRows(env, op) {
+  if (await d1On(env)) { const r = await env.DB.prepare("SELECT id, data FROM app_docs WHERE col = 'stubak' AND id LIKE ?").bind(stuwPre(op) + "%").all(); return (r.results || []).map(x => { let d = {}; try { d = JSON.parse(x.data); } catch (e) {} return { id: x.id.slice(stuwPre(op).length), data: d }; }); }
+  return (await sbRows(env, "col", ["stubak"], "id,data")).filter(r => r.id.startsWith(stuwPre(op))).map(r => ({ id: r.id.slice(stuwPre(op).length), data: r.data || {} }));
+}
+async function stuwCurRows(env) {
+  if (await d1On(env)) { const r = await env.DB.prepare("SELECT id, data FROM app_docs WHERE col = 'students'").all(); return (r.results || []).map(x => { let d = {}; try { d = JSON.parse(x.data); } catch (e) {} return { id: x.id.slice(9), data: d }; }); }
+  return (await sbRows(env, "col", ["students"], "id,data")).map(r => ({ id: r.id.slice(9), data: r.data || {} }));
+}
+const STUW_STOP = new Set(["بن", "ابن", "ابو", "ال"]);
+const stuwToks = s => dupKey(s).replace(/(^| )عبد /g, "$1عبد").split(" ").filter(w => w && !STUW_STOP.has(w)).map(w => w.replace(/^ال(?=..)/, ""));
+function stuwPlan(backRows, curRows) {
+  const cur = curRows.map(r => { const raw = { ...(r.data || {}), id: r.id }; const e = dupEff(raw); return { sid: r.id, raw, e, t: stuwToks(e.name), g: gradeNo(e.grade), ph: [intlPhone(e.phone), intlPhone(e.phone2)].filter(x => x && x.length >= 12) }; }).filter(c => c.raw.status !== "deleted" && c.e.name);
+  const byNid = new Map(); cur.forEach(c => { if (c.e.nidOk) { if (!byNid.has(c.e.nid)) byNid.set(c.e.nid, []); byNid.get(c.e.nid).push(c); } });
+  const sure = [], review = [], none = [];
+  for (const br of backRows) {
+    const raw = { ...(br.data || {}), id: br.id }; const e = dupEff(raw); if (!e.comps.length || (!e.name && !e.nidOk)) continue;
+    const t = stuwToks(e.name), g = gradeNo(e.grade), ph = [intlPhone(e.phone), intlPhone(e.phone2)].filter(x => x && x.length >= 12);
+    const info = { bid: br.id, bname: e.name || e.nid, bgrade: e.grade, bcls: e.cls, comps: e.comps };
+    let hit = null, how = "";
+    if (e.nidOk) { const L = byNid.get(e.nid) || []; if (L.length === 1) { hit = L[0]; how = "الهوية"; } }
+    if (!hit && t.length) {
+      const exact = cur.filter(c => c.t.length && c.t.join(" ") === t.join(" ") && (!g || !c.g || c.g === g));
+      if (exact.length === 1) { hit = exact[0]; how = "الاسم"; }
+      else if (!exact.length) {
+        const ends = cur.filter(c => c.t.length > 1 && t.length > 1 && c.t[0] === t[0] && c.t[c.t.length - 1] === t[t.length - 1] && (!g || !c.g || c.g === g));
+        const byPh = ends.filter(c => c.ph.some(p => ph.includes(p)));
+        if (byPh.length === 1) { hit = byPh[0]; how = "الجوال والاسم"; }
+        else if (ends.length) { review.push({ ...info, cands: ends.slice(0, 3).map(c => ({ sid: c.sid, name: c.e.name, grade: c.e.grade, cls: c.e.cls })) }); continue; }
+      } else { review.push({ ...info, cands: exact.slice(0, 3).map(c => ({ sid: c.sid, name: c.e.name, grade: c.e.grade, cls: c.e.cls })) }); continue; }
+    }
+    if (hit) sure.push({ ...info, sid: hit.sid, sname: hit.e.name, sgrade: hit.e.grade, scls: hit.e.cls, how }); else none.push(info);
+  }
+  return { sure, review, none };
+}
 async function handleStuWipe(req, env, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   if (!u.tok || u.tok.r !== "admin" || u.level < LV.admin) return bad("forbidden", 403);
@@ -2842,6 +2879,28 @@ async function handleStuWipe(req, env, p) {
     if (c < n || bn < n) { await stuwDropBak(env, op).catch(() => {}); return json({ error: "backupFailed" }, 500); } await putMeta({ id: op, at: now, by, n: bn, status: "fix", note: "نسخة قبل إصلاح الأعمدة المزاحة" }); return json({ ok: true, op, n: bn });
   }
   if (p === "/api/stuwipe/fixend") { const op = opOf(); const m = op ? await getDoc(env, "stubakmeta/" + op) : null; if (!m) return json({ error: "noOp" }, 404); await putMeta({ ...m, status: "fixed", fixed: +b.fixed || 0, endAt: now }); return json({ ok: true }); }
+  if (p === "/api/stuwipe/relinkscan") {
+    const op = opOf(); const meta = op ? await getDoc(env, "stubakmeta/" + op) : null; if (!meta) return json({ error: "noOp" }, 404);
+    const back = await stuwBackRows(env, op); if (!back.length) return json({ error: "noBackup" }, 404);
+    const cur = await stuwCurRows(env); const P = stuwPlan(back, cur);
+    return json({ ok: true, backupN: back.length, current: cur.length, withComps: P.sure.length + P.review.length + P.none.length, ...P });
+  }
+  if (p === "/api/stuwipe/relinkrun") {
+    const op = opOf(); const meta = op ? await getDoc(env, "stubakmeta/" + op) : null; if (!meta) return json({ error: "noOp" }, 404);
+    const pairs = Array.isArray(b.pairs) ? b.pairs.filter(x => Array.isArray(x) && x[0] && x[1]).slice(0, 2000) : []; if (!pairs.length) return bad("pairs", 400);
+    const allow = Array.isArray(b.comps) ? new Set(b.comps.map(String)) : null;
+    const back = new Map((await stuwBackRows(env, op)).map(r => [r.id, r.data])); const curRows = await stuwCurRows(env); const cur = new Map(curRows.map(r => [r.id, r.data]));
+    const add = new Map();      /* sid → merged competitions / fields from every backed-up record paired with it */
+    for (const [bid, sid] of pairs) { const bd = back.get(String(bid)), cd = cur.get(String(sid)); if (!bd || !cd) continue; const e = dupEff({ ...bd, id: String(bid) }); const a = add.get(String(sid)) || { comps: [], f: {}, top: null }; e.comps.forEach(c => { if ((!allow || allow.has(String(c))) && !a.comps.includes(c)) a.comps.push(c); }); STUW_FILL.forEach(k => { if (e[k] && !a.f[k]) a.f[k] = e[k]; }); if (e.top && !a.top) a.top = e.top; add.set(String(sid), a); }
+    const safe = stuwId(); const nCur = curRows.length; const c = await stuwCopy(env, safe, now); const sn = await stuwBackCount(env, safe);
+    if (c < nCur || sn < nCur) { await stuwDropBak(env, safe).catch(() => {}); return json({ error: "backupFailed" }, 500); }
+    await putMeta({ id: safe, at: now, by, n: sn, status: "deleted", note: "نسخة تلقائية قبل إرجاع تسجيل المسابقات" });
+    const out = []; let regs = 0;
+    for (const [sid, a] of add) { const cd = cur.get(sid); const comps = [...new Set([...(Array.isArray(cd.comps) ? cd.comps : []), ...a.comps])]; const nd = { ...cd, comps }; STUW_FILL.forEach(k => { if (a.f[k] && !String(cd[k] || "").trim()) nd[k] = a.f[k]; }); if (a.top && !cd.top) nd.top = a.top;
+      const added = comps.length - (Array.isArray(cd.comps) ? cd.comps.length : 0); if (added <= 0 && JSON.stringify(nd) === JSON.stringify(cd)) continue; regs += Math.max(0, added); nd.relinked = { at: now, op, by }; out.push({ id: "students/" + sid, col: "students", data: nd, updated_at: new Date().toISOString() }); }
+    for (let i = 0; i < out.length; i += 100) await upsert(env, out.slice(i, i + 100));
+    return json({ ok: true, students: out.length, registrations: regs, safe });
+  }
   if (p === "/api/stuwipe/dropbak") { if (b.confirm !== "حذف النسخة") return bad("confirm", 400); const op = opOf(); if (!op) return bad("op", 400); await stuwDropBak(env, op); await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent("stubakmeta/" + op)}`, { method: "DELETE" }); return json({ ok: true }); }
   return bad("unknown", 404);
 }
