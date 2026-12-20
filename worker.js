@@ -3,7 +3,7 @@
 // Secrets (Cloudflare → Settings → Variables and Secrets): SUPABASE_SECRET, ADMIN_PASSWORD, STAFF_PASSWORD
 // Plain var (wrangler.jsonc): SUPABASE_URL
 
-const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"]];
+const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
 /* «شطرنج أندلس» lives under chess/… with the rules it had on Claude ("owner" → platform admin). */
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
@@ -2845,6 +2845,64 @@ async function handleStuWipe(req, env, p) {
   if (p === "/api/stuwipe/dropbak") { if (b.confirm !== "حذف النسخة") return bad("confirm", 400); const op = opOf(); if (!op) return bad("op", 400); await stuwDropBak(env, op); await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent("stubakmeta/" + op)}`, { method: "DELETE" }); return json({ ok: true }); }
   return bad("unknown", 404);
 }
+/* ===== «حذف كل حسابات أولياء الأمور» (الإدارة فقط): the accounts whose role is parent are first copied whole to a backup (accbak/<op>/<id>), counted and checked, and only then exactly those
+   accounts are removed. The backup can be restored (the current parent accounts are backed up first) or deleted. Students, teachers' and administration accounts, messages and every other record stay as they are. ===== */
+const ACCW_OK = "حذف كل أولياء الأمور", ACCW_RS = "استرجاع";
+const accwPre = op => "accbak/" + op + "/";
+const ACCW_WHERE = "col = 'accts' AND json_extract(data, '$.role') = 'parent'";
+async function accwRows(env, cols) { return (await sbRows(env, "col", ["accts"], cols)).filter(r => ((r.data || {}).role) === "parent"); }
+async function accwCount(env) { if (await d1On(env)) { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM app_docs WHERE " + ACCW_WHERE).first(); return +(r && r.n) || 0; } return (await accwRows(env, "id,data")).length; }
+async function accwBackCount(env, op) { if (await d1On(env)) { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM app_docs WHERE col = 'accbak' AND id LIKE ?").bind(accwPre(op) + "%").first(); return +(r && r.n) || 0; } return (await sbRows(env, "col", ["accbak"], "id")).filter(r => r.id.startsWith(accwPre(op))).length; }
+async function accwCopy(env, op, now) {
+  if (await d1On(env)) { await env.DB.prepare("INSERT OR REPLACE INTO app_docs (id, col, data, updated_at) SELECT ? || substr(id, 7), 'accbak', data, updated_at FROM app_docs WHERE " + ACCW_WHERE).bind(accwPre(op)).run(); return accwBackCount(env, op); }
+  const rows = await accwRows(env, "id,data,updated_at"); for (let i = 0; i < rows.length; i += 100) await upsert(env, rows.slice(i, i + 100).map(r => ({ id: accwPre(op) + r.id.slice(6), col: "accbak", data: r.data || {}, updated_at: r.updated_at || now }))); return rows.length;
+}
+async function accwRemoveBacked(env, op) {
+  if (await d1On(env)) { await env.DB.prepare("DELETE FROM app_docs WHERE col = 'accts' AND id IN (SELECT 'accts/' || substr(id, ?) FROM app_docs WHERE col = 'accbak' AND id LIKE ?)").bind(accwPre(op).length + 1, accwPre(op) + "%").run(); return; }
+  const ids = (await sbRows(env, "col", ["accbak"], "id")).filter(r => r.id.startsWith(accwPre(op))).map(r => "accts/" + r.id.slice(accwPre(op).length)); await dupDel(env, ids);
+}
+async function accwDropBak(env, op) {
+  if (await d1On(env)) { await env.DB.prepare("DELETE FROM app_docs WHERE col = 'accbak' AND id LIKE ?").bind(accwPre(op) + "%").run(); return; }
+  await dupDel(env, (await sbRows(env, "col", ["accbak"], "id")).filter(r => r.id.startsWith(accwPre(op))).map(r => r.id));
+}
+async function accwPut(env, op, now) {
+  if (await d1On(env)) { await env.DB.prepare("INSERT OR REPLACE INTO app_docs (id, col, data, updated_at) SELECT 'accts/' || substr(id, ?), 'accts', data, updated_at FROM app_docs WHERE col = 'accbak' AND id LIKE ?").bind(accwPre(op).length + 1, accwPre(op) + "%").run(); return; }
+  const rows = (await sbRows(env, "col", ["accbak"], "id,data,updated_at")).filter(r => r.id.startsWith(accwPre(op))); for (let i = 0; i < rows.length; i += 100) await upsert(env, rows.slice(i, i + 100).map(r => ({ id: "accts/" + r.id.slice(accwPre(op).length), col: "accts", data: r.data || {}, updated_at: r.updated_at || now })));
+}
+async function handleAccWipe(req, env, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  if (!u.tok || u.tok.r !== "admin" || u.level < LV.admin) return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({})); const by = (u.tok && u.tok.n) || "الإدارة"; const now = new Date().toISOString();
+  const metaOf = async () => (await sbRows(env, "col", ["accbakmeta"], "id,data")).map(r => ({ ...(r.data || {}), id: r.id.split("/").pop() })).sort((a, c) => String(c.at).localeCompare(String(a.at))).slice(0, 30);
+  const putMeta = m => upsert(env, [{ id: "accbakmeta/" + m.id, col: "accbakmeta", data: m, updated_at: new Date().toISOString() }]);
+  const opOf = () => String(b.op || "").replace(/[^A-Za-z0-9]/g, "");
+  if (p === "/api/accwipe/info") {
+    const n = await accwCount(env); let linked = 0, active = 0;
+    if (n) { const rows = await accwRows(env, "id,data"); rows.forEach(r => { const d = r.data || {}; if ((d.studentIds || []).length) linked++; if (d.status === "active") active++; }); }
+    return json({ ok: true, n, active, linked, backups: await metaOf() });
+  }
+  if (p === "/api/accwipe/run") {
+    if (b.confirm !== ACCW_OK) return bad("confirm", 400);
+    const n = await accwCount(env); if (!n) return json({ error: "empty" }, 409);
+    const op = stuwId(); const c = await accwCopy(env, op, now); const bn = await accwBackCount(env, op);
+    if (c < n || bn < n) { await accwDropBak(env, op).catch(() => {}); return json({ error: "backupFailed", n, saved: bn }, 500); }
+    await putMeta({ id: op, at: now, by, n: bn, status: "deleted" });
+    await accwRemoveBacked(env, op); const left = await accwCount(env);
+    return json({ ok: true, op, n: bn, left });
+  }
+  if (p === "/api/accwipe/restore") {
+    if (b.confirm !== ACCW_RS) return bad("confirm", 400);
+    const op = opOf(); const meta = op ? await getDoc(env, "accbakmeta/" + op) : null; if (!meta) return json({ error: "noOp" }, 404);
+    const nb = await accwBackCount(env, op); if (!nb) return json({ error: "noBackup" }, 404);
+    let safe = ""; const cur = await accwCount(env);
+    if (cur) { safe = stuwId(); const c = await accwCopy(env, safe, now); const sn = await accwBackCount(env, safe); if (c < cur || sn < cur) { await accwDropBak(env, safe).catch(() => {}); return json({ error: "backupFailed" }, 500); } await putMeta({ id: safe, at: now, by, n: sn, status: "deleted", note: "نسخة تلقائية للحسابات الحالية قبل الاسترجاع" }); await accwRemoveBacked(env, safe); }
+    await accwPut(env, op, now); const got = await accwCount(env);
+    if (got < nb) return json({ error: "restoreIncomplete", got, expected: nb, safe }, 500);
+    await putMeta({ ...meta, status: "restored", restoredAt: now, restoredBy: by, safe }); return json({ ok: true, restored: nb, safe, n: got });
+  }
+  if (p === "/api/accwipe/dropbak") { if (b.confirm !== "حذف النسخة") return bad("confirm", 400); const op = opOf(); if (!op) return bad("op", 400); await accwDropBak(env, op); await sb(env, `/rest/v1/app_docs?id=eq.${encodeURIComponent("accbakmeta/" + op)}`, { method: "DELETE" }); return json({ ok: true }); }
+  return bad("unknown", 404);
+}
 async function handleDup(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   if (!u.tok || u.tok.r !== "admin" || u.level < LV.admin) return bad("forbidden", 403);
@@ -5138,6 +5196,8 @@ export default {
         if (p === "/api/ai") return await handleAI(req, env);
         if (p.startsWith("/api/dup/")) return await handleDup(req, env, ctx, p);
       if (p.startsWith("/api/stuwipe/")) return await handleStuWipe(req, env, p);
+      if (p.startsWith("/api/accwipe/")) return await handleAccWipe(req, env, p);
+  if (p.startsWith("/api/accwipe/")) return await handleAccWipe(req, env, p);
         if (p.startsWith("/api/cv/")) return await handleCV(req, env, ctx, p);
         if (p.startsWith("/api/ex/")) return await handleEX(req, env, ctx, p);
         if (p.startsWith("/api/ss/")) return await handleSS(req, env, ctx, p);
