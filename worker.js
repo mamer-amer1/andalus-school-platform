@@ -1262,7 +1262,7 @@ async function notifyUsers0(env, msg, to) {
   /* 1) the in-platform notification centre (works even without phone notifications) */
   for (let i = 0; i < keys.length; i += 60) {
     const part = keys.slice(i, i + 60); const cur = new Map((await sbRows(env, "id", part.map(k => "ntf/" + k), "id,data")).map(r => [r.id, r.data || {}]));
-    await upsert(env, part.map(k => { const d = cur.get("ntf/" + k) || {}; const items = [item, ...(d.items || []).filter(x => x.id !== item.id && x.exp && !(x.exp < todayKSA()))].slice(0, 120); return { id: "ntf/" + k, col: "ntf", data: { items, updatedAt: now }, updated_at: now }; }));
+    await upsert(env, part.map(k => { const d = cur.get("ntf/" + k) || {}; const items = [item, ...(d.items || []).filter(x => x.id !== item.id && !x.del && x.exp && !(x.exp < todayKSA()))].slice(0, 120); return { id: "ntf/" + k, col: "ntf", data: { items, updatedAt: now }, updated_at: now }; }));
   }
   /* 2) phones / browsers that turned notifications on */
   let pushed = 0, failed = 0;
