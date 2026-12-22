@@ -2676,7 +2676,10 @@ async function noticePdf(html,extraCss,opt){ try{ for(const k of ["h","sq"]){ co
     const slices=[]; const FULL=opt.brand?Math.floor(PH/k):0;
     /* a document made of parts (<div class="nt-pb">) is drawn one part per page: a part that is a little taller than the page is scaled down to fit it (never cut, never left as a stub page);
        a really long part (a long table) is split by the normal planner */
-    if(forced.length&&opt.parts!==false){ const Bd=[0,...forced.filter(x=>x>0&&x<H),H]; for(let i=0;i<Bd.length-1;i++){ const b0=Bd[i+1]; const a0=i?snapA(Bd[i],b0):Bd[i]; if(b0-a0<6) continue; if(b0-a0<=(pageH+2*PAD)*1.28) slices.push([a0,b0,null,Math.min(1,pageH/(b0-a0))]); else ntPlan(slices,geo,b0,pageH,[],breaks,a0,snapC); } if(!slices.length) slices.push([0,H]); }
+    /* where a part really starts is read off the RENDERED picture: the measured start drifts a few pixels per part (a long table adds up), and by the 7th or 8th committee a cut fell inside the next title —
+       so each boundary is looked for near where the previous one turned out to be: a clear band of white rows with a title-sized block of ink right under it, and the cut goes through the middle of that band */
+    const refB=e=>{ try{ const y0=Math.max(0,Math.floor(e)-45), y1=Math.min(Math.floor(H),Math.floor(e)+90), bh=y1-y0; if(bh<40) return e; const rows=bandOf(y0,bh); let best=null, r=0; while(r<bh){ if(rows[r]){ r++; continue; } const r0=r; while(r<bh&&!rows[r]) r++; if(r-r0>=5&&r<bh){ let q=r, gap=0, last=r; while(q<bh){ if(rows[q]){ last=q; gap=0; } else if(++gap>=5) break; q++; } if(last-r+1>=20){ const c=y0+Math.floor((r0+r-1)/2)+1, d=Math.abs(c-e); if(d<=32&&(!best||d<best.d)) best={c,d}; } } } if(best) return best.c; }catch(x){} return e; };
+    if(forced.length&&opt.parts!==false){ const sk=window.__ntSkew||0; const Bm=[0,...forced.filter(x=>x>0&&x<H).map((x,i)=>x+sk*(i+1)),H]; const Bd=[0]; let dr=0; for(let i=1;i<Bm.length-1;i++){ const r=refB(Bm[i]+dr); dr=r-Bm[i]; Bd.push(r); } Bd.push(H); for(let i=0;i<Bd.length-1;i++){ const b0=Bd[i+1]; const a0=i?snapA(Bd[i],b0):Bd[i]; if(b0-a0<6) continue; if(b0-a0<=(pageH+2*PAD)*1.28) slices.push([a0,b0,null,Math.min(1,pageH/(b0-a0))]); else ntPlan(slices,geo,b0,pageH,[],breaks,a0,snapC); } if(!slices.length) slices.push([0,H]); }
     else if(!forced.length&&(opt.onePage||H<=pageH*(opt.brand?1:1.12))) slices.push([0,H]); else ntPlan(slices,geo,H,pageH,forced,breaks,0,snapC);
     /* the school's identity on EVERY page: the logo and name on top, a faint logo watermark, the page number below */
     let LG=null, EM=null; if(opt.brand){ try{ LG=new Image(); LG.src=await ntDataURL(typeof logoSrcReady==="function"?await logoSrcReady("h"):LOGO_FB); await LG.decode(); }catch(e){ LG=null; } try{ EM=new Image(); EM.src=LOGO_EMB; await EM.decode(); }catch(e){ EM=null; } }
@@ -16519,7 +16522,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="201";
+const PLAT_VER="202";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
