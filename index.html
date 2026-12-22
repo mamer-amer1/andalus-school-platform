@@ -189,9 +189,9 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
   let firstFlush = true;
 
   /* ---- batching: all reads in the same moment go out as ONE request ---- */
-  let pend = null; const qCache = new Map(); let qTok = null;
+  let pend = null; const qCache = new Map(); let qTok = null; let flushChain = Promise.resolve();
   function queue(kind, key){
-    if(!pend){ pend = { docs:new Map(), cols:new Map() }; setTimeout(flush, 0); }
+    if(!pend){ pend = { docs:new Map(), cols:new Map() }; setTimeout(() => { flushChain = flushChain.then(flush, flush); }, 0); }
     const m = pend[kind];
     return new Promise((res, rej) => { if(!m.has(key)) m.set(key, []); m.get(key).push({res, rej}); });
   }
@@ -283,14 +283,16 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
      A refused read ends that listener once (as before); a passing network hiccup is ignored after the
      first load, so open windows (plan previews, editors) are never rebuilt or closed by a background refresh. */
   function live(get, cb, errCb){
-    let active = true, last, delivered = false, failedFirst = false;
+    let active = true, last, delivered = false, failedFirst = false, seq = 0;
     const stop = () => { active = false; listeners.delete(run); };
     const run = async () => {
       if(!active) return;
-      try{ const s = await get(); const sig = JSON.stringify(s.docs ? s.docs.map(d=>[d.id,d.data()]) : [s.exists, s.data()]);
+      const my = ++seq;
+      try{ const s = await get(); if(my !== seq) return;   /* a newer read already started: this older answer must not overwrite it */
+        const sig = JSON.stringify(s.docs ? s.docs.map(d=>[d.id,d.data()]) : [s.exists, s.data()]);
         delivered = true; if(sig !== last){ last = sig; if(active) cb(s); } }
       catch(e){
-        if(!active) return;
+        if(!active || my !== seq) return;
         if(e && (e.code === "permission-denied" || e.status === 403)){ stop(); if(errCb) errCb(e); return; }
         if(!delivered && !failedFirst){ failedFirst = true; if(errCb) errCb(e); }
       }
@@ -18711,6 +18713,7 @@ function render(){ if(S.ttHost&&!isWp()&&wpTTDraw()) return; if(!isWp()) return;
   if(isSubsR(r)){ subsShell(); if(S.raw&&S.modeReady){ const w=wantMode(r); if(w!==S.mode) switchMode(w); } modeLook(); if(r==="subs") renderTeacherSubs(); else renderSubsAdmin(); return; }
   shell(); permTabs(); $$(".wp-tabs a").forEach(a=>a.classList.toggle("on",r===a.dataset.nav||r.startsWith(a.dataset.nav+"-")));
   if(S.raw&&S.modeReady){ const w=wantMode(r); if(w!==S.mode) switchMode(w); }
+  ensurePlanSubs();
   modeLook();
   const sxl=document.getElementById("wpSSTab"); if(sxl) sxl.hidden=!(S.canEdit||isSS()||(adminUser()&&adminUser().role==="admin"));
   if(r==="teacher") renderTeacher(); else if(r==="ss") renderSS(); else if(r.startsWith("admin")) renderAdmin(r.split("-")[1]||"dash"); else renderHome();
@@ -20213,7 +20216,7 @@ function mdb(raw,m){ const pre=m==="r"?"r":""; const P=p=>pre&&/^wp/.test(p)?pre
   return {mode:m,doc:p=>wrap(raw.doc(P(p))),collection:p=>wrap(raw.collection(P(p)))}; }
 function switchMode(m){ S.mode=m; S.gen=(S.gen||0)+1; (S.unsubs||[]).forEach(u=>{ try{ u(); }catch(e){} }); S.unsubs=[];
   [S.unMy,S.unIb].forEach(u=>{ try{ u&&u(); }catch(e){} }); S.unMy=null; S.unIb=null;
-  Object.assign(S,{subs:{},subcfg:{},inbox:[],swaps:{},subPend:{},cfg:{},cfgExists:false,tt:{},weeks:{},pubs:{},teachers:[],tdocs:[],myDocs:[],myLoaded:false,log:[],loaded:{},me:null,subPub:{},admWk:null});
+  Object.assign(S,{subs:{},subcfg:{},inbox:[],swaps:{},subPend:{},cfg:{},cfgExists:false,tt:{},weeks:{},pubs:{},teachers:[],tdocs:[],myDocs:[],myLoaded:false,log:[],loaded:{},me:null,subPub:{},admWk:null,fullSub:false,ssSub:false});
   if(!S.raw){ S.loaded.boot=true; S.loaded.pubs=true; return; }
   S.db=mdb(S.raw,m); subscribeAll(); }
 function modeLook(){ const box=document.querySelector(".wpx"); if(box) box.classList.toggle("remote",S.mode==="r"); const tag=document.getElementById("wpModeTag"); if(tag){ tag.hidden=S.mode!=="r"; tag.textContent="💻 التعليم عن بُعد"; } }
@@ -20427,7 +20430,7 @@ function subscribeAll(){ const db=S.db;
   const me=lsGet("wpMe",null); if(me&&me.tid&&S.uid){ S.me={id:me.tid,name:me.name,ib:me.ib||""}; subMyDocs(); subInbox(); }
   db.doc("wpsubcfg/sup").onSnapshot(d=>{ S.subSupDoc=d.exists?thaw(d.data()):{}; subSupCheck(); rerender(); },()=>{});
   const sup=!S.canEdit&&!!adminUser();
-  if(S.canEdit||sup){
+  if(S.canEdit||sup){ S.fullSub=true;
     if(S.canEdit) db.doc("wpsec/teachers").onSnapshot(d=>{ S.teachers=(d.exists&&thaw(d.data()).items)||[]; S.gotTeachers=true; syncRoster(); rerender(); },()=>{});
     else db.doc("wp/roster").onSnapshot(d=>{ S.teachers=(d.exists&&thaw(d.data()).items)||[]; rerender(); },()=>{});
     db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{});
@@ -20440,9 +20443,24 @@ function subscribeAll(){ const db=S.db;
     }
   } else {
     db.doc("wp/roster").onSnapshot(d=>{ if(!S.canEdit) S.teachers=(d.exists&&thaw(d.data()).items)||[]; rerender(); },()=>{});
-    if(isSS()){ db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{});
+    if(isSS()){ S.ssSub=true; db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{});
       db.collection("wppub").onSnapshot(s=>{ S.pubs={}; s.docs.forEach(d=>{ S.pubs[d.id]=thaw(d.data()); }); S.loaded.pubs=true; rerender(); },()=>{}); }
   } }
+/* the role can become known AFTER boot (signing in from the plan page, a lead session restored late):
+   open the plan subscriptions then, instead of showing an empty plan until a lucky reload */
+function ensurePlanSubs(){ if(!S.db||!S.modeReady) return; const db=S.db; const U=adminUser();
+  if(U&&!S.fullSub){ S.fullSub=true; if(U.role==="admin") S.canEdit=true;
+    if(S.canEdit) db.doc("wpsec/teachers").onSnapshot(d=>{ S.teachers=(d.exists&&thaw(d.data()).items)||[]; S.gotTeachers=true; syncRoster(); rerender(); },()=>{});
+    db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{});
+    db.collection("wppub").onSnapshot(s=>{ S.pubs={}; s.docs.forEach(d=>{ S.pubs[d.id]=thaw(d.data()); }); S.loaded.pubs=true; rerender(); },()=>{});
+    db.doc("wplog/main").onSnapshot(d=>{ S.log=(d.exists&&thaw(d.data()).items)||[]; },()=>{});
+    if(S.canEdit){
+      db.collection("wpsub").onSnapshot(s=>{ const P=S.subPend||{}; const keep={}; Object.keys(P).forEach(k=>{ if(S.subs[k]) keep[k]=S.subs[k]; }); S.subs={}; s.docs.forEach(d=>{ const x=thaw(d.data()); const k=keep[d.id]; S.subs[d.id]=k&&(k.updatedAt||"")>(x.updatedAt||"")?k:x; }); Object.keys(keep).forEach(k=>{ if(!S.subs[k]) S.subs[k]=keep[k]; }); S.loaded.subs=true; rerender(); },()=>{ S.loaded.subs=true; });
+      db.doc("wpsubcfg/main").onSnapshot(d=>{ S.subcfg=d.exists?thaw(d.data()):{}; rerender(); },()=>{});
+      db.collection("wpswap").onSnapshot(s=>{ S.swaps={}; s.docs.forEach(d=>{ S.swaps[d.id]={...thaw(d.data()),id:d.id}; }); rerender(); },()=>{}); } }
+  else if(!U&&isSS()&&!S.ssSub){ S.ssSub=true;
+    db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{});
+    db.collection("wppub").onSnapshot(s=>{ S.pubs={}; s.docs.forEach(d=>{ S.pubs[d.id]=thaw(d.data()); }); S.loaded.pubs=true; rerender(); },()=>{}); } }
 /* مشرف حصص الانتظار: صلاحية مستقلة يمنحها المدير لحساب معلم/إداري، دون صلاحيات الإدارة الكاملة */
 async function pidOfPhone(ph){ const n=String(ph||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g,""); let x=n.startsWith("00")?n.slice(2):n; if(x.startsWith("05")) x="966"+x.slice(1); else if(x.startsWith("5")&&x.length===9) x="966"+x;
   const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("pid|"+x)); return "a_"+[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,"0")).join("").slice(0,24); }
