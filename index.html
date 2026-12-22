@@ -18394,7 +18394,9 @@ function subjAll(){ const m=new Map(); subjStored().forEach(x=>m.set(x.name,x));
 function subjColor(s){ const st=subjStored().find(x=>x.name===s); if(st&&st.color) return st.color; const m=cfg().subjects||{}; if(m[s]) return m[s]; let h=0; for(const ch of String(s)) h=(h*31+ch.charCodeAt(0))>>>0; return SUBJ_COL[h%SUBJ_COL.length]; }
 const sections=()=>Object.values(S.tt).sort((a,b)=>a.grade-b.grade||a.sec-b.sec);
 const secLabel=id=>(S.tt[id]&&S.tt[id].label)||id;
-const tByName=n=>S.teachers.find(t=>nkey(t.name)===nkey(n));
+const tByName=n=>{ const L=S.teachers.filter(t=>nkey(t.name)===nkey(n)); if(L.length<2) return L[0];
+  const act=L.filter(t=>t.active!==false); const pool=act.length?act:L;
+  return pool.find(t=>(S.tdocs||[]).some(d=>d.tid===t.id||(t.aliases||[]).includes(d.tid)))||pool[0]; };
 const weekList=()=>Object.values(S.weeks).sort((a,b)=>b.no-a.no);
 const weekDates=w=>{ const a=D0(w.start); return {from:a,to:addDays(a,4),days:[0,1,2,3,4].map(i=>addDays(a,i))}; };
 const ckey=(wk,sec,d,p)=>`${wk}|${sec}|${d}|${p}`;
@@ -18405,8 +18407,15 @@ const beyondDay=(d,p)=>{ const N=cfg().dayPeriods; return !!(N&&N[d]!=null&&+p>=
 /* all teaching slots of a teacher name */
 function slotsOf(name){ const out=[]; sections().forEach(s=>(s.days||[]).forEach((row,d)=>{ if(notSchoolDay(d)) return; (row||[]).forEach((c,p)=>{ if(c&&!beyondDay(d,p)&&nkey(c.t)===nkey(name)) out.push({sec:s.id,d,p,s:c.s}); }); })); return out; }
 /* latest cell value for teacher id across docs */
-function cellOf(tid,key,docs){ let best=null; (docs||S.tdocs).filter(x=>x.tid===tid).forEach(doc=>{ const c=(doc.cells||{})[key]; if(c&&(!best||String(c.at)>String(best.at))) best={...c,_doc:doc._id}; }); return best; }
-function metaOf(tid,wk,docs){ const m={secs:{},log:{}}; (docs||S.tdocs).filter(x=>x.tid===tid).forEach(doc=>{ const x=(doc.meta||{})[wk]; if(!x) return; ["firstAt","lastAt","submittedAt"].forEach(k=>{ if(x[k]&&(!m[k]||(k==="firstAt"?x[k]<m[k]:x[k]>m[k]))) m[k]=x[k]; }); m.edits=(m.edits||0)+(x.edits||0);
+function docMine(x,tid){ if(x.tid===tid) return true; const t=S.teachers.find(y=>y.id===tid); if(!t) return false;
+  if((t.aliases||[]).includes(x.tid)) return true;
+  if(S.teachers.some(y=>y.id===x.tid&&y.active!==false)) return false;
+  const nm=x.name||""; if(!nm) return false;
+  const act=S.teachers.filter(y=>y.active!==false);
+  const exact=act.filter(y=>nkey(y.name)===nkey(nm)); if(exact.length===1) return exact[0].id===tid;
+  const near=act.filter(y=>nameLike(y.name,nm)); return near.length===1&&near[0].id===tid; }
+function cellOf(tid,key,docs){ let best=null; (docs||S.tdocs).filter(x=>docMine(x,tid)).forEach(doc=>{ const c=(doc.cells||{})[key]; if(c&&(!best||String(c.at)>String(best.at))) best={...c,_doc:doc._id}; }); return best; }
+function metaOf(tid,wk,docs){ const m={secs:{},log:{}}; (docs||S.tdocs).filter(x=>docMine(x,tid)).forEach(doc=>{ const x=(doc.meta||{})[wk]; if(!x) return; ["firstAt","lastAt","submittedAt"].forEach(k=>{ if(x[k]&&(!m[k]||(k==="firstAt"?x[k]<m[k]:x[k]>m[k]))) m[k]=x[k]; }); m.edits=(m.edits||0)+(x.edits||0);
     Object.entries(x.secs||{}).forEach(([sid,v])=>{ if(!v||!v.submittedAt) return; const o=m.secs[sid]; if(!o||String(v.submittedAt)>String(o.submittedAt)) m.secs[sid]=v; }); Object.assign(m.log,x.log||{}); }); return m; }
 /* a lesson counts as complete as soon as its content (what was done in class) is written – homework, notes and links are optional */
 const filled=c=>!!(c&&(String(c.l||"").trim()||c.ex));
@@ -19069,7 +19078,7 @@ function relinkDocs(){ const act=S.teachers.filter(t=>t.active!==false); const b
     d._rl={n:act.length,t:d.tid}; if(hit.length===1){ d._tid0=d._tid0||d.tid; d.tid=hit[0].id; } }); }
 function teacherRows(wk){ relinkDocs(); return S.teachers.filter(t=>t.active!==false).map(t=>({t,st:teacherStatus(t,wk)})).filter(x=>x.st.pr.total>0); }
 /* ===== لوحة متابعة الخطط الأسبوعية (مصفوفة المادة × الفصل) ===== */
-function boardData(wk,reqHW){ const W=S.weeks[wk]; const secs=sections().filter(s=>(s.days||[]).some(r=>(r||[]).some(c=>c&&c.s))); const M={}; const subs=new Set();
+function boardData(wk,reqHW){ relinkDocs(); const W=S.weeks[wk]; const secs=sections().filter(s=>(s.days||[]).some(r=>(r||[]).some(c=>c&&c.s))); const M={}; const subs=new Set();
   secs.forEach(s=>(s.days||[]).forEach((row,d)=>{ if(W&&isOff(W,d)) return; (row||[]).forEach((c,p)=>{ if(!c||!c.s) return; if(W&&cellClosed(W,d,p,s.id)) return; const k=c.s.trim(); subs.add(k); const key=k+"|"+s.id; const x=M[key]=M[key]||{sub:k,sec:s.id,req:0,les:0,hw:0,both:0,done:0,teachers:new Set()};
     x.req++; if(c.t) x.teachers.add(c.t); const t=c.t&&tByName(c.t); const cell=t?cellOf(t.id,ckey(wk,s.id,d,p)):null; const l=filled(cell), h=!!(cell&&String(cell.w||"").trim()); if(l) x.les++; if(h) x.hw++; if(l&&h) x.both++; if(reqHW?(l&&h):l) x.done++; }); }));
   Object.values(M).forEach(x=>{ x.pct=x.req?Math.round(x.done/x.req*100):0; x.st=x.req===0?"none":x.done===x.req?"ok":x.done===0?"no":"part"; });
@@ -19085,6 +19094,7 @@ function admBoard(el,wk){ const W=S.weeks[wk]; const reqHW=lsGet("wpReqHW",false
   <section class="panel bd-head"><div><h2 class="h2" style="margin:0">📊 لوحة متابعة الخطط الأسبوعية</h2><div class="small muted">تاريخ اليوم: <span class="num">${esc(new Date().toLocaleDateString("en-CA"))}</span></div></div>
     <div class="bd-meta"><span><b>الأسبوع</b> <span class="num">${wk}</span></span>${wd?`<span><b>من</b> <span class="num">${esc(new Date(wd.from).toLocaleDateString("en-CA"))}</span></span><span><b>إلى</b> <span class="num">${esc(new Date(wd.to).toLocaleDateString("en-CA"))}</span></span>`:""}<label class="check"><input type="checkbox" id="bdHW" ${reqHW?"checked":""}> اشتراط إدخال الواجبات</label></div></section>
   <div class="bd-kpis"><div class="bd-k k0"><span>خطط المواد المطلوبة</span><b class="num">${tot}</b></div><div class="bd-k k1"><span>مكتملة</span><b class="num">${ok}</b></div><div class="bd-k k2"><span>جزئية</span><b class="num">${part}</b></div><div class="bd-k k3"><span>لم تُدخل</span><b class="num">${no}</b></div><div class="bd-k k4"><span>نسبة الاكتمال</span><b class="num">${pct}%</b></div></div>
+  ${hiddenPlansHTML(wk)}
   <section class="panel stack" style="gap:8px"><div class="row" style="justify-content:space-between"><b>حالة كل مادة في كل فصل</b><span class="small muted"><span class="bd-dot ok"></span> مكتملة: جميع الحصص • <span class="bd-dot warn"></span> جزئية: بعض الحصص • <span class="bd-dot bad"></span> لم تُدخل • — غير مجدولة</span></div>
     <div class="tbl bd-mx"><table><thead><tr><th class="sticky">المادة / الصف والفصل</th>${secs.map(s=>`<th class="num g${s.grade}"><bdi dir="ltr">${esc(String(s.grade)+" - "+(s.sec||String(s.id).split("-")[1]||""))}</bdi></th>`).join("")}<th>اكتمال الحصص</th></tr></thead><tbody>
     ${subs.map(sb=>{ const sp=subPct(sb); return `<tr><th class="sticky">${esc(sb)}</th>${secs.map(s=>{ const x=M[sb+"|"+s.id]; const k=x?x.st:"none"; return `<td class="bd-c ${ST[k][1]}" title="${x?`${x.done}/${x.req} حصة`:"غير مجدولة"}">${ST[k][0]}</td>`; }).join("")}<td class="num bd-sp ${sp==null?"":sp===100?"ok":sp>0?"warn":"bad"}">${sp==null?"0%":sp+"%"}</td></tr>`; }).join("")}</tbody></table></div></section>
@@ -19100,6 +19110,16 @@ function admBoard(el,wk){ const W=S.weeks[wk]; const reqHW=lsGet("wpReqHW",false
     const ws1=X.utils.aoa_to_sheet([["لوحة متابعة الخطط الأسبوعية – الأسبوع "+wk],["مكتملة",ok,"جزئية",part,"لم تُدخل",no,"النسبة",pct+"%"],[],...mx]); ws1["!views"]=[{RTL:true}]; X.utils.book_append_sheet(wb,ws1,"Dashboard");
     const ws2=X.utils.aoa_to_sheet([["المادة","الشعبة","المعلم","الحصص المطلوبة","عمل الفصل المدخل","الواجبات المدخلة","الخانتان مدخلتان","الحصص المكتملة","النسبة","الحالة"],...L.map(x=>[x.sub,secLabel(x.sec),[...x.teachers].join("، "),x.req,x.les,x.hw,x.both,x.done,x.pct+"%",ST[x.st][0]])]); ws2["!views"]=[{RTL:true}]; X.utils.book_append_sheet(wb,ws2,"التفاصيل");
     X.writeFile(wb,`لوحة متابعة الخطط - الأسبوع ${wk}.xlsx`); }catch(e){ toast("تعذّر التصدير"); } }; }
+/* plans written or handed in that the lists cannot show, and why (dashboard and board) */
+function hiddenPlansHTML(wk){ const rows=teacherRows(wk); const ids=new Set(rows.map(r=>r.t.id)); const bad=[];
+  S.tdocs.forEach(d=>{ const m=(d.meta||{})[wk]; const subbed=!!(m&&(m.submittedAt||Object.values(m.secs||{}).some(x=>x&&x.submittedAt))); const mine=Object.keys(d.cells||{}).filter(k=>k.startsWith(wk+"|")&&filled(d.cells[k])); if(!subbed&&!mine.length) return;
+    const t=S.teachers.find(x=>x.id===d.tid); let why="";
+    if(!t) why="لا يوجد معلم بهذا المعرّف في «المعلمون» (حُذف أو أُعيد إنشاؤه)";
+    else if(t.active===false) why="حساب المعلم موقوف";
+    else if(!ids.has(t.id)) why="لا حصص باسم «"+t.name+"» في جدول هذا الأسبوع — اسمه في الجدول يختلف عن اسمه في «المعلمون»";
+    else { const all=new Set(slotsOf(t.name).map(x=>ckey(wk,x.sec,x.d,x.p))); const orphan=mine.filter(k=>!all.has(k)); if(orphan.length) why=orphan.length+" حصة مكتوبة في أماكن لم تعد في جدوله الحالي (تغيّر الجدول بعد كتابتها) فلا تُحتسب"; }
+    if(why) bad.push("<li><b>"+esc(d.name||(t&&t.name)||"؟")+"</b> — "+esc(why)+" <span class=\"muted\">("+mine.length+" حصة مكتوبة"+(subbed?"، سلّم الخطة":"")+")</span></li>"); });
+  return bad.length?'<section class="panel stack" style="gap:8px;border:2px solid #f59e0b"><b>⚠ خطط كُتبت أو سُلّمت ولا تظهر في القوائم ('+bad.length+')</b><ul style="margin:0;padding-inline-start:18px">'+bad.join("")+'</ul><div class="small muted">صحّح اسم المعلم في «الجدول» أو في «المعلمون» ليتطابقا، وستظهر خطته فوراً دون أن يعيد الإدخال.</div></section>':""; }
 function admDash(el,wk){ const W=S.weeks[wk]; const rows=teacherRows(wk); const n=rows.length;
   const started=rows.filter(r=>r.st.pr.done>0).length, complete=rows.filter(r=>r.st.pr.pct===100).length, sent=rows.filter(r=>["sent","ok","pub"].includes(r.st.k)).length, ok=rows.filter(r=>["ok","pub"].includes(r.st.k)).length;
   const secs=sections().filter(s=>(s.days||[]).some(r=>r.length)); const rd=secs.map(s=>({s,r:sectionReadiness(s.id,wk)})); const pubN=secs.filter(s=>{ const p=S.pubs[wk+"_"+s.id]; return p&&!p.hidden; }).length;
@@ -19119,16 +19139,7 @@ function admDash(el,wk){ const W=S.weeks[wk]; const rows=teacherRows(wk); const 
       ${rows.filter(r=>r.st.k==="sent").length?`<div class="note warn small"><b>بانتظار الاعتماد:</b> ${esc(rows.filter(r=>r.st.k==="sent").map(r=>r.t.name).join("، "))}</div>`:""}</section>
       <section class="panel stack" style="gap:10px"><b>نسبة الإنجاز لكل فصل</b>${hbars(rd.map(x=>({l:secLabel(x.s.id),v:x.r.pct})))}</section>
       <section class="panel stack" style="gap:10px"><b>نسبة الإنجاز لكل مادة</b>${hbars(Object.entries(bySub).sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1]).map(([s,[d,t]])=>({l:s,v:Math.round(d/t*100)})))}</section></div>
-    ${(()=>{ /* plans written or handed in that the lists above cannot show, and why */
-      const ids=new Set(rows.map(r=>r.t.id)); const bad=[];
-      S.tdocs.forEach(d=>{ const m=(d.meta||{})[wk]; const subbed=!!(m&&(m.submittedAt||Object.values(m.secs||{}).some(x=>x&&x.submittedAt))); const mine=Object.keys(d.cells||{}).filter(k=>k.startsWith(wk+"|")&&filled(d.cells[k])); if(!subbed&&!mine.length) return;
-        const t=S.teachers.find(x=>x.id===d.tid); let why="";
-        if(!t) why="لا يوجد معلم بهذا المعرّف في «المعلمون» (حُذف أو أُعيد إنشاؤه)";
-        else if(t.active===false) why="حساب المعلم موقوف";
-        else if(!ids.has(t.id)) why=`لا حصص باسم «${t.name}» في جدول هذا الأسبوع — اسمه في الجدول يختلف عن اسمه في «المعلمون»`;
-        else { const all=new Set(slotsOf(t.name).map(x=>ckey(wk,x.sec,x.d,x.p))); const orphan=mine.filter(k=>!all.has(k)); if(orphan.length) why=`${orphan.length} حصة مكتوبة في أماكن لم تعد في جدوله الحالي (تغيّر الجدول بعد كتابتها) فلا تُحتسب`; }
-        if(why) bad.push(`<li><b>${esc(d.name||(t&&t.name)||"؟")}</b> — ${esc(why)} <span class="muted">(${mine.length} حصة مكتوبة${subbed?"، سلّم الخطة":""})</span></li>`); });
-      return bad.length?`<section class="panel stack" style="gap:8px;border:2px solid #f59e0b"><b>⚠ خطط كُتبت أو سُلّمت ولا تظهر في القوائم (${bad.length})</b><ul style="margin:0;padding-inline-start:18px">${bad.join("")}</ul><div class="small muted">صحّح اسم المعلم في «الجدول» أو في «المعلمون» ليتطابقا، وستظهر خطته فوراً دون أن يعيد الإدخال.</div></section>`:""; })()}
+    ${hiddenPlansHTML(wk)}
     <section class="panel stack" style="gap:10px" id="subBox"><div class="row" style="justify-content:space-between"><b>📥 تسليم الخطط حسب المعلم والفصل – الأسبوع ${W.no}</b><select class="in" id="sbf" style="width:auto"><option value="">كل الحالات</option><option value="in">مُسلّمة</option><option value="out">لم تُسلَّم</option><option value="edit">عُدّلت بعد التسليم</option><option value="fail">بها محاولات تسليم فاشلة</option></select></div>
       <div class="kpis">${(()=>{ const L=subList(rows); return [["خطط فصول مطلوبة",L.length,""],["مُسلّمة",L.filter(x=>x.inn).length,""],["لم تُسلَّم",L.filter(x=>!x.inn&&x.x.k!=="edit").length,"warn"],["عُدّلت بعد التسليم",L.filter(x=>x.x.k==="edit").length,"warn"],["محاولات فاشلة",L.filter(x=>x.fails.length).length,"bad"]].map(([l,v,k])=>`<div class="kpi ${v&&k?k:""}"><b class="num">${v}</b><small>${l}</small></div>`).join(""); })()}</div>
       <div class="tbl" style="max-height:460px;overflow:auto"><table><thead><tr><th>المعلم</th><th>الفصل</th><th>الأسبوع</th><th>الإنجاز</th><th>حالة التسليم</th><th>وقت التسليم</th><th>ملاحظات</th></tr></thead><tbody id="sbt"></tbody></table></div></section>
@@ -19758,7 +19769,7 @@ async function syncRoster(){ if(!S.canEdit||!S.gotTeachers||S.rosterBusy) return
     /* repair: an entry made from an account (no lessons) next to the timetable entry of the same person → merge into the timetable entry */
     for(const dup of items.slice()){ if(!dup.phone||slotsOf(dup.name).length) continue; const near=items.filter(x=>x!==dup&&slotsOf(x.name).length&&(!x.phone||intlPhone(x.phone)===intlPhone(dup.phone))&&nameLike(x.name,dup.name));
       if(near.length!==1) continue; const k=near[0]; k.phone=k.phone||dup.phone; k.aliases=[...new Set([...(k.aliases||[]),dup.id,...(dup.aliases||[])])]; if(dup.active===false&&k.active!==false){} items.splice(items.indexOf(dup),1); changed=true; }
-    for(const a of A){ if(!a.name) continue; const t=items.find(x=>(a.phone&&x.phone&&intlPhone(x.phone)===intlPhone(a.phone)))||items.find(x=>nkey(x.name)===normName(a.name))||(()=>{ const n=items.filter(x=>slotsOf(x.name).length&&!x.phone&&nameLike(x.name,a.name)); return n.length===1?n[0]:null; })();
+    for(const a of A){ if(!a.name) continue; const t=items.find(x=>(a.phone&&x.phone&&intlPhone(x.phone)===intlPhone(a.phone)))||items.find(x=>nkey(x.name)===nkey(a.name))||(()=>{ const n=items.filter(x=>slotsOf(x.name).length&&!x.phone&&nameLike(x.name,a.name)); return n.length===1?n[0]:null; })();
       if(t){ if(a.phone&&!t.phone){ t.phone=normDigits(a.phone); changed=true; } if((t.active!==false)!==a.active){ t.active=a.active; changed=true; } }
       else if(a.active){ items.push({id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:a.name,spec:"",phone:normDigits(a.phone),active:true}); added++; changed=true; } }
     if(changed){ await S.db.doc("wpsec/teachers").set({items}); await S.db.doc("wp/roster").set({items:items.map(t=>({id:t.id,name:t.name,active:t.active!==false,...(t.aliases&&t.aliases.length?{aliases:t.aliases}:{})}))}); S.teachers=items; rerender(); }
