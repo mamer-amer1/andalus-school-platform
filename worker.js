@@ -82,8 +82,34 @@ async function who(req, env) {
   /* a token that was sent but is expired / no longer valid must NOT be silently treated as a visitor:
      the page would keep its signed-in screens and show them empty. The caller gets 401 "session" instead. */
   const sent = auth.startsWith("Bearer ") && auth.length > 12;
-  return { level: LV[role], uid, sup: !!(t && t.r === "sup"), pid: (t && t.id) || "", tok: t, badTok: sent && !t, fam };
+  const u = { level: LV[role], uid, sup: !!(t && t.r === "sup"), pid: (t && t.id) || "", tok: t, badTok: sent && !t, fam };
+  try { u.uxKeys = await uxBlockedKeys(env, u); u.uxCols = new Set(); for (const k of u.uxKeys) for (const c of (UX_COLS[k] || [])) u.uxCols.add(c); } catch (e) { u.uxKeys = new Set(); u.uxCols = new Set(); }
+  return u;
 }
+
+/* ================= the central permission registry — SERVER side =================
+   The administration's «إدارة تخصيص المنصة» settings (doc site/ux) are enforced here as well as in the page:
+   a page / service the administration CLOSES for an audience (or for one user) is refused by the server too —
+   its API routes answer 403 «closed», and its collections can be neither read nor written by that user.
+   RULE FOR EVERY FUTURE ADDITION: a new API route or collection that belongs to a page/service is added to UX_API / UX_COLS
+   under that page's registry key (the same key as the page's data-nav in index.html), so the central switch governs it too. */
+const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/pm", "pm"], ["/api/card/staff", "cards"]];
+const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"] };
+/* the audiences a mapped key is NEVER open to, whatever the settings (staff-only services refuse parents and visitors) */
+const UX_NEVER = { cv: ["par", "pub"], wpss: ["par", "pub"], ctl: ["par", "pub"], cards: ["par", "pub"] };
+let UX_CFG = null, UX_CFG_AT = 0;
+async function uxCfgGet(env) { if (UX_CFG && Date.now() - UX_CFG_AT < 15e3) return UX_CFG; try { UX_CFG = (await getDoc(env, "site/ux")) || {}; } catch (e) { UX_CFG = UX_CFG || {}; } UX_CFG_AT = Date.now(); return UX_CFG; }
+function uxAudOf(u) { const t = u.tok || {}; if (u.level >= LV.admin) return "adm"; if (t.r === "sup") return "sup"; if (t.r === "staff") return t.ss ? "ss" : "tea"; if (u.fam) return "par"; return "pub"; }
+async function uxBlockedKeys(env, u) {
+  const out = new Set(); const aud = uxAudOf(u); if (aud === "adm" || aud === "pub") return out;   /* a visitor without a pass has no rights anyway, and public pages (the card page, sign-in) must stay reachable */
+  const cfg = await uxCfgGet(env); const m = cfg.menu || {}; const M = m[aud] || ((aud === "sup" || aud === "ss") ? m.tea : null) || {};
+  for (const k of Object.keys(M)) if (M[k] && M[k].block) out.add(k);
+  for (const [k, auds] of Object.entries(UX_NEVER)) if (auds.includes(aud)) out.add(k);
+  const U = ((cfg.users || {})[u.pid] || {}).menu || {};
+  for (const k of Object.keys(U)) { const c = U[k] || {}; if (c.block) out.add(k); else if ((c.show === true || c.grant) && !((UX_NEVER[k] || []).includes(aud))) out.delete(k); }
+  return out;
+}
+function uxApiKey(p) { for (const [pre, k] of UX_API) { if (pre.endsWith("/") ? p.startsWith(pre) : (p === pre || p.startsWith(pre + "/"))) return k; } return ""; }
 
 /* sliding sessions: an active user's token is renewed in the background (at most every 12 hours),
    so a signed-in admin / teacher is never dropped while using the platform. The renewal re-checks
@@ -176,6 +202,7 @@ async function subSupOf(env, u) {
 }
 function ownFeed(path, u) { const s = segs(path); return s.length === 2 && !!(u.tok && u.tok.id) && s[1] === u.tok.id; }
 function canRead(path, u) {
+  if (u.uxCols && u.uxCols.size && u.level < LV.admin && u.uxCols.has(top(path))) return false;   /* closed by the administration for this audience / user */
   const pv = privateUserPath(path, u.uid); if (pv) return pv === "own";
   if (u.tok && u.tok.ss && u.level < LV.admin && (top(path) === "wpt" || top(path) === "rwpt")) { const s = segs(path); return s.length === 2 && s[1] === u.uid; }   /* مشرف تخصصي: own doc; others via ssWptFor */
   if (top(path) === "srv") return false;
@@ -188,6 +215,7 @@ function canRead(path, u) {
   return r.self ? true : u.level >= r.read;            // a visitor may always read their own {self} entry
 }
 function canWrite(path, u) {
+  if (u.uxCols && u.uxCols.size && u.level < LV.admin && u.uxCols.has(top(path))) return false;
   const pv = privateUserPath(path, u.uid); if (pv) return pv === "own";
   if (top(path) === "srv") return false;
   if (top(path) === "ntf") return ownFeed(path, u);
@@ -5247,6 +5275,7 @@ export default {
       if (p.startsWith("/api/")) {
         if (!env.SUPABASE_SECRET || !env.SUPABASE_URL) return bad("server not configured: add SUPABASE_SECRET", 500);
         if (p === "/api/d1/migrate" && req.method === "POST") return await handleD1(req, env);
+        { const gk = uxApiKey(p); if (gk) { const gu = await who(req, env); if (gu.uxKeys && gu.uxKeys.has(gk)) return bad("closed", 403); } }
         if (p === "/api/card" || p.startsWith("/api/card/")) return await handleCard(req, env, ctx, p);
         if (req.method !== "POST") return bad("method", 405);
         if (p === "/api/q") { if (ctx && Date.now() - lastQueue > 60e3) { lastQueue = Date.now(); ctx.waitUntil(runQueue(env).catch(() => {})); } return await handleQuery(req, env); }
