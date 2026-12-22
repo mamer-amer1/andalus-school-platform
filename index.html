@@ -16650,7 +16650,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="204";
+const PLAT_VER="205";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
@@ -18341,13 +18341,15 @@ const S={subs:{},subcfg:{},inbox:[],swaps:{},db:null,user:null,uid:null,canEdit:
 const normDigits=s=>String(s||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d));
 function intlPhone(p){ let d=normDigits(p).replace(/\D/g,""); if(d.startsWith("00"))d=d.slice(2); if(d.startsWith("05"))d="966"+d.slice(1); else if(d.startsWith("5")&&d.length===9)d="966"+d; return d; }
 const normName=s=>String(s||"").replace(/\s+/g," ").trim().replace(/^اسلام /,"إسلام ");
+/* matching key: the same person written with another hamza / ya / ta-marbuta / tatweel or diacritics still matches (the stored name itself is never changed) */
+const nkey=s=>normName(s).replace(/[\u064B-\u0652\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه");
 /* the same person written two ways: "محمد الحسيني" in the timetable and "محمد الحسيني عامر" in the account (or "عبد العزيز" / "عبدالعزيز") */
 const nameToks=s=>normName(s).replace(/[أإآ]/g,"ا").replace(/ة(?=\s|$)/g,"ه").replace(/ى(?=\s|$)/g,"ي").replace(/\bعبد\s+/g,"عبد").replace(/(^|\s)(ابو|أبو|بن|ابن)\s+/g,"$1$2").split(" ").filter(Boolean);
 function nameLike(a,b){ const A=nameToks(a), B=nameToks(b); if(!A.length||!B.length) return false; const [S1,L1]=A.length<=B.length?[A,B]:[B,A]; if(S1.length<2) return false; return S1.every((t,i)=>t===L1[i]); }
 /* the timetable teacher an account belongs to: phone first, then exact name, then the unique close name that has lessons */
 function teacherFor(list,phone,name){ const ph=phone?intlPhone(phone):""; const has=x=>slotsOf(x.name).length>0;
   let t=ph&&list.find(x=>x.phone&&intlPhone(x.phone)===ph); if(t&&has(t)) return t;
-  const ex=list.find(x=>normName(x.name)===normName(name)); if(ex&&has(ex)) return ex;
+  const ex=list.find(x=>nkey(x.name)===nkey(name)); if(ex&&has(ex)) return ex;
   const near=list.filter(x=>has(x)&&(!x.phone||!ph||intlPhone(x.phone)===ph)&&(nameLike(x.name,name)||(t&&nameLike(x.name,t.name))||(ex&&nameLike(x.name,ex.name))));
   if(near.length===1) return near[0]; return t||ex||null; }
 async function sha256(s){ const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); }
@@ -18390,7 +18392,7 @@ function subjAll(){ const m=new Map(); subjStored().forEach(x=>m.set(x.name,x));
 function subjColor(s){ const st=subjStored().find(x=>x.name===s); if(st&&st.color) return st.color; const m=cfg().subjects||{}; if(m[s]) return m[s]; let h=0; for(const ch of String(s)) h=(h*31+ch.charCodeAt(0))>>>0; return SUBJ_COL[h%SUBJ_COL.length]; }
 const sections=()=>Object.values(S.tt).sort((a,b)=>a.grade-b.grade||a.sec-b.sec);
 const secLabel=id=>(S.tt[id]&&S.tt[id].label)||id;
-const tByName=n=>S.teachers.find(t=>normName(t.name)===normName(n));
+const tByName=n=>S.teachers.find(t=>nkey(t.name)===nkey(n));
 const weekList=()=>Object.values(S.weeks).sort((a,b)=>b.no-a.no);
 const weekDates=w=>{ const a=D0(w.start); return {from:a,to:addDays(a,4),days:[0,1,2,3,4].map(i=>addDays(a,i))}; };
 const ckey=(wk,sec,d,p)=>`${wk}|${sec}|${d}|${p}`;
@@ -18399,7 +18401,7 @@ function periodTime(p,d){ const T=cfg().dayTimes; const P=(T&&d!=null&&T[d]&&T[d
 const notSchoolDay=d=>{ const D=cfg().schoolDays; return Array.isArray(D)&&D.length>0&&!D.map(Number).includes(+d); };
 const beyondDay=(d,p)=>{ const N=cfg().dayPeriods; return !!(N&&N[d]!=null&&+p>=+N[d]); };
 /* all teaching slots of a teacher name */
-function slotsOf(name){ const out=[]; sections().forEach(s=>(s.days||[]).forEach((row,d)=>{ if(notSchoolDay(d)) return; (row||[]).forEach((c,p)=>{ if(c&&!beyondDay(d,p)&&normName(c.t)===normName(name)) out.push({sec:s.id,d,p,s:c.s}); }); })); return out; }
+function slotsOf(name){ const out=[]; sections().forEach(s=>(s.days||[]).forEach((row,d)=>{ if(notSchoolDay(d)) return; (row||[]).forEach((c,p)=>{ if(c&&!beyondDay(d,p)&&nkey(c.t)===nkey(name)) out.push({sec:s.id,d,p,s:c.s}); }); })); return out; }
 /* latest cell value for teacher id across docs */
 function cellOf(tid,key,docs){ let best=null; (docs||S.tdocs).filter(x=>x.tid===tid).forEach(doc=>{ const c=(doc.cells||{})[key]; if(c&&(!best||String(c.at)>String(best.at))) best={...c,_doc:doc._id}; }); return best; }
 function metaOf(tid,wk,docs){ const m={secs:{},log:{}}; (docs||S.tdocs).filter(x=>x.tid===tid).forEach(doc=>{ const x=(doc.meta||{})[wk]; if(!x) return; ["firstAt","lastAt","submittedAt"].forEach(k=>{ if(x[k]&&(!m[k]||(k==="firstAt"?x[k]<m[k]:x[k]>m[k]))) m[k]=x[k]; }); m.edits=(m.edits||0)+(x.edits||0);
@@ -18845,7 +18847,7 @@ function renderTeacher(){ const app=$("#wpApp"); const me=S.me;
   const prevWk=weekList().filter(w=>w.no<wk)[0];
   const pendHere=Object.keys(pend).some(k=>k.startsWith(wk+"|")); const mm=((S.myDocs.find(d=>d._id===S.uid)||{}).meta||{})[wk]||{};
   app.innerHTML=`<div class="stack">
-    <div class="row" style="justify-content:space-between"><div><h2 class="h2">مرحباً أ. ${esc(t.name)}</h2><div class="small muted">${secs.length} فصول • ${pr.total} حصة أسبوعياً</div></div>
+    <div class="row" style="justify-content:space-between"><div><h2 class="h2">مرحباً أ. ${esc(t.name)}</h2><div class="small muted">${secs.length} فصول • ${pr.total} حصة أسبوعياً${(()=>{ const cl=slotsOf(t.name).filter(x=>!isOff(W,x.d)&&cellClosed(W,x.d,x.p,x.sec)).length; return cl?` <b style="color:var(--warn)">(+${cl} مغلقة من الإدارة للاختبار أو الإغلاق فلا تُحتسب عليك)</b>`:""; })()}</div></div>
       <div class="row"><label class="small" for="tw">الأسبوع</label><select class="in" id="tw" style="width:auto">${wks.map(w=>`<option value="${w.no}" ${w.no===wk?"selected":""}>الأسبوع ${w.no} (${fmtGs(D0(w.start))})</option>`).join("")}</select><button class="btn sm ghost" id="out">تسجيل الخروج</button></div></div>
     <section class="panel stack" style="gap:10px"><div id="tSum" class="stack" style="gap:10px" data-wk="${wk}">${tSumHTML(t,W,st)}</div>
       ${notes.map(([k,m])=>`<div class="note ${k} small">🔔 ${esc(m)}</div>`).join("")}
@@ -19020,7 +19022,7 @@ async function aiImprove(el,f,btn){ const inp=el.querySelector(`[data-f="${f}"]`
   }catch(e){ toast("المساعد غير متاح الآن","bad"); } finally{ btn.disabled=false; btn.textContent="✨ تحسين الصياغة"; } }
 function previewTeacher(t,wk,secs){ const W=S.weeks[wk]; const docs=S.tdocs.length?S.tdocs:S.myDocs;
   const M=modal("معاينة خطتك كما ستظهر لولي الأمر",`<div class="chips" style="margin-bottom:10px">${secs.map((s,i)=>`<button class="chip sm ${i?"":"on"}" data-ps="${s}">${esc(secLabel(s))}</button>`).join("")}</div><div id="pv"></div>`,true);
-  const show=s=>{ M.el.querySelectorAll("[data-ps]").forEach(b=>b.classList.toggle("on",b.dataset.ps===s)); const all=compileSection(s,wk,allDocsForPreview()); const mine=all.filter(r=>normName(r.t)===normName(t.name)); mine.ann=all.ann; mine.off=all.off;
+  const show=s=>{ M.el.querySelectorAll("[data-ps]").forEach(b=>b.classList.toggle("on",b.dataset.ps===s)); const all=compileSection(s,wk,allDocsForPreview()); const mine=all.filter(r=>nkey(r.t)===nkey(t.name)); mine.ann=all.ann; mine.off=all.off;
     M.el.querySelector("#pv").innerHTML=`<div class="note info small" style="margin-bottom:8px">تظهر هنا حصصك أنت فقط في ${esc(secLabel(s))}.</div>`+(mine.length?planDaysHTML(mine,{week:W}):'<div class="empty">لا توجد حصص لك في هذا الفصل هذا الأسبوع.</div>'); };
   M.el.querySelectorAll("[data-ps]").forEach(b=>b.onclick=()=>show(b.dataset.ps)); show(secs[0]); }
 const allDocsForPreview=()=>{ const m=new Map(); [...S.tdocs,...S.myDocs].forEach(d=>m.set(d._id,d)); return [...m.values()]; };
@@ -19051,7 +19053,14 @@ function renderAdmin(tab){ const app=$("#wpApp");
 
 async function addLog(what){ const U=adminUser(); const item={at:new Date().toISOString(),who:U?U.name:"الإدارة",what}; S.log=[item,...S.log].slice(0,400); try{ await S.db.doc("wplog/main").set({items:S.log}); }catch(e){} }
 function hbars(rows){ return `<div class="hbars">${rows.map(r=>`<div class="r"><span>${esc(r.l)}</span><div class="bar ${r.v<50?"lo":r.v<100?"mid":""}" role="img" aria-label="${esc(r.l)} ${r.v}%"><span style="width:${r.v}%"></span></div><b class="num">${r.v}%</b></div>`).join("")}</div>`; }
-function teacherRows(wk){ return S.teachers.filter(t=>t.active!==false).map(t=>({t,st:teacherStatus(t,wk)})).filter(x=>x.st.pr.total>0); }
+/* a teacher's saved plan belongs to the teacher record it was written under (doc.tid). After the timetable / roster is re-imported or
+   re-saved a teacher can get a NEW record (new id) or an inactive twin, and the plan he already handed in stays under the old id, so the
+   admin sees an empty row. Re-link such plans, in memory only, to the one active teacher with the same name (never touches the stored docs). */
+function relinkDocs(){ const act=S.teachers.filter(t=>t.active!==false); const byId=new Map(act.map(t=>[t.id,t]));
+  (S.tdocs||[]).forEach(d=>{ if(!d||!d.tid||byId.has(d.tid)||!(d.name||d.tid)) return; if(d._rl&&d._rl.n===act.length&&d._rl.t===d.tid) return;
+    const nm=d.name||((S.teachers.find(t=>t.id===d.tid)||{}).name)||""; let hit=act.filter(t=>nkey(t.name)===nkey(nm)); if(hit.length!==1) hit=act.filter(t=>nameLike(t.name,nm)); 
+    d._rl={n:act.length,t:d.tid}; if(hit.length===1){ d._tid0=d._tid0||d.tid; d.tid=hit[0].id; } }); }
+function teacherRows(wk){ relinkDocs(); return S.teachers.filter(t=>t.active!==false).map(t=>({t,st:teacherStatus(t,wk)})).filter(x=>x.st.pr.total>0); }
 /* ===== لوحة متابعة الخطط الأسبوعية (مصفوفة المادة × الفصل) ===== */
 function boardData(wk,reqHW){ const W=S.weeks[wk]; const secs=sections().filter(s=>(s.days||[]).some(r=>(r||[]).some(c=>c&&c.s))); const M={}; const subs=new Set();
   secs.forEach(s=>(s.days||[]).forEach((row,d)=>{ if(W&&isOff(W,d)) return; (row||[]).forEach((c,p)=>{ if(!c||!c.s) return; if(W&&cellClosed(W,d,p,s.id)) return; const k=c.s.trim(); subs.add(k); const key=k+"|"+s.id; const x=M[key]=M[key]||{sub:k,sec:s.id,req:0,les:0,hw:0,both:0,done:0,teachers:new Set()};
@@ -19103,6 +19112,16 @@ function admDash(el,wk){ const W=S.weeks[wk]; const rows=teacherRows(wk); const 
       ${rows.filter(r=>r.st.k==="sent").length?`<div class="note warn small"><b>بانتظار الاعتماد:</b> ${esc(rows.filter(r=>r.st.k==="sent").map(r=>r.t.name).join("، "))}</div>`:""}</section>
       <section class="panel stack" style="gap:10px"><b>نسبة الإنجاز لكل فصل</b>${hbars(rd.map(x=>({l:secLabel(x.s.id),v:x.r.pct})))}</section>
       <section class="panel stack" style="gap:10px"><b>نسبة الإنجاز لكل مادة</b>${hbars(Object.entries(bySub).sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1]).map(([s,[d,t]])=>({l:s,v:Math.round(d/t*100)})))}</section></div>
+    ${(()=>{ /* plans written or handed in that the lists above cannot show, and why */
+      const ids=new Set(rows.map(r=>r.t.id)); const bad=[];
+      S.tdocs.forEach(d=>{ const m=(d.meta||{})[wk]; const subbed=!!(m&&(m.submittedAt||Object.values(m.secs||{}).some(x=>x&&x.submittedAt))); const mine=Object.keys(d.cells||{}).filter(k=>k.startsWith(wk+"|")&&filled(d.cells[k])); if(!subbed&&!mine.length) return;
+        const t=S.teachers.find(x=>x.id===d.tid); let why="";
+        if(!t) why="لا يوجد معلم بهذا المعرّف في «المعلمون» (حُذف أو أُعيد إنشاؤه)";
+        else if(t.active===false) why="حساب المعلم موقوف";
+        else if(!ids.has(t.id)) why=`لا حصص باسم «${t.name}» في جدول هذا الأسبوع — اسمه في الجدول يختلف عن اسمه في «المعلمون»`;
+        else { const all=new Set(slotsOf(t.name).map(x=>ckey(wk,x.sec,x.d,x.p))); const orphan=mine.filter(k=>!all.has(k)); if(orphan.length) why=`${orphan.length} حصة مكتوبة في أماكن لم تعد في جدوله الحالي (تغيّر الجدول بعد كتابتها) فلا تُحتسب`; }
+        if(why) bad.push(`<li><b>${esc(d.name||(t&&t.name)||"؟")}</b> — ${esc(why)} <span class="muted">(${mine.length} حصة مكتوبة${subbed?"، سلّم الخطة":""})</span></li>`); });
+      return bad.length?`<section class="panel stack" style="gap:8px;border:2px solid #f59e0b"><b>⚠ خطط كُتبت أو سُلّمت ولا تظهر في القوائم (${bad.length})</b><ul style="margin:0;padding-inline-start:18px">${bad.join("")}</ul><div class="small muted">صحّح اسم المعلم في «الجدول» أو في «المعلمون» ليتطابقا، وستظهر خطته فوراً دون أن يعيد الإدخال.</div></section>`:""; })()}
     <section class="panel stack" style="gap:10px" id="subBox"><div class="row" style="justify-content:space-between"><b>📥 تسليم الخطط حسب المعلم والفصل – الأسبوع ${W.no}</b><select class="in" id="sbf" style="width:auto"><option value="">كل الحالات</option><option value="in">مُسلّمة</option><option value="out">لم تُسلَّم</option><option value="edit">عُدّلت بعد التسليم</option><option value="fail">بها محاولات تسليم فاشلة</option></select></div>
       <div class="kpis">${(()=>{ const L=subList(rows); return [["خطط فصول مطلوبة",L.length,""],["مُسلّمة",L.filter(x=>x.inn).length,""],["لم تُسلَّم",L.filter(x=>!x.inn&&x.x.k!=="edit").length,"warn"],["عُدّلت بعد التسليم",L.filter(x=>x.x.k==="edit").length,"warn"],["محاولات فاشلة",L.filter(x=>x.fails.length).length,"bad"]].map(([l,v,k])=>`<div class="kpi ${v&&k?k:""}"><b class="num">${v}</b><small>${l}</small></div>`).join(""); })()}</div>
       <div class="tbl" style="max-height:460px;overflow:auto"><table><thead><tr><th>المعلم</th><th>الفصل</th><th>الأسبوع</th><th>الإنجاز</th><th>حالة التسليم</th><th>وقت التسليم</th><th>ملاحظات</th></tr></thead><tbody id="sbt"></tbody></table></div></section>
@@ -19720,7 +19739,7 @@ function subLog(el,U){ U=U||adminUser()||subSupUser(); const canDel=!!U&&U.role!
     toast(`حُذف ${keys.length} سطر من السجل`); subLog(el,U); },"سجل حصص الانتظار"); }
 function admTeachers(el,wk){ syncRoster();
   const list=S.teachers.slice().sort((a,b)=>a.name.localeCompare(b.name,"ar")); const A=typeof window.platTeachers==="function"?window.platTeachers():null;
-  const accOf=t=>A&&A.find(a=>(a.phone&&t.phone&&intlPhone(a.phone)===intlPhone(t.phone))||normName(a.name)===normName(t.name));
+  const accOf=t=>A&&A.find(a=>(a.phone&&t.phone&&intlPhone(a.phone)===intlPhone(t.phone))||nkey(a.name)===nkey(t.name));
   el.innerHTML=`<div class="note info small">👥 حسابات المعلمين وصلاحياتهم تُدار من مكان واحد: <b>بوابة الإدارة ← الحسابات</b>. هذه القائمة تتحدّث تلقائياً من الحسابات الموحّدة، والحصص من «إدارة الجداول الدراسية». المشرف والوكيل والمدير يدخلون «إدارة الخطط» للمراجعة والاعتماد بحساباتهم الموحّدة.</div>
     <div class="tbl"><table><thead><tr><th>المعلم</th><th>التخصص</th><th>الحصص</th><th>الحساب الموحّد</th><th>آخر دخول للخطة</th><th></th></tr></thead><tbody>${list.map(t=>{ const n=slotsOf(t.name).length; const a=accOf(t); const doc=S.tdocs.find(x=>x.tid===t.id&&x.uid);
       return `<tr><td><b>${esc(t.name)}</b></td><td class="small">${esc(t.spec||"")}</td><td class="num">${n}</td><td>${!A?'<span class="pill">—</span>':a?(a.active?'<span class="pill ok">مفعّل</span>':'<span class="pill bad">موقوف</span>'):'<span class="pill warn">بلا حساب</span>'}</td><td class="small">${doc?"مرتبط":"—"}</td><td>${n&&wk?`<button class="btn sm primary" data-tedit="${t.id}">✎ خطة الأسبوع ${wk}</button>`:""}</td></tr>`; }).join("")||'<tr><td colspan="6" class="empty">لا يوجد معلمون بعد.</td></tr>'}</tbody></table></div>
@@ -19732,7 +19751,7 @@ async function syncRoster(){ if(!S.canEdit||!S.gotTeachers||S.rosterBusy) return
     /* repair: an entry made from an account (no lessons) next to the timetable entry of the same person → merge into the timetable entry */
     for(const dup of items.slice()){ if(!dup.phone||slotsOf(dup.name).length) continue; const near=items.filter(x=>x!==dup&&slotsOf(x.name).length&&(!x.phone||intlPhone(x.phone)===intlPhone(dup.phone))&&nameLike(x.name,dup.name));
       if(near.length!==1) continue; const k=near[0]; k.phone=k.phone||dup.phone; k.aliases=[...new Set([...(k.aliases||[]),dup.id,...(dup.aliases||[])])]; if(dup.active===false&&k.active!==false){} items.splice(items.indexOf(dup),1); changed=true; }
-    for(const a of A){ if(!a.name) continue; const t=items.find(x=>(a.phone&&x.phone&&intlPhone(x.phone)===intlPhone(a.phone)))||items.find(x=>normName(x.name)===normName(a.name))||(()=>{ const n=items.filter(x=>slotsOf(x.name).length&&!x.phone&&nameLike(x.name,a.name)); return n.length===1?n[0]:null; })();
+    for(const a of A){ if(!a.name) continue; const t=items.find(x=>(a.phone&&x.phone&&intlPhone(x.phone)===intlPhone(a.phone)))||items.find(x=>nkey(x.name)===normName(a.name))||(()=>{ const n=items.filter(x=>slotsOf(x.name).length&&!x.phone&&nameLike(x.name,a.name)); return n.length===1?n[0]:null; })();
       if(t){ if(a.phone&&!t.phone){ t.phone=normDigits(a.phone); changed=true; } if((t.active!==false)!==a.active){ t.active=a.active; changed=true; } }
       else if(a.active){ items.push({id:"t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:a.name,spec:"",phone:normDigits(a.phone),active:true}); added++; changed=true; } }
     if(changed){ await S.db.doc("wpsec/teachers").set({items}); await S.db.doc("wp/roster").set({items:items.map(t=>({id:t.id,name:t.name,active:t.active!==false,...(t.aliases&&t.aliases.length?{aliases:t.aliases}:{})}))}); S.teachers=items; rerender(); }
@@ -19798,7 +19817,7 @@ document.addEventListener("change",async e=>{ if(!e.target.matches||!e.target.ma
   try{ await S.db.doc("wp/config").patch([[["specCheck"],false]]); S.cfg={...S.cfg,specCheck:false}; toast("أُوقف فحص التخصص"); render(); }catch(err){ toast("تعذّر الحفظ","bad"); } });
 async function specApprove(spec,subj){ const k=subjKey(spec)+"|"+subjKey(subj); try{ await S.db.doc("wp/config").patch([[["specOk",k],1]]); S.cfg={...S.cfg,specOk:{...((S.cfg||{}).specOk||{}),[k]:1}}; toast("حُفظ: لن يظهر هذا التنبيه مرة أخرى"); render(); }catch(e){ toast("تعذّر الحفظ","bad"); } }
 function ttIssues(){ const out=[]; const slot={};
-  sections().forEach(s=>(s.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(!c||!c.t) return; const k=normName(c.t)+"|"+d+"|"+p; (slot[k]=slot[k]||[]).push(s.id); const t=tByName(c.t); if(!t) out.push({sec:s.id,d,p,m:`المعلم «${c.t}» غير موجود في قائمة المعلمين`}); else if(t.spec&&c.s&&cfg().specCheck!==false&&!subjFitsSpec(t.spec,c.s)) out.push({sec:s.id,d,p,m:`مادة «${c.s}» لا تطابق تخصص ${t.name} (${t.spec}) – تأكد من صحتها`,spec:t.spec,subj:c.s}); })));
+  sections().forEach(s=>(s.days||[]).forEach((row,d)=>(row||[]).forEach((c,p)=>{ if(!c||!c.t) return; const k=nkey(c.t)+"|"+d+"|"+p; (slot[k]=slot[k]||[]).push(s.id); const t=tByName(c.t); if(!t) out.push({sec:s.id,d,p,m:`المعلم «${c.t}» غير موجود في قائمة المعلمين`}); else if(t.spec&&c.s&&cfg().specCheck!==false&&!subjFitsSpec(t.spec,c.s)) out.push({sec:s.id,d,p,m:`مادة «${c.s}» لا تطابق تخصص ${t.name} (${t.spec}) – تأكد من صحتها`,spec:t.spec,subj:c.s}); })));
   Object.entries(slot).forEach(([k,v])=>{ if(v.length>1){ const [n,d,p]=k.split("|"); out.push({sec:v.join("، "),d:+d,p:+p,m:`تعارض: ${n} في أكثر من فصل في الوقت نفسه`}); } });
   sections().forEach(s=>{ if(!(s.days||[]).some(r=>r&&r.length)) out.push({sec:s.id,d:-1,p:-1,m:"لا يوجد جدول لهذا الفصل"}); });
   return out; }
@@ -19809,7 +19828,7 @@ function admTT(el){ const secs=sections(); const sid=S.ttSel&&S.tt[S.ttSel]?S.tt
     <section class="panel stack"><div class="row" style="justify-content:space-between"><div class="chips">${secs.map(x=>`<button class="chip sm ${x.id===sid?"on":""}" data-sel="${x.id}">${x.id}</button>`).join("")}</div><div class="row"><button class="btn sm" id="secAdd">+ إضافة فصل</button><button class="btn sm" id="secEd">✎ اسم الفصل ${esc(sid)}</button><button class="btn sm danger" id="secDel">🗑 حذف الفصل ${esc(sid)}</button><button class="btn sm primary" id="impPdf">📄 استيراد الجداول من PDF</button><button class="btn sm" id="imp">📥 استيراد جدول (لصق)</button><button class="btn sm primary" id="ttSave">حفظ جدول ${esc(sid)}</button></div></div>
       <div class="small muted">المصدر: ${esc(s&&s.source||"—")} • آخر تحديث ${fmtDT(s&&s.updatedAt)}</div>
       <div class="tbl"><table class="ttgrid"><thead><tr><th>اليوم</th>${C.periods.map((pp,i)=>`<th>الحصة ${i+1}<br><span class="small muted num">${pp[0]}–${pp[1]}</span></th>`).join("")}</tr></thead><tbody>${DAYS.map((dn,d)=>`<tr><th>${dn}</th>${C.periods.map((_,p)=>{ const c=(s.days[d]||[])[p]||{}; const fl=iss.some(i=>String(i.sec).includes(sid)&&i.d===d&&i.p===p);
-        return `<td class="${fl?"flag":""}"><select data-d="${d}" data-p="${p}" data-k="s" aria-label="${dn} الحصة ${p+1} المادة"><option value="">—</option>${subjects.map(x=>`<option ${x===c.s?"selected":""}>${esc(x)}</option>`).join("")}</select><select data-d="${d}" data-p="${p}" data-k="t" aria-label="${dn} الحصة ${p+1} المعلم" style="margin-top:3px"><option value="">—</option>${tnames.map(x=>`<option ${normName(x)===normName(c.t)?"selected":""}>${esc(x)}</option>`).join("")}</select></td>`; }).join("")}</tr>`).join("")}</tbody></table></div></section>
+        return `<td class="${fl?"flag":""}"><select data-d="${d}" data-p="${p}" data-k="s" aria-label="${dn} الحصة ${p+1} المادة"><option value="">—</option>${subjects.map(x=>`<option ${x===c.s?"selected":""}>${esc(x)}</option>`).join("")}</select><select data-d="${d}" data-p="${p}" data-k="t" aria-label="${dn} الحصة ${p+1} المعلم" style="margin-top:3px"><option value="">—</option>${tnames.map(x=>`<option ${nkey(x)===nkey(c.t)?"selected":""}>${esc(x)}</option>`).join("")}</select></td>`; }).join("")}</tr>`).join("")}</tbody></table></div></section>
     <section class="panel stack" style="gap:6px"><b>📄 استيراد ملفات PDF من برنامج aSc Timetables</b><p class="small muted" style="margin:0">استخدم زر «استيراد الجداول من PDF» أعلاه لملف «الجدول العام للشعب الدراسية»، أو «استيراد جدول (لصق)» من Excel أو Google Sheets.</p></section>`;
   $$("[data-sel]").forEach(b=>b.onclick=()=>{ S.ttSel=b.dataset.sel; render(); });
   $("#ttSave").onclick=async()=>{ const days=DAYS.map((_,d)=>{ const row=[]; C.periods.forEach((_,p)=>{ const sv=$(`select[data-d="${d}"][data-p="${p}"][data-k="s"]`).value, tv=$(`select[data-d="${d}"][data-p="${p}"][data-k="t"]`).value; row.push(sv?{s:sv,t:tv}:null); }); while(row.length&&!row[row.length-1]) row.pop(); return row.map(x=>x||{s:"",t:""}); });
@@ -19908,7 +19927,7 @@ function importTTPdf(){ let parsed=null, smap={}, tmap={}, prevSec=null;
     el.querySelectorAll("[data-pvs]").forEach(b=>b.onclick=()=>{ prevSec=b.dataset.pvs; draw(); });
     g("#tpG").onclick=async e=>{ const ids=[...el.querySelectorAll("[data-isec]:checked")].map(x=>x.dataset.isec); if(!ids.length){ toast("حدّد فصلاً","bad"); return; }
       if(!await ask(`استبدال جداول ${ids.length} فصلاً بالجداول المستوردة؟\nلا تُحذف الخطط التي كتبها المعلمون، لكن قد تتغير حصصهم إن تغيّر الجدول.`,"استبدال")) return; e.target.disabled=true; g("#tpM").textContent="جارٍ الحفظ…";
-      try{ const newT=Object.keys(tmap).filter(n=>tmap[n]==="__new").map(n=>normName(n)).filter(n=>!S.teachers.some(t=>normName(t.name)===n));
+      try{ const newT=Object.keys(tmap).filter(n=>tmap[n]==="__new").map(n=>normName(n)).filter(n=>!S.teachers.some(t=>nkey(t.name)===nkey(n)));
         if(newT.length){ const items=[...S.teachers,...newT.map((n,i)=>({id:"t"+Date.now().toString(36)+i,name:n,spec:"",phone:"",active:true}))]; await S.db.doc("wpsec/teachers").set({items}); await S.db.doc("wp/roster").set({items:items.map(t=>({id:t.id,name:t.name,active:t.active!==false}))}); S.teachers=items; }
         const newS=Object.keys(smap).filter(n=>smap[n]==="__new"&&!subjAll().some(x=>x.name===n)); if(newS.length){ const list=[...subjStored(),...newS.map(n=>({name:n,color:""}))]; await S.db.doc("wp/config").update({subjList:list}); S.cfg={...S.cfg,subjList:list}; }
         for(const id of ids){ const [gr,sc]=id.split("-").map(Number); const cur=S.tt[id]||{}; const doc={...cur,grade:cur.grade||gr,sec:cur.sec||sc,label:cur.label||`${GR[gr]||gr} متوسط – ${sc}`,days:cellsOf(id),updatedAt:new Date().toISOString(),source:"استيراد PDF – aSc Timetables"}; delete doc.id; await S.db.doc("wptt/"+id).set(doc); S.tt[id]={...doc,id}; }
@@ -20181,7 +20200,10 @@ function wantMode(r){ const ready=!!(S.modeDoc&&S.modeDoc.remoteReady);
   if(S.ttHost&&!isWp()) return ready&&window.andalusTTWs&&window.andalusTTWs()==="r"?"r":"f";   /* inside «إدارة الجداول»: the timetable the admin chose */
   if(r.startsWith("admin")){ let w=null; try{ w=sessionStorage.getItem("wpWs"); }catch(e){ w=S.wsMem; } return w==="r"||w==="f"?w:activeMode(); }
   if(isSubsR(r)) return activeMode();
-  if(r==="teacher"){ let w=null; try{ w=localStorage.getItem("wpTMode"); }catch(e){} return ready&&(w==="r"||w==="f")?w:activeMode(); }
+  if(r==="teacher"){ let w=null, at=""; try{ w=localStorage.getItem("wpTMode"); at=localStorage.getItem("wpTModeAt")||""; }catch(e){}
+    /* a workspace the teacher picked BEFORE the administration last switched the approved mode is stale: the teacher follows the approved one again (otherwise plans are handed in to a workspace the administration is not looking at) */
+    const stale=!at||(S.modeDoc&&S.modeDoc.at&&at<String(S.modeDoc.at));
+    return ready&&!stale&&(w==="r"||w==="f")?w:activeMode(); }
   return activeMode(); }
 function mdb(raw,m){ const pre=m==="r"?"r":""; const P=p=>pre&&/^wp/.test(p)?pre+p:p;
   const wrap=ref=>{ if(!ref||typeof ref!=="object") return ref; return new Proxy({},{get:(_,k)=>{ const v=ref[k]; if(typeof v!=="function") return v;
@@ -20200,12 +20222,21 @@ function modeBar(r){ const app=$("#wpApp"); if(!app||!S.modeReady) return; const
     h=`<div class="modebar ${S.mode}" role="group" aria-label="نمط الدراسة"><b class="small">مساحة العمل:</b>${["f","r"].map(k=>`<button class="mchip ${k} ${S.mode===k?"on":""}" data-ws="${k}" aria-pressed="${S.mode===k}">${MODES[k].icon} ${k==="f"?"الخطة الحضورية":"خطة التعليم عن بُعد"}</button>`).join("")}<span class="sep" aria-hidden="true"></span>
       <span class="small"><b>نمط الدراسة المعتمد</b> (ما يراه ولي الأمر): <span class="mtag ${act}">${MODES[act].icon} ${MODES[act].name}</span></span>${isAdm?`<button class="btn sm ${act==="f"?"":"primary"}" id="mdFlip">${act==="f"?"💻 تحويل إلى التعليم عن بُعد":"🏫 العودة إلى الحضوري"}</button>`:""}
       ${S.mode!==act?`<span class="small muted">تعمل الآن على خطة غير معروضة لأولياء الأمور.</span>`:""}</div>`; }
-  else if(r==="teacher"){ if(!ready) return; h=`<div class="modebar ${S.mode}" role="group" aria-label="نوع الخطة"><b class="small">الخطة:</b>${["f","r"].map(k=>`<button class="mchip ${k} ${S.mode===k?"on":""}" data-tm="${k}" aria-pressed="${S.mode===k}">${MODES[k].icon} ${k==="f"?"الحضورية":"التعليم عن بُعد"}${k===act?" (المعتمدة)":""}</button>`).join("")}</div>`; }
+  else if(r==="teacher"){ if(!ready) return; h=`<div class="modebar ${S.mode}" role="group" aria-label="نوع الخطة"><b class="small">الخطة:</b>${["f","r"].map(k=>`<button class="mchip ${k} ${S.mode===k?"on":""}" data-tm="${k}" aria-pressed="${S.mode===k}">${MODES[k].icon} ${k==="f"?"الحضورية":"التعليم عن بُعد"}${k===act?" (المعتمدة)":""}</button>`).join("")}${S.mode!==act?`<span class="small" style="color:var(--warn);font-weight:800">⚠ أنت على الخطة غير المعتمدة — تسليمك فيها لا تراه الإدارة في الخطة المعتمدة. اضغط «${MODES[act].name}».</span>`:""}</div>`; }
   else { if(S.mode!=="r") return; h=`<div class="modebar r"><span class="mtag r">💻 التعليم عن بُعد</span><span class="small">تعرض هذه الصفحة خطة التعليم عن بُعد المعتمدة من الإدارة.</span></div>`; }
   app.insertAdjacentHTML("afterbegin",h);
+  if(r.startsWith("admin")) otherModeNote(app);
   app.querySelectorAll("[data-ws]").forEach(b=>b.onclick=()=>{ try{ sessionStorage.setItem("wpWs",b.dataset.ws); }catch(e){ S.wsMem=b.dataset.ws; } render(); });
-  app.querySelectorAll("[data-tm]").forEach(b=>b.onclick=()=>{ try{ localStorage.setItem("wpTMode",b.dataset.tm); }catch(e){} render(); });
+  app.querySelectorAll("[data-tm]").forEach(b=>b.onclick=()=>{ try{ localStorage.setItem("wpTMode",b.dataset.tm); localStorage.setItem("wpTModeAt",new Date().toISOString()); }catch(e){} render(); });
   app.querySelector("#mdFlip")?.addEventListener("click",()=>flipMode()); }
+/* teachers who handed plans in to the OTHER workspace (the one this page is not showing) are named here, with one button to look at it */
+async function otherModeNote(app){ try{ if(!S.raw||!S.modeDoc||!S.modeDoc.remoteReady) return; const here=S.mode, other=here==="r"?"f":"r"; const now=Date.now();
+    let C=S.omCache; if(!C||C.k!==other||now-C.at>60000){ const sn=await S.raw.collection(other==="r"?"rwpt":"wpt").get(); C={k:other,at:now,rows:sn.docs.map(d=>thaw(d.data())||{})}; S.omCache=C; }
+    if(S.mode!==here) return; const since=now-21*864e5;
+    const names=C.rows.filter(d=>Object.values(d.meta||{}).some(m=>Object.values((m&&m.secs)||{}).some(x=>x&&Date.parse(x.submittedAt)>=since))).map(d=>d.name).filter(Boolean);
+    const bar=app.querySelector(".modebar"); if(!names.length||!bar||app.querySelector("#omNote")) return;
+    bar.insertAdjacentHTML("afterend",`<div class="note warn small" id="omNote">⚠ <b>${names.length}</b> من المعلمين سلّموا خططهم خلال آخر 3 أسابيع في مساحة «${MODES[other].name}» وليس هنا: ${esc(names.slice(0,8).join("، "))}${names.length>8?" …":""} <button class="btn sm" id="omGo" type="button">الانتقال إلى ${MODES[other].name}</button></div>`);
+    app.querySelector("#omGo").onclick=()=>{ try{ sessionStorage.setItem("wpWs",other); }catch(e){ S.wsMem=other; } render(); }; }catch(e){} }
 async function flipMode(){ const act=activeMode(); const to=act==="f"?"r":"f"; const U=adminUser();
   if(to==="r"&&!(S.modeDoc&&S.modeDoc.remoteReady)){ modal("خطة التعليم عن بُعد غير مُعدّة",`<div class="note warn">أنشئ مساحة التعليم عن بُعد أولاً: اختر «💻 خطة التعليم عن بُعد» في مساحة العمل ثم «إنشاء مساحة التعليم عن بُعد».</div>`); return; }
   if(!await ask(to==="r"?"تحويل نمط الدراسة المعتمد إلى «التعليم عن بُعد»؟\nسيرى أولياء الأمور خطط التعليم عن بُعد المنشورة فقط، ويدخل المعلمون إليها افتراضياً.\nتبقى بيانات الخطة الحضورية محفوظة كاملة ويمكنك الرجوع إليها في أي وقت.":"العودة إلى نمط الدراسة الحضوري؟\nسيرى أولياء الأمور الخطط الحضورية المنشورة. تبقى بيانات التعليم عن بُعد محفوظة.",to==="r"?"تحويل":"العودة")) return;
@@ -20290,7 +20321,7 @@ function ssDash(el,D){ const W=ssWeek(); if(!W){ el.innerHTML='<div class="empty
   el.querySelectorAll("[data-sxo]").forEach(b=>b.onclick=()=>ssOpen(all.find(r=>r.t.id===b.dataset.sxo).t,wk));
   el.querySelectorAll("[data-sxr]").forEach(b=>b.onclick=()=>ssReview(all.find(r=>r.t.id===b.dataset.sxr),wk,D,()=>ssDash(el,S.ssD))); }
 function ssPlanHTML(t,wk){ const W=S.weeks[wk]; const secs=[...new Set(slotsOf(t.name).map(x=>x.sec))];
-  return secs.map(s=>{ const all=compileSection(s,wk,S.tdocs); const mine=all.filter(r=>normName(r.t)===normName(t.name)); mine.ann=all.ann; mine.off=all.off;
+  return secs.map(s=>{ const all=compileSection(s,wk,S.tdocs); const mine=all.filter(r=>nkey(r.t)===nkey(t.name)); mine.ann=all.ann; mine.off=all.off;
     return `<div class="ss-pl"><h4>${esc(secLabel(s))}</h4>${mine.length?planDaysHTML(mine,{week:W}):'<div class="empty">لا توجد حصص.</div>'}</div>`; }).join("")||'<div class="empty">لا توجد حصص لهذا المعلم.</div>'; }
 function ssOpen(t,wk){ modal(`خطة أ. ${t.name} – الأسبوع ${wk}`,`<div class="note info small">عرض للمراجعة فقط – لا يمكن تعديل محتوى خطة المعلم من هنا.</div>${ssPlanHTML(t,wk)}`,true); }
 function ssReview(r,wk,D,after){ const t=r.t; const rv=D.rv[wk+"_"+t.id]; const canAp=!D.me||D.me.canApprove;
