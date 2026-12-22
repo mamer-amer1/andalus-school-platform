@@ -980,6 +980,19 @@ nav.main a#navAcct.on{background:var(--gold-hi);color:#ffffff}
 .lvl{display:inline-flex;align-items:center;border-radius:999px;padding:1px 10px;font-size:.76rem;font-weight:800;white-space:nowrap}
 .lvl.bad{background:#dc2626;color:#fff}.lvl.warn{background:#07a7d0;color:#ffffff}.lvl.info{background:#e0f2fe;color:#075985}
 .kpi .sub{display:block;font-size:.72rem;font-weight:600;margin-top:2px}
+.dl{display:inline-block;font-size:.68rem;font-weight:800;margin-top:4px;padding:1px 8px;border-radius:999px;white-space:normal;line-height:1.5}
+.dl.up{background:var(--ok-bg);color:var(--ok)}.dl.dn{background:var(--bad-bg);color:var(--bad)}.dl.eq{background:var(--sunk);color:var(--muted)}.dl.ne{background:var(--info-bg,#e0f2fe);color:var(--info,#075985)}
+.tday{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tcell{background:var(--sunk);border-radius:12px;padding:12px 14px;display:grid;gap:3px;align-content:start;text-decoration:none;color:inherit}
+.tcell.hot{box-shadow:inset 0 0 0 1.5px #fca5a5}
+.tcell .big{font-size:1.6rem;font-weight:900;line-height:1.1;color:var(--green-dd)}
+.tcell>small{color:var(--muted);font-weight:700}
+.tcell ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-size:.82rem}
+.tcell li{display:flex;gap:6px;align-items:baseline}.tcell li .num{color:var(--muted);flex:none}
+.prow{display:grid;grid-template-columns:minmax(130px,1.3fr) 3fr 118px;gap:10px;align-items:center}
+.prow>small{white-space:nowrap;text-align:end}
+.tcell li a{text-decoration:none;font-weight:700}
+@media (max-width:640px){.prow{grid-template-columns:1fr 118px}.prow .progress{grid-column:1/-1;order:3}}
 .dgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
 @media (max-width:1000px){.dgrid{grid-template-columns:1fr}}
 .alerts{display:grid;gap:8px}
@@ -3051,6 +3064,33 @@ function admDash(el){
     ...comps.filter(c=>c.updatedAt).map(c=>({at:c.updatedAt,ic:"✏️",tx:`تحديث: ${esc(c.name)}`}))
   ].filter(x=>x.at).sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,14);
   const yes=(v,label)=>`<span class="vis ${v?"y":"n"}" title="${esc(label)}">${v?"✓":"✕"} ${esc(label)}</span>`;
+  /* ---- week-over-week arrows: the last 7 days against the 7 days before them (from the records' own dates) ---- */
+  const nowMs=Date.now(), W1=nowMs-7*864e5, W2=nowMs-14*864e5; const inR=(iso,a,b)=>{ const x=Date.parse(iso); return !isNaN(x)&&x>=a&&x<b; };
+  const two=(arr,get)=>[arr.filter(x=>inR(get(x),W1,nowMs+1)).length,arr.filter(x=>inR(get(x),W2,W1)).length];
+  const dl=(c,p,neutral)=>{ const d=c-p; const k=neutral?"ne":d>0?"up":d<0?"dn":"eq"; return `<small class="dl ${k}" title="آخر 7 أيام مقابل الأسبوع الذي قبله">${d>0?"▲ +"+d+" عن الأسبوع الماضي":d<0?"▼ "+d+" عن الأسبوع الماضي":"＝ مثل الأسبوع الماضي"}</small>`; };
+  const [rqC,rqP]=two(reqs,r=>r.createdAt), [acC,acP]=two(S.ach,a=>a.createdAt);
+  const allSess=comps.flatMap(c=>(c.sessions||[]).filter(s=>s.date)); const pastSess=allSess.filter(s=>s.date>=addDays(t,-7)&&s.date<t).length;
+  /* ---- «اليوم»: only what concerns today ---- */
+  const todaySess=sess.filter(s=>s.date===t); const dueToday=myAlerts.filter(a=>!a.done&&a.due&&a.due<=t);
+  const newToday=reqs.filter(r=>r.createdAt&&new Date(r.createdAt).toLocaleDateString("en-CA")===t); const urgentN=cnt("bad");
+  const li=(a,b,h)=>`<li>${b?`<span class="num">${esc(b)}</span>`:""}${h?`<a href="${h}">${esc(a)}</a>`:`<span>${esc(a)}</span>`}</li>`;
+  const todayHtml=`<section class="panel stack" id="dToday" style="gap:10px"><div class="row" style="justify-content:space-between"><h3 class="sec-title" style="font-size:1.1rem">📅 اليوم — ${esc(DAYS[new Date().getDay()])} ${esc(fmtDate(t))}</h3><span class="small muted">ما يخص اليوم فقط</span></div>
+    <div class="tday">
+      <div class="tcell ${todaySess.length?"":""}"><span class="big num">${todaySess.length}</span><small>حصص واختبارات اليوم</small>${todaySess.length?`<ul>${todaySess.slice(0,4).map(s=>li(String(s.topic||s.c.name).replace(/^اختبار:\s*/,"اختبار: "),s.start||"",s.exam?"#admin-exams":"#c-"+s.c.id)).join("")}${todaySess.length>4?`<li class="muted">و${todaySess.length-4} أخرى</li>`:""}</ul>`:'<small class="muted">لا حصص اليوم ✓</small>'}</div>
+      <div class="tcell ${dueToday.length?"hot":""}"><span class="big num">${dueToday.length}</span><small>مهام الإدارة المستحقة</small>${dueToday.length?`<ul>${dueToday.slice(0,4).map(a=>li(a.title,a.due<t?"متأخرة":"اليوم","#admin-dash")).join("")}</ul>`:'<small class="muted">لا مهام مستحقة ✓</small>'}</div>
+      <a class="tcell ${nw.length?"hot":""}" href="#admin-requests"><span class="big num">${newToday.length}</span><small>طلبات وصلت اليوم</small><small class="muted">${nw.length} جديدة تنتظر المعالجة بالمجموع</small></a>
+      <div class="tcell ${urgentN?"hot":""}"><span class="big num">${urgentN}</span><small>تنبيهات عاجلة</small>${urgentN?'<small class="muted">تجدها في «العاجل وما يحتاج دعماً» أدناه</small>':'<small class="muted">لا شيء عاجل ✓</small>'}</div>
+    </div></section>`;
+  /* ---- progress bars (existing numbers, shown as done-of-total) ---- */
+  const prog=(l,d,n,href,only)=>{ const pc=n?Math.round(d/n*100):0; return `<${href?`a href="${href}"`:"div"} class="prow" style="text-decoration:none;color:inherit"><span><b class="small">${esc(l)}</b></span><div class="progress ${!n?"":pc<50?"low":pc<80?"mid":""}" role="img" aria-label="${esc(l)} ${pc}%"><span style="width:${pc}%"></span></div><small class="num">${only?`<b>${pc}%</b>`:`<b>${n?d:"—"}</b>${n?" من "+n+" • "+pc+"%":""}`}</small></${href?"a":"div"}>`; };
+  const nonAcad=comps.filter(c=>!isAcad(c)&&c.kind!=="program"); const regStu=S.students.filter(s=>(s.comps||[]).length).length; const doneTasks=S.alerts.filter(a=>a.done).length;
+  const progHtml=`<section class="panel stack" style="gap:10px"><div class="row" style="justify-content:space-between"><h3 class="sec-title" style="font-size:1.1rem">شريط التقدّم</h3><span class="small muted">المنجَز من الإجمالي</span></div>
+    ${prog("طلبات التسجيل المعالَجة",reqs.filter(r=>r.status!=="جديد").length,reqs.length,"#admin-requests")}
+    ${prog("الطلاب المسجّلون في مسابقة",regStu,S.students.length,"#admin-students")}
+    ${prog("جاهزية المسابقات المنشورة",health,100,"#admin-comps",true)}
+    ${prog("مهام الإدارة المنجزة",doneTasks,S.alerts.length)}
+    ${prog("المسابقات التي لها بنك أسئلة كافٍ (10+)",nonAcad.filter(c=>(c.qCount||0)>=10).length,nonAcad.length,"#admin-train")}
+  </section>`;
   el.innerHTML=`
   <div class="dash-hero">
     <div class="row" style="justify-content:space-between;align-items:flex-start">
@@ -3061,14 +3101,18 @@ function admDash(el){
     <div class="row" style="gap:8px"><button class="btn white sm" id="dAlert">🔔 إرسال تنبيه أو إشعار</button><button class="btn sm" id="newComp" style="background:rgba(255,255,255,.12);color:#fff">+ مسابقة أو برنامج</button><button class="btn sm" id="editTxt" style="background:rgba(255,255,255,.12);color:#fff">تعديل نصوص الصفحة</button></div>
   </div>
 
+  ${todayHtml}
+
   <div class="kpis num">
-    <a href="#admin-requests" class="kpi surface ${nw.length?"hot":""}"><b>${nw.length}</b><small>طلبات جديدة</small><small class="sub">من ${reqs.length} طلب</small></a>
+    <a href="#admin-requests" class="kpi surface ${nw.length?"hot":""}"><b>${nw.length}</b><small>طلبات جديدة</small><small class="sub">من ${reqs.length} طلب</small>${dl(rqC,rqP,true)}</a>
     <a href="#admin-comps" class="kpi surface"><b>${pub.length}<span class="muted" style="font-size:1rem"> / ${comps.length}</span></b><small>ظاهرة لأولياء الأمور</small><small class="sub">${comps.filter(c=>!isAcad(c)&&c.kind!=="program").length} مسابقة • ${comps.filter(c=>c.kind==="program").length} برنامج • ${comps.filter(isAcad).length} أكاديمية</small></a>
     <a href="#admin-students" class="kpi surface"><b>${S.students.length}</b><small>طالب في القاعدة</small><small class="sub">${S.students.filter(s=>(s.comps||[]).length).length} مسجّل في مسابقة</small></a>
     <a href="#admin-train" class="kpi surface"><b>${qTotal}</b><small>سؤال تدريبي</small><small class="sub">${comps.filter(c=>(c.qCount||0)>0).length} برنامج له بنك أسئلة</small></a>
-    <div class="kpi surface"><b>${weekSess}</b><small>حصة خلال 7 أيام</small><small class="sub">${sess.filter(s=>s.mode==="عن بعد").length} أون لاين في الفترة</small></div>
-    <a href="#admin-ach" class="kpi surface"><b>${pts}</b><small>النقاط المرجّحة</small><small class="sub">${S.ach.length} إنجاز مسجّل</small></a>
+    <div class="kpi surface"><b>${weekSess}</b><small>حصة خلال 7 أيام</small><small class="sub">${sess.filter(s=>s.mode==="عن بعد").length} أون لاين في الفترة</small>${dl(weekSess,pastSess)}</div>
+    <a href="#admin-ach" class="kpi surface"><b>${pts}</b><small>النقاط المرجّحة</small><small class="sub">${S.ach.length} إنجاز مسجّل</small>${dl(acC,acP)}</a>
   </div>
+
+  ${progHtml}
 
   <div class="dgrid">
     <section class="panel stack" style="gap:12px"><div class="row" style="justify-content:space-between"><h3 class="sec-title" style="font-size:1.1rem">العاجل وما يحتاج دعماً</h3><span class="small muted">فحص تلقائي لكل المنصة</span></div>
@@ -16606,7 +16650,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="203";
+const PLAT_VER="204";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
