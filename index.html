@@ -19052,6 +19052,10 @@ function renderAdmin(tab){ const app=$("#wpApp");
   const el=$("#adm"); const f={dash:admDash,board:admBoard,review:admReview,wa:admWa,exslots:admExSlots,teachers:admTeachers,weeks:admWeeks,brand:admBrand,news:admNews,reports:admReports,log:admLog}[tab]||admDash;
   if(wk&&S.weeks[wk]&&S.weeks[wk].archived&&!["weeks","brand","teachers","news","log"].includes(tab)) el.insertAdjacentHTML("beforebegin",`<div class="note warn small">🗄 الأسبوع ${wk} مؤرشف: لا يظهر لأولياء الأمور ولا للمعلمين، وبياناته محفوظة. <a href="#wp-admin-weeks">استعادته من «الأسابيع والإجازات والأرشيف»</a>.</div>`);
   if(!wk&&!["weeks","brand","teachers","news","log"].includes(tab)){ el.innerHTML=`<div class="empty">لا توجد أسابيع بعد. <a href="#wp-admin-weeks">افتح أسبوعاً جديداً</a>.</div>`; return; }
+  if(["dash","board","review"].includes(tab)&&S.tdocsLoaded){ const ow={}; S.tdocs.forEach(d=>Object.entries(d.meta||{}).forEach(([w,m])=>{ if(+w===+wk||!S.weeks[w]) return; const sub=m&&(m.submittedAt||Object.values(m.secs||{}).some(x=>x&&x.submittedAt)); if(sub) ow[w]=(ow[w]||0)+1; }));
+    const ks=Object.keys(ow).sort((a,b)=>b-a); if(ks.length) el.insertAdjacentHTML("beforebegin",`<div class="note warn small">📥 توجد خطط مُسلَّمة في أسابيع أخرى غير الأسبوع ${wk} المعروض الآن: ${ks.map(w=>`الأسبوع ${w} (${ow[w]} معلم) <button class="btn sm" data-owk="${w}">عرضه</button>`).join(" • ")}</div>`);
+    el.parentElement.querySelectorAll("[data-owk]").forEach(b=>b.onclick=()=>{ S.admWk=+b.dataset.owk; render(); }); }
+  if(["dash","board","review"].includes(tab)&&!S.tdocsLoaded) el.insertAdjacentHTML("beforebegin",'<div class="note info small">جارٍ تحميل خطط المعلمين المُسلَّمة… إن بقيت هذه الرسالة، حدّث الصفحة.</div>');
   f(el,wk,U); }
 
 async function addLog(what){ const U=adminUser(); const item={at:new Date().toISOString(),who:U?U.name:"الإدارة",what}; S.log=[item,...S.log].slice(0,400); try{ await S.db.doc("wplog/main").set({items:S.log}); }catch(e){} }
@@ -20216,7 +20220,7 @@ function mdb(raw,m){ const pre=m==="r"?"r":""; const P=p=>pre&&/^wp/.test(p)?pre
   return {mode:m,doc:p=>wrap(raw.doc(P(p))),collection:p=>wrap(raw.collection(P(p)))}; }
 function switchMode(m){ S.mode=m; S.gen=(S.gen||0)+1; (S.unsubs||[]).forEach(u=>{ try{ u(); }catch(e){} }); S.unsubs=[];
   [S.unMy,S.unIb].forEach(u=>{ try{ u&&u(); }catch(e){} }); S.unMy=null; S.unIb=null;
-  Object.assign(S,{subs:{},subcfg:{},inbox:[],swaps:{},subPend:{},cfg:{},cfgExists:false,tt:{},weeks:{},pubs:{},teachers:[],tdocs:[],myDocs:[],myLoaded:false,log:[],loaded:{},me:null,subPub:{},admWk:null,fullSub:false,ssSub:false});
+  Object.assign(S,{subs:{},subcfg:{},inbox:[],swaps:{},subPend:{},cfg:{},cfgExists:false,tt:{},weeks:{},pubs:{},teachers:[],tdocs:[],tdocsLoaded:false,myDocs:[],myLoaded:false,log:[],loaded:{},me:null,subPub:{},admWk:null,fullSub:false,ssSub:false});
   if(!S.raw){ S.loaded.boot=true; S.loaded.pubs=true; return; }
   S.db=mdb(S.raw,m); subscribeAll(); }
 function modeLook(){ const box=document.querySelector(".wpx"); if(box) box.classList.toggle("remote",S.mode==="r"); const tag=document.getElementById("wpModeTag"); if(tag){ tag.hidden=S.mode!=="r"; tag.textContent="💻 التعليم عن بُعد"; } }
@@ -20236,7 +20240,7 @@ function modeBar(r){ const app=$("#wpApp"); if(!app||!S.modeReady) return; const
 async function otherModeNote(app){ try{ if(!S.raw||!S.modeDoc||!S.modeDoc.remoteReady) return; const here=S.mode, other=here==="r"?"f":"r"; const now=Date.now();
     let C=S.omCache; if(!C||C.k!==other||now-C.at>60000){ const sn=await S.raw.collection(other==="r"?"rwpt":"wpt").get(); C={k:other,at:now,rows:sn.docs.map(d=>thaw(d.data())||{})}; S.omCache=C; }
     if(S.mode!==here) return; const since=now-21*864e5;
-    const names=C.rows.filter(d=>Object.values(d.meta||{}).some(m=>Object.values((m&&m.secs)||{}).some(x=>x&&Date.parse(x.submittedAt)>=since))).map(d=>d.name).filter(Boolean);
+    const names=C.rows.filter(d=>Object.values(d.meta||{}).some(m=>m&&(Date.parse(m.submittedAt)>=since||Object.values(m.secs||{}).some(x=>x&&Date.parse(x.submittedAt)>=since)))).map(d=>d.name).filter(Boolean);
     const bar=app.querySelector(".modebar"); if(!names.length||!bar||app.querySelector("#omNote")) return;
     bar.insertAdjacentHTML("afterend",`<div class="note warn small" id="omNote">⚠ <b>${names.length}</b> من المعلمين سلّموا خططهم خلال آخر 3 أسابيع في مساحة «${MODES[other].name}» وليس هنا: ${esc(names.slice(0,8).join("، "))}${names.length>8?" …":""} <button class="btn sm" id="omGo" type="button">الانتقال إلى ${MODES[other].name}</button></div>`);
     app.querySelector("#omGo").onclick=()=>{ try{ sessionStorage.setItem("wpWs",other); }catch(e){ S.wsMem=other; } render(); }; }catch(e){} }
@@ -20433,7 +20437,7 @@ function subscribeAll(){ const db=S.db;
   if(S.canEdit||sup){ S.fullSub=true;
     if(S.canEdit) db.doc("wpsec/teachers").onSnapshot(d=>{ S.teachers=(d.exists&&thaw(d.data()).items)||[]; S.gotTeachers=true; syncRoster(); rerender(); },()=>{});
     else db.doc("wp/roster").onSnapshot(d=>{ S.teachers=(d.exists&&thaw(d.data()).items)||[]; rerender(); },()=>{});
-    db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{});
+    db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); S.tdocsLoaded=true; rerender(); },()=>{ S.tdocsLoaded=false; S.fullSub=false; S.ssSub=false; setTimeout(rerender,3000); });
     db.collection("wppub").onSnapshot(s=>{ S.pubs={}; s.docs.forEach(d=>{ S.pubs[d.id]=thaw(d.data()); }); S.loaded.pubs=true; rerender(); },()=>{});
     db.doc("wplog/main").onSnapshot(d=>{ S.log=(d.exists&&thaw(d.data()).items)||[]; },()=>{});
     if(S.canEdit){
@@ -20443,7 +20447,7 @@ function subscribeAll(){ const db=S.db;
     }
   } else {
     db.doc("wp/roster").onSnapshot(d=>{ if(!S.canEdit) S.teachers=(d.exists&&thaw(d.data()).items)||[]; rerender(); },()=>{});
-    if(isSS()){ S.ssSub=true; db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{});
+    if(isSS()){ S.ssSub=true; db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); S.tdocsLoaded=true; rerender(); },()=>{ S.tdocsLoaded=false; S.fullSub=false; S.ssSub=false; setTimeout(rerender,3000); });
       db.collection("wppub").onSnapshot(s=>{ S.pubs={}; s.docs.forEach(d=>{ S.pubs[d.id]=thaw(d.data()); }); S.loaded.pubs=true; rerender(); },()=>{}); }
   } }
 /* the role can become known AFTER boot (signing in from the plan page, a lead session restored late):
@@ -20451,7 +20455,7 @@ function subscribeAll(){ const db=S.db;
 function ensurePlanSubs(){ if(!S.db||!S.modeReady) return; const db=S.db; const U=adminUser();
   if(U&&!S.fullSub){ S.fullSub=true; if(U.role==="admin") S.canEdit=true;
     if(S.canEdit) db.doc("wpsec/teachers").onSnapshot(d=>{ S.teachers=(d.exists&&thaw(d.data()).items)||[]; S.gotTeachers=true; syncRoster(); rerender(); },()=>{});
-    db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{});
+    db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); S.tdocsLoaded=true; rerender(); },()=>{ S.tdocsLoaded=false; S.fullSub=false; S.ssSub=false; setTimeout(rerender,3000); });
     db.collection("wppub").onSnapshot(s=>{ S.pubs={}; s.docs.forEach(d=>{ S.pubs[d.id]=thaw(d.data()); }); S.loaded.pubs=true; rerender(); },()=>{});
     db.doc("wplog/main").onSnapshot(d=>{ S.log=(d.exists&&thaw(d.data()).items)||[]; },()=>{});
     if(S.canEdit){
@@ -20459,7 +20463,7 @@ function ensurePlanSubs(){ if(!S.db||!S.modeReady) return; const db=S.db; const 
       db.doc("wpsubcfg/main").onSnapshot(d=>{ S.subcfg=d.exists?thaw(d.data()):{}; rerender(); },()=>{});
       db.collection("wpswap").onSnapshot(s=>{ S.swaps={}; s.docs.forEach(d=>{ S.swaps[d.id]={...thaw(d.data()),id:d.id}; }); rerender(); },()=>{}); } }
   else if(!U&&isSS()&&!S.ssSub){ S.ssSub=true;
-    db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{});
+    db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); S.tdocsLoaded=true; rerender(); },()=>{ S.tdocsLoaded=false; S.fullSub=false; S.ssSub=false; setTimeout(rerender,3000); });
     db.collection("wppub").onSnapshot(s=>{ S.pubs={}; s.docs.forEach(d=>{ S.pubs[d.id]=thaw(d.data()); }); S.loaded.pubs=true; rerender(); },()=>{}); } }
 /* مشرف حصص الانتظار: صلاحية مستقلة يمنحها المدير لحساب معلم/إداري، دون صلاحيات الإدارة الكاملة */
 async function pidOfPhone(ph){ const n=String(ph||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g,""); let x=n.startsWith("00")?n.slice(2):n; if(x.startsWith("05")) x="966"+x.slice(1); else if(x.startsWith("5")&&x.length===9) x="966"+x;
@@ -20472,7 +20476,7 @@ function subSupSubscribe(){ if(S.subSupSubbed||!S.db) return; S.subSupSubbed=tru
   db.collection("wpsub").onSnapshot(s=>{ S.subs={}; s.docs.forEach(d=>{ S.subs[d.id]=thaw(d.data()); }); S.loaded.subs=true; rerender(); },()=>{ S.loaded.subs=true; });
   db.doc("wpsubcfg/main").onSnapshot(d=>{ S.subcfg=d.exists?thaw(d.data()):{}; rerender(); },()=>{});
   db.collection("wpswap").onSnapshot(s=>{ S.swaps={}; s.docs.forEach(d=>{ S.swaps[d.id]={...thaw(d.data()),id:d.id}; }); rerender(); },()=>{});
-  db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); rerender(); },()=>{}); }
+  db.collection("wpt").onSnapshot(s=>{ S.tdocs=s.docs.map(d=>({...thaw(d.data()),_id:d.id})); S.tdocsLoaded=true; rerender(); },()=>{ S.tdocsLoaded=false; S.fullSub=false; S.ssSub=false; setTimeout(rerender,3000); }); }
 /* everyone who can be made supervisor: teachers of the timetable + staff accounts (deputies, admins…);
    a person without a mobile number is listed but cannot be chosen (the permission is tied to the account's phone) */
 function subSupPeople(){ const nm=x=>String(x||"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/\s+/g," ").trim();
