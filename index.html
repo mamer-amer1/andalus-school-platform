@@ -5724,7 +5724,7 @@ function exHTML(x){ const L=x.layout||"periods"; const rows=exRowsOrd(x).filter(
   const fT=x.fontT||x.font||"Tajawal", fB=x.font||"Tajawal";
   return `<div class="ex-page ex-fs-${esc(x.fs||"md")} ${exFzKey(x)}" style="font-family:'${esc(fB)}','Tajawal','Cairo',Tahoma,sans-serif;--ext:'${esc(fT)}'">${exFzCss(x)}<div class="ex-hd"><img class="ex-lg" src="${logoSrc("h")}" alt="مدارس الأندلس الأهلية"><div class="ex-hd-t"><b>المرحلة المتوسطة</b>${x.term?`<small>${esc(x.term)}</small>`:""}</div></div><div class="ex-st"><i></i><i></i><i></i><i></i></div><div class="ex-in">
     <div class="ex-t">${esc(x.prefix||"")} ${(()=>{ const q=x.noq!==true&&String(x.hl||"").trim()?'"':""; return String(x.hl||"").trim()?`${q}<span>${esc(x.hl)}</span>${q} `:""; })()}${esc(x.scope||"للمرحلة المتوسطة")}${x.term?`<small>${esc(x.term)}</small>`:""}${x.sub2?`<i>${esc(x.sub2)}</i>`:""}</div>
-    ${G.length?`<div class="ex-gr"><span>الصفوف المعنية:</span>${G.map(g=>{ const [c,l]=exGcol(g); return `<b style="color:${c};background:${l};border-color:${c}">${esc(g)}</b>`; }).join("")}</div>`:""}
+    ${G.length?`<div class="ex-gr">${x.grl===""?"":`<span>${esc(x.grl==null?"الصفوف المعنية:":x.grl)}</span>`}${G.map(g=>{ const [c,l]=exGcol(g); return `<b style="color:${c};background:${l};border-color:${c}">${esc(g)}</b>`; }).join("")}</div>`:""}
     ${x.npos==="top"?exNotesHTML(x):""}
     ${rows.length?`<table class="ex-tb"${exColgroup(x)?' style="table-layout:fixed"':""}>${exColgroup(x)}<thead>${head}</thead><tbody>${body}</tbody></table>`:'<div style="text-align:center;color:#64748b">لا توجد مواعيد بعد.</div>'}
     ${x.npos==="top"?"":exNotesHTML(x)}
@@ -5778,6 +5778,7 @@ function exEditor(x,after){ const m=document.createElement("div"); m.className="
         <label class="f">الكلمة المميزة (بالأحمر)<input class="in" data-xf="hl" value="${esc(x.hl||"")}" placeholder="الدوري الثاني"><label class="check small" style="margin-top:4px"><input type="checkbox" id="xNoq" ${x.noq===true?"":"checked"}> علامتا التنصيص " " حول الكلمة</label></label><label class="f">تكملة العنوان<input class="in" data-xf="scope" value="${esc(x.scope||"")}"></label>
         <label class="f">الفصل الدراسي<input class="in" data-xf="term" value="${esc(x.term||"")}"></label><label class="f">سطر إضافي (بالأزرق)<input class="in" data-xf="sub2" value="${esc(x.sub2||"")}" placeholder="الصف الثالث المتوسط"></label></div>
         <div class="f"><span>الصفوف المعنية (فارغ = كل الصفوف)</span><div class="gs-chips">${GRADES.map(g=>`<label class="gs-chip"><input type="checkbox" data-xg="${esc(g)}" ${(x.grades||[]).includes(g)?"checked":""}> ${esc(g)}</label>`).join("")}</div></div>
+        <div class="f"><span>عنوان السطر <small class="muted">(اتركه فارغاً أو احذفه ليظهر الصف بدون كلمة «الصفوف المعنية»)</small></span><div class="row" style="gap:6px"><input class="in" data-xf="grl" value="${esc(x.grl==null?"الصفوف المعنية:":x.grl)}" placeholder="بدون عنوان" style="flex:1"><button type="button" class="btn sm ghost" id="xGrDel" ${x.grl===""?"disabled":""}>🗑 حذف العنوان</button><button type="button" class="btn sm ghost" id="xGrBack" ${x.grl==null?"disabled":""}>↩ الافتراضي</button></div></div>
         <label class="f">أو اكتب الصف يدوياً — يظهر في بداية الجدول <small class="muted">(مثل: الصف الأول المتوسط ، افصل بينها بفاصلة، والحقل اختياري)</small><input class="in" id="xGt" data-xf="gt" list="xGtL" value="${esc(x.gt||"")}" placeholder="الصف الأول المتوسط"><datalist id="xGtL">${GRADES.map(g=>`<option value="الصف ${esc(g)}">`).join("")}</datalist></label></fieldset>
       <fieldset><legend>الخطوط</legend><div class="grid2"><label class="f">خط العنوان<select class="in" data-xfont="fontT">${PST_FONTS.map(([f])=>`<option value="${esc(f)}" ${(x.fontT||x.font||"Tajawal")===f?"selected":""} style="font-family:'${esc(f)}'">${esc(f)}</option>`).join("")}</select></label>
         <label class="f">خط الجدول والملاحظات<select class="in" data-xfont="font">${PST_FONTS.map(([f])=>`<option value="${esc(f)}" ${(x.font||"Tajawal")===f?"selected":""} style="font-family:'${esc(f)}'">${esc(f)}</option>`).join("")}</select></label>
@@ -5806,6 +5807,7 @@ function exEditor(x,after){ const m=document.createElement("div"); m.className="
     m.querySelectorAll("[data-xfont]").forEach(i=>i.onchange=()=>{ x[i.dataset.xfont]=i.value; if(i.dataset.xfont!=="fs") pstLoadFont(i.value); prev(); setTimeout(prev,700); });
     m.querySelectorAll("[data-xg]").forEach(c=>c.onchange=()=>{ x.grades=[...m.querySelectorAll("[data-xg]:checked")].map(e=>e.dataset.xg); prev(); });
     m.querySelectorAll("[data-xr]").forEach(i=>{ const h=()=>{ const [n,f]=i.dataset.xr.split("|"); x.rows[+n][f]=i.value; if(f==="date") draw(); else prev(); }; i.addEventListener(i.type==="date"?"change":"input",h); });
+    q("#xGrDel")?.addEventListener("click",()=>{ x.grl=""; draw(); }); q("#xGrBack")?.addEventListener("click",()=>{ delete x.grl; draw(); });
     q("#xRhOn")?.addEventListener("change",e=>{ x.rh={...(x.rh||{}),on:e.target.checked,h:+(x.rh||{}).h||36}; draw(); });
     q("#xRhV")?.addEventListener("input",e=>{ x.rh={...x.rh,h:+e.target.value}; q("#xRhVv").textContent=e.target.value+"px"; prev(); });
     m.querySelectorAll("[data-xrh]").forEach(b=>b.onclick=()=>{ x.rh={...x.rh,h:+b.dataset.xrh}; draw(); });
@@ -16710,7 +16712,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="215";
+const PLAT_VER="216";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
