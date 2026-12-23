@@ -1865,7 +1865,20 @@ const asstMine = (p, name) => { const n = asstNorm(name); return !!n && p.names.
    match to the roster, off days / locked cells / exam slots excluded, as in the admin
    board), a slot is done when its cell has lesson content or is an exam cell, and a
    class counts as handed in only when submitted and not edited after submission.
-   Returns Map nName(teacher) -> { name, items[] } with only that teacher's own gaps. ---- */
+   Returns Map nName(teacher) -> { name, items[], alerts[] } with only that teacher's
+   own gaps. alerts[] holds the closing-day countdown notices (asstwpclose): when the
+   plan closes (lockAt, else dueAt) within 6 hours, one notice per point — 6h, 3h, 1h
+   before closing — stating the actual time left; runQueue runs every 5 minutes, so
+   each point is caught as it comes, and the notify key claims each point once. ---- */
+const asstLeftAr = ms => {
+  const m = Math.max(1, Math.round(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60;
+  const unit = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n <= 10 ? n + " " + few : n + " " + many;
+  const parts = [];
+  if (d) parts.push(unit(d, "يوم واحد", "يومان", "أيام", "يومًا"));
+  if (h) parts.push(unit(h, "ساعة واحدة", "ساعتان", "ساعات", "ساعة"));
+  if (mi && !d) parts.push(unit(mi, "دقيقة واحدة", "دقيقتان", "دقائق", "دقيقة"));
+  return parts.join(" و") || "دقيقة واحدة";
+};
 async function asstWpItems(env, today) {
   const out = new Map(); const now = Date.now();
   for (const rem of [false, true]) {
@@ -1882,7 +1895,8 @@ async function asstWpItems(env, today) {
     const due = weeks.filter(w => w && w.no != null && w.start && !w.archived
       && String(w.start).slice(0, 10) >= addD(today, -6)
       && (!w.openAt || Date.parse(w.openAt) <= now)
-      && (w.dueAt ? Date.parse(w.dueAt) <= now + 3 * 864e5 : String(w.start).slice(0, 10) <= today && addD(String(w.start).slice(0, 10), 4) >= today));
+      && ((w.dueAt ? Date.parse(w.dueAt) <= now + 3 * 864e5 : String(w.start).slice(0, 10) <= today && addD(String(w.start).slice(0, 10), 4) >= today)
+        || (w.lockAt && Date.parse(w.lockAt) > now && Date.parse(w.lockAt) <= now + 6 * 36e5)));
     if (!due.length) continue;
     const schoolDays = cfg && Array.isArray(cfg.schoolDays) && cfg.schoolDays.length ? cfg.schoolDays.map(Number) : null;
     const dayPeriods = (cfg && cfg.dayPeriods) || {};
@@ -1921,9 +1935,22 @@ async function asstWpItems(env, today) {
         const parts = [];
         if (miss.length) parts.push("متبقٍ " + miss.length + " من " + slots.length + " حصة لم تُدخل");
         if (unsub.length) parts.push(unsub.length === secs.length ? "لم تُسلَّم بعد" : unsub.length + " من " + secs.length + " فصول لم تُسلَّم");
-        const dueTxt = w.dueAt ? (Date.parse(w.dueAt) < now ? "، وانتهى آخر موعد للإدخال" : "، وآخر موعد للإدخال " + String(w.dueAt).slice(0, 10)) : "";
-        const k = nName(t.name); const g = out.get(k) || { name: t.name, items: [] };
+        const closeAt = Date.parse(w.lockAt || w.dueAt || "");
+        const dueTxt = closeAt > now ? "، وباقي لك " + asstLeftAr(closeAt - now) + " وستُقفل الخطة عليك"
+          : w.dueAt ? "، وانتهى آخر موعد للإدخال" : "";
+        const k = nName(t.name); const g = out.get(k) || { name: t.name, items: [], alerts: [] };
         g.items.push("📅 الخطة الأسبوعية (" + (rem ? "عن بُعد" : "حضوري") + ") – الأسبوع " + w.no + ": " + parts.join("، ") + dueTxt + ". نرجو إكمالها وتسليمها من صفحة خطتك.");
+        /* closing-day countdown: one notice at each point (6h / 3h / 1h before closing);
+           the bucket is the smallest point still covering the time left, so a point
+           missed overnight is sent at the first morning run with the true time left */
+        if (closeAt > now && closeAt - now <= 6 * 36e5) {
+          const leftH = (closeAt - now) / 36e5, bucket = leftH <= 1 ? 1 : leftH <= 3 ? 3 : 6;
+          const atKSA = new Date(closeAt + 3 * 36e5).toISOString();
+          g.alerts.push({
+            key: "asstwpclose:" + k + ":" + (rem ? "r" : "p") + w.no + ":" + bucket + "h",
+            body: "تنبيه أخير: الخطة الأسبوعية (" + (rem ? "عن بُعد" : "حضوري") + ") – الأسبوع " + w.no + " لم تكتمل بعد (" + parts.join("، ") + "). باقي لك " + asstLeftAr(closeAt - now) + " وستُقفل الخطة عليك (الإغلاق " + atKSA.slice(0, 10) + " الساعة " + atKSA.slice(11, 16) + " بتوقيت السعودية). نرجو إكمالها وتسليمها الآن من صفحة خطتك."
+          });
+        }
         out.set(k, g);
       }
     }
@@ -2068,15 +2095,24 @@ async function asstDaily(env) {
     for (const a of accts) {
       if (!STAFF_ROLES.includes(a.role) || asstIsOwnerName(a.name)) continue;
       const g = wpGaps.get(nName(a.name)); if (!g) continue;
-      const to = wpTo.get(nName(a.name)) || { name: g.name, items: g.items, keys: [] };
+      const to = wpTo.get(nName(a.name)) || { name: g.name, items: g.items, alerts: g.alerts || [], keys: [] };
       to.keys.push(await staffKey(a.phone)); wpTo.set(nName(a.name), to);
     }
-    for (const g of wpTo.values()) await notifyUsers(env, {
-      key: "asstwp:" + nName(g.name) + ":" + today,
-      title: "📅 المساعد الذكي: خطتك الأسبوعية لم تكتمل بعد",
-      body: "السلام عليكم أ. " + g.name + "، " + g.items.join(" • "),
-      url: "#wp-teacher", kind: "wp", imp: "high", by: "المساعد الذكي", exp: addD(today, 1)
-    }, { keys: [...new Set(g.keys)] }).catch(() => {});
+    for (const g of wpTo.values()) {
+      await notifyUsers(env, {
+        key: "asstwp:" + nName(g.name) + ":" + today,
+        title: "📅 المساعد الذكي: خطتك الأسبوعية لم تكتمل بعد",
+        body: "السلام عليكم أ. " + g.name + "، " + g.items.join(" • "),
+        url: "#wp-teacher", kind: "wp", imp: "high", by: "المساعد الذكي", exp: addD(today, 1)
+      }, { keys: [...new Set(g.keys)] }).catch(() => {});
+      /* closing-day countdown notices, one per point (6h / 3h / 1h before closing) */
+      for (const al of g.alerts) await notifyUsers(env, {
+        key: al.key,
+        title: "⏳ المساعد الذكي: الخطة الأسبوعية تُقفل قريبًا",
+        body: "السلام عليكم أ. " + g.name + "، " + al.body,
+        url: "#wp-teacher", kind: "wp", imp: "high", by: "المساعد الذكي", exp: addD(today, 1)
+      }, { keys: [...new Set(g.keys)] }).catch(() => {});
+    }
   }
   /* ---- owner-only daily problem report: what needs Mohamed's attention, from data the
      server can actually see. Nothing is sent on a clean day (least annoying). ---- */
