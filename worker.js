@@ -66,7 +66,9 @@ function intState(doc) {
   const rooms = [];
   for (let g = 0; g < 3; g++) for (let s = 0; s < 3; s++) { const o = (c.rooms || {})[g + "_" + s] || {}; rooms.push({ k: g + "_" + s, g, s, t: o.t || MEET_T[s][g], tid: o.tid || "", room: o.room || "G" + (g + 1) + "-" + (s + 1) }); }
   const skills = [0, 1, 2].map(s => [...new Set((Array.isArray((c.skills || {})[s]) ? c.skills[s] : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40));
-  return { active: c.active !== false, regOpen: c.regOpen !== false, exams, meets, rooms, skills };
+  const PK = ["dash", "follow", "daem", "meet", "edit", "exp"], sups = {};
+  for (const [id, o] of Object.entries(c.sups || {})) { if (!o || o.off || !sidOk(id)) continue; const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort(); sups[id] = { s: L(o.s, 3), g: L(o.g, 2), p: Object.fromEntries(PK.map(k => [k, !!(o.p || {})[k]])), n: clean(o.n, 80), role: clean(o.role, 30) }; }
+  return { active: c.active !== false, regOpen: c.regOpen !== false, exams, meets, rooms, skills, sups };
 }
 const meetState = (m, now) => { const a = startMs(m); return now >= a + LEN * 6e4 ? "done" : !m.url ? "miss" : now >= a - EARLY * 6e4 ? "live" : "soon"; };
 
@@ -126,7 +128,13 @@ async function handleINT(req, env, p, H) {
     for (let i = 0; i < ents.length; i += 60) { const ch = ents.slice(i, i + 60), rows = await H.sbRows(env, "id", ch.map(e => e[0]), "id,data"), mp = new Map(rows.map(r => [r.id, r.data || {}])); for (const [id, fn] of ch) out.push({ id, col, data: fn(mp.get(id) || {}), updated_at: at }); }
     if (out.length) await H.upsert(env, out);
   };
-  const sup = !!(u.sup || (u.tok && u.tok.ss));
+  const SE = adm || !aid ? null : C.sups[aid] || null, supFull = !!(u.sup || (u.tok && u.tok.ss));        /* مشرف مربوط بنطاق وصلاحيات من الإدارة؛ أو مشرف المنصة (قيادي/تخصصي) بنطاق كامل */
+  const P = adm ? { dash: 1, follow: 1, daem: 1, meet: 1, edit: 1, exp: 1 } : SE ? SE.p : supFull ? { dash: 1, follow: 1, daem: 1, meet: 1, exp: 1 } : {};
+  const sup = !adm && (supFull || (!!SE && Object.values(SE.p).some(Boolean)));
+  const SS = new Set(!SE || !SE.s.length ? [0, 1, 2, 3] : SE.s), GG = new Set(!SE || !SE.g.length ? [0, 1, 2] : SE.g);
+  const inSc = x => SS.has(x.s) && GG.has(x.g);
+  const mayMeet = async m => adm || (staff && !!aid && (ownerOf(H, m, await staffList(H, env)).aid === aid || (!!SE && !!SE.p.edit && inSc(m))));
+  const mayRoom = async r => adm || (staff && !!aid && (ownerOf(H, r, await staffList(H, env)).aid === aid || (!!SE && !!SE.p.edit && inSc(r))));
   const regs = async () => (await H.sbRows(env, "col", ["intreg"], "id,data")).map(r => ({ sid: r.id.split("/").pop(), ...(r.data || {}) })).filter(r => (r.subs || []).length).map(r => ({ sid: r.sid, name: r.name || "", sec: r.sec || "", g: r.g, subs: r.subs, first: r.first, at: r.at, plan: daemPlan(r) }));
 
   if (p === "/api/int/me") {
@@ -135,12 +143,12 @@ async function handleINT(req, env, p, H) {
       const S = await staffList(H, env), A = await H.sbRows(env, "col", ["intatt"], "id"), cnt = {};
       for (const r of A) { const k = r.id.split("/").pop().split("_").slice(0, 2).join("_"); cnt[k] = (cnt[k] || 0) + 1; }
       const own = x => { const o = ownerOf(H, x, S); return { tid: x.tid, acct: o.aid ? 1 : o.n > 1 ? 2 : 0 }; };
-      return json({ ...base, role: "admin", name, active: C.active, regFlag: C.regOpen, meets: C.meets.map(m => ({ ...pub(m, true), ...own(m), att: cnt[m.k] || 0 })), rooms: C.rooms.map(r => ({ ...r, ...own(r) })), staff: S.map(({ aid, name }) => ({ aid, name })).sort((a, c) => a.name.localeCompare(c.name, "ar")), regs: await regs() });
+      return json({ ...base, role: "admin", name, active: C.active, regFlag: C.regOpen, meets: C.meets.map(m => ({ ...pub(m, true), ...own(m), att: cnt[m.k] || 0 })), rooms: C.rooms.map(r => ({ ...r, ...own(r) })), staff: S.map(({ aid, name }) => ({ aid, name })).sort((a, c) => a.name.localeCompare(c.name, "ar")), sups: Object.entries(C.sups).map(([id, o]) => ({ aid: id, ...o, name: (S.find(x => x.aid === id) || {}).name || o.n || id, gone: !S.some(x => x.aid === id) })), regs: await regs() });
     }
     if (staff) {
       const S = aid ? await staffList(H, env) : [], mine = x => !!aid && ownerOf(H, x, S).aid === aid;
       const M = C.meets.filter(mine), D = C.rooms.filter(mine), out = { ...base, role: "teacher", name, meets: M.map(m => pub(m, true)), rooms: D.map(({ k, g, s, t, room }) => ({ k, g, s, t, room })) };
-      if (sup) { out.sup = true; out.all = C.meets.map(m => pub(m, false)); }
+      if (sup) { out.sup = true; out.perms = P; out.scope = { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length) }; out.all = P.meet || P.edit || P.dash ? C.meets.filter(inSc).map(m => pub(m, !!P.edit)) : []; if (P.edit) out.allRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); }
       if (D.length) { const R = await regs(); out.lists = D.map(r => ({ k: r.k, days: DAEM.days.map((_, d) => R.filter(q => q.g === r.g && q.plan[d] === r.s).map(q => ({ name: q.name, sec: q.sec })).sort((a, c) => a.name.localeCompare(c.name, "ar"))) })); }
       return json(out);
     }
@@ -171,7 +179,7 @@ async function handleINT(req, env, p, H) {
 
   if (p === "/api/int/link") {                     /* رابط اللقاء: المعلم المسند إليه أو الإدارة */
     const m = C.meets.find(x => x.k === String(b.k || "")); if (!m) return bad("not found", 404);
-    if (!adm) { if (!staff || !aid || ownerOf(H, m, await staffList(H, env)).aid !== aid) return bad("forbidden", 403); }
+    if (!adm && !await mayMeet(m)) return bad("forbidden", 403);
     if (!String(b.url || "").trim()) return save([[["meets", m.k, "url"], ""]]);
     const url = teamsUrl(b.url); if (!url) return bad("teams", 400);
     if (C.meets.some(x => x.k !== m.k && x.url === url)) return bad("dup", 409);
@@ -214,8 +222,6 @@ async function handleINT(req, env, p, H) {
   }
 
   /* ===== المعلم (المسند إليه) أو الإدارة ===== */
-  const mayMeet = async m => adm || (staff && !!aid && ownerOf(H, m, await staffList(H, env)).aid === aid);
-  const mayRoom = async r => adm || (staff && !!aid && ownerOf(H, r, await staffList(H, env)).aid === aid);
   if (p === "/api/int/tea") {                       /* تفاصيل لقاء أو فصل داعم لصاحبه */
     if (b.k) {
       const m = C.meets.find(x => x.k === String(b.k)); if (!m) return bad("not found", 404); if (!await mayMeet(m)) return bad("forbidden", 403);
@@ -260,32 +266,34 @@ async function handleINT(req, env, p, H) {
 
   /* ===== التقارير (الإدارة والمشرفون: للقراءة) ===== */
   if (p === "/api/int/rep") {
-    if (!adm && !sup) return bad("forbidden", 403);
-    const [R, RG, A, DM, RS, QN, SM, PL, S] = await Promise.all([roster(H, env), regs(), byCol(H, env, "intatt"), byCol(H, env, "intdm"), byCol(H, env, "intrs"), byCol(H, env, "intqn"), byCol(H, env, "intsm"), byCol(H, env, "intpl"), staffList(H, env)]);
+    if (!adm && !(sup && (P.dash || P.follow || P.daem || P.meet))) return bad("forbidden", 403);
+    const [R0, RG0, A0, DM0, RS0, QN0, SM, PL0, S] = await Promise.all([roster(H, env), regs(), byCol(H, env, "intatt"), byCol(H, env, "intdm"), byCol(H, env, "intrs"), byCol(H, env, "intqn"), byCol(H, env, "intsm"), byCol(H, env, "intpl"), staffList(H, env)]);
+    const CM = C.meets.filter(inSc), R = R0.filter(x => GG.has(x.g)), okS = new Set(R.map(x => x.sid)), mkOk = id => { const q = keyOf(id); return CM.some(m => m.k === q.k) && okS.has(q.sid); };
+    const RG = RG0.filter(x => okS.has(x.sid)), DM = DM0.filter(x => okS.has(x.id)), PL = PL0.filter(x => okS.has(x.id)), A = A0.filter(x => mkOk(x.id)), RS = RS0.filter(x => mkOk(x.id)), QN = QN0.filter(x => mkOk(x.id));
     const td = riyadh(now), nG = [0, 1, 2].map(g => R.filter(x => x.g === g).length), nm = new Map(R.map(x => [x.sid, x]));
-    const meet = C.meets.map(m => { const a = A.filter(x => x.id.startsWith(m.k + "_")), pres = a.filter(x => x.p === 1 || (x.p == null && x.at)).length, marked = a.filter(x => x.p === 0 || x.p === 1).length, rs = RS.filter(x => x.id.startsWith(m.k + "_")), sm = SM.find(x => x.id === m.k) || {}, qz = rs.filter(x => x.total).map(x => x.score / x.total * 100), us = rs.filter(x => x.use).map(x => x.use);
+    const meet = CM.map(m => { const a = A.filter(x => x.id.startsWith(m.k + "_")), pres = a.filter(x => x.p === 1 || (x.p == null && x.at)).length, marked = a.filter(x => x.p === 0 || x.p === 1).length, rs = RS.filter(x => x.id.startsWith(m.k + "_")), sm = SM.find(x => x.id === m.k) || {}, qz = rs.filter(x => x.total).map(x => x.score / x.total * 100), us = rs.filter(x => x.use).map(x => x.use);
       return { k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), url: !!m.url, acct: ownerOf(H, m, S).aid ? 1 : 0, roster: nG[m.g], joined: a.filter(x => x.at).length, marked, present: pres, use: avg(us), useN: us.length, quiz: avg(qz), quizN: qz.length, qs: QN.filter(x => x.id.startsWith(m.k + "_")).reduce((n, x) => n + (x.qs || []).length, 0), sum: !!(sm.text || (sm.links || []).length), hasQuiz: (sm.quiz || []).length, links: (sm.links || []).length }; });
     const doneM = meet.filter(m => m.st === "done"), rate = doneM.length ? Math.round(doneM.reduce((n, m) => n + m.present, 0) / doneM.reduce((n, m) => n + m.roster, 0) * 1000) / 10 : null;
-    const dmap = new Map(DM.map(x => [x.id, x])), subj = [0, 1, 2].map(s => { const pp = RG.filter(x => x.subs.includes(s)).map(x => ({ x, d: dmap.get(x.sid) || {} })), both = pp.filter(({ d }) => (d.pre || {})[s] != null && (d.post || {})[s] != null);
+    const dmap = new Map(DM.map(x => [x.id, x])), subj = [0, 1, 2].filter(s => SS.has(s)).map(s => { const pp = RG.filter(x => x.subs.includes(s)).map(x => ({ x, d: dmap.get(x.sid) || {} })), both = pp.filter(({ d }) => (d.pre || {})[s] != null && (d.post || {})[s] != null);
       return { s, reg: pp.length, pre: avg(pp.map(({ d }) => (d.pre || {})[s]).filter(v => v != null)), post: avg(pp.map(({ d }) => (d.post || {})[s]).filter(v => v != null)), n: both.length, gain: avg(both.map(({ d }) => d.post[s] - d.pre[s])), up: both.filter(({ d }) => d.post[s] > d.pre[s]).length, need: pp.filter(({ d }) => ((d.need || {})[s] || []).some(k => !((d.done || {})[s] || []).includes(k))).length, treated: pp.reduce((n, { d }) => n + ((d.done || {})[s] || []).length, 0) }; });
     let dp = 0, dt = 0; const absent = new Map();
-    for (const x of RG) { const d = dmap.get(x.sid) || {}; for (const k of Object.keys(d.att || {})) { dt++; if (d.att[k] === 1) dp++; else absent.set(x.sid, (absent.get(x.sid) || 0) + 1); } }
-    const eve = g => C.exams[g].map((e, s) => ({ s, day: addD(e, -1) })), plDone = new Map(PL.map(x => [x.id, x.done || {}]));
+    for (const x of RG) { const d = dmap.get(x.sid) || {}; for (const k of Object.keys(d.att || {})) { if (!SS.has(x.plan[+k])) continue; dt++; if (d.att[k] === 1) dp++; else absent.set(x.sid, (absent.get(x.sid) || 0) + 1); } }
+    const eve = g => C.exams[g].map((e, s) => ({ s, day: addD(e, -1) })).filter(e => SS.has(e.s)), plDone = new Map(PL.map(x => [x.id, x.done || {}]));
     const pct = (sid, g) => { const days = eve(g).filter(e => e.day <= td); if (!days.length) return null; let have = 0, tot = 0; for (const e of days) { const m = C.meets.find(y => y.s === e.s && y.g === g); tot += PLAN_BASE + (m && m.date === e.day ? 1 : 0); for (const id of PLAN_IDS) if ((plDone.get(sid) || {})[e.day + ":" + id]) have++; } return tot ? have / tot * 100 : null; };
     const act = new Set([...PL.filter(x => Object.values(x.done || {}).some(Boolean)).map(x => x.id)]); const planP = [...act].map(sid => ({ sid, g: (nm.get(sid) || {}).g, p: pct(sid, (nm.get(sid) || {}).g) })).filter(x => x.g != null && x.p != null);
     const mk = new Map(); for (const x of A) { const { k, sid } = keyOf(x.id); (mk.get(sid) || mk.set(sid, []).get(sid)).push({ k, ...x }); }
     const part = new Set([...RG.map(x => x.sid), ...act, ...A.filter(x => x.at || x.p != null).map(x => keyOf(x.id).sid), ...RS.map(x => keyOf(x.id).sid)]);
     const follow = []; for (const sid of part) { const x = nm.get(sid); if (!x) continue; const d = dmap.get(sid) || {}, why = [];
       if ((absent.get(sid) || 0) >= 2) why.push("غاب " + absent.get(sid) + " حصص في «داعم»");
-      for (const s of [0, 1, 2]) { const pr = (d.pre || {})[s], po = (d.post || {})[s]; if (pr != null && po != null && po <= pr) why.push("لم يتحسن في " + ["الرياضيات", "العلوم", "اللغة العربية"][s] + " بعد الدعم"); else if (po != null && po < 50) why.push("نتيجته البعدية دون 50 في " + ["الرياضيات", "العلوم", "اللغة العربية"][s]); }
+      for (const s of [0, 1, 2].filter(v => SS.has(v))) { const pr = (d.pre || {})[s], po = (d.post || {})[s]; if (pr != null && po != null && po <= pr) why.push("لم يتحسن في " + ["الرياضيات", "العلوم", "اللغة العربية"][s] + " بعد الدعم"); else if (po != null && po < 50) why.push("نتيجته البعدية دون 50 في " + ["الرياضيات", "العلوم", "اللغة العربية"][s]); }
       const missed = doneM.filter(m => m.g === x.g && !(mk.get(sid) || []).some(a => a.k === m.k && (a.p === 1 || (a.p == null && a.at)))).length; if (missed >= 2) why.push("فاته " + missed + " لقاءات «أنا مستعد»");
       const pc = pct(sid, x.g); if (pc != null && pc < 30) why.push(pc === 0 ? "لم يبدأ تنفيذ خطته اليومية" : "إنجاز خطته " + Math.round(pc) + "%");
       if (why.length) follow.push({ sid, name: x.name, sec: x.sec, why }); }
     follow.sort((a, c) => c.why.length - a.why.length || a.sec.localeCompare(c.sec));
     const tasks = []; for (const m of meet) { const near = m.date <= addD(td, 2); if (m.st === "miss" && near) tasks.push({ t: "لقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ") بلا رابط Teams", go: "mt" }); if (!m.acct) tasks.push({ t: "معلم لقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ") غير مرتبط بحساب", go: "mt" }); if (m.st === "done" && !m.marked) tasks.push({ t: "لم يؤكد المعلم حضور لقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ")", go: "mt" }); if (m.st === "done" && !m.sum) tasks.push({ t: "لا ملخص للقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ")", go: "mt" }); }
-    for (const r of C.rooms) { const own = ownerOf(H, r, S); if (!own.aid) tasks.push({ t: "معلم فصل داعم " + r.room + " غير مرتبط بحساب", go: "da" }); for (let d = 0; d < 4; d++) if (DAEM.days[d] < td) { const st = RG.filter(x => x.g === r.g && x.plan[d] === r.s); if (st.length && !st.some(x => ((dmap.get(x.sid) || {}).att || {})[d] != null)) tasks.push({ t: "لم يُسجَّل حضور فصل " + r.room + " يوم " + DAEM.days[d], go: "da" }); } }
-    if (!C.skills.some(l => l.length)) tasks.push({ t: "لم تُضف مهارات «داعم» بعد (تُحدَّد من تبويب داعم)", go: "da" });
-    return json({ at: now, td, roster: nG, part: part.size, daemReg: RG.length, daemRate: dt ? Math.round(dp / dt * 1000) / 10 : null, daemSess: dt, meet, meetRate: rate, subj, plan: { n: planP.length, avg: avg(planP.map(x => x.p)), by: [0, 1, 2].map(g => avg(planP.filter(x => x.g === g).map(x => x.p))) }, use: avg(RS.filter(x => x.use).map(x => x.use)), useN: RS.filter(x => x.use).length, follow: follow.slice(0, 300), followN: follow.length, tasks });
+    for (const r of C.rooms.filter(inSc)) { const own = ownerOf(H, r, S); if (!own.aid) tasks.push({ t: "معلم فصل داعم " + r.room + " غير مرتبط بحساب", go: "da" }); for (let d = 0; d < 4; d++) if (DAEM.days[d] < td) { const st = RG.filter(x => x.g === r.g && x.plan[d] === r.s); if (st.length && !st.some(x => ((dmap.get(x.sid) || {}).att || {})[d] != null)) tasks.push({ t: "لم يُسجَّل حضور فصل " + r.room + " يوم " + DAEM.days[d], go: "da" }); } }
+    if (adm && !C.skills.some(l => l.length)) tasks.push({ t: "لم تُضف مهارات «داعم» بعد (تُحدَّد من تبويب داعم)", go: "da" });
+    return json({ at: now, td, perms: P, scope: { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length) }, roster: nG, part: part.size, daemReg: RG.length, daemRate: dt ? Math.round(dp / dt * 1000) / 10 : null, daemSess: dt, meet: P.meet || P.dash ? meet : [], meetRate: rate, subj: P.daem || P.dash ? subj : [], plan: { n: planP.length, avg: avg(planP.map(x => x.p)), by: [0, 1, 2].map(g => avg(planP.filter(x => x.g === g).map(x => x.p))) }, use: avg(RS.filter(x => x.use).map(x => x.use)), useN: RS.filter(x => x.use).length, follow: P.follow ? follow.slice(0, 300) : [], followN: P.follow ? follow.length : 0, tasks: P.dash ? tasks : [] });
   }
 
   if (!adm) return bad("forbidden", 403);           /* ما بعد هذا السطر للإدارة فقط */
@@ -316,6 +324,15 @@ async function handleINT(req, env, p, H) {
   }
   if (p === "/api/int/skills") { const s = int(b.s, 2); if (s < 0) return bad("subject", 400); const L = [...new Set((Array.isArray(b.list) ? b.list : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40); return save([[["skills", String(s)], L]]); }
   if (p === "/api/int/cfg") { const L = []; for (const k of ["active", "regOpen"]) if (typeof b[k] === "boolean") L.push([[k], b[k]]); return L.length ? save(L) : bad("empty", 400); }
+  if (p === "/api/int/sups") {                      /* ربط المشرفين بحسابات المنصة وتحديد نطاقهم وصلاحياتهم (الإدارة فقط) */
+    const S = await staffList(H, env), id = clean(b.aid, 80), hit = S.find(x => x.aid === id); if (!hit || !sidOk(id)) return bad("staff", 400);
+    if (b.del === true) return save([[["sups", id], { off: 1 }]]);
+    const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort();
+    const PK = ["dash", "follow", "daem", "meet", "edit", "exp"], pp = Object.fromEntries(PK.map(k => [k, !!(b.p || {})[k]]));
+    if (pp.edit) pp.meet = true;
+    if (!Object.values(pp).some(Boolean)) return bad("perms", 400);
+    return save([[["sups", id], { s: L(b.s, 3), g: L(b.g, 2), p: pp, n: hit.name, role: clean(b.role, 30), by: name, at }]]);
+  }
   return bad("not found", 404);
 }
 
