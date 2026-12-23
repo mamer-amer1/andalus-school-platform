@@ -2,6 +2,180 @@
 // Static files come from ./dist; this Worker answers /api/* and /_blob/*.
 // Secrets (Cloudflare → Settings → Variables and Secrets): SUPABASE_SECRET, ADMIN_PASSWORD, STAFF_PASSWORD
 // Plain var (wrangler.jsonc): SUPABASE_URL
+/* قسم «انطلاقة» (منطق الخادم) مدمج هنا */
+const { handleINT, INT_RULES, INT_COLS } = (() => {
+/* مبادرة «انطلاقة | رحلتك نحو التفوق» — خادم القسم (كل المسارات تحت /api/int/)
+   • الهوية من دخول المنصة نفسه (الإدارة، المعلم، ولي الأمر/الطالب).
+   • روابط Teams لا تخرج من هنا إلا لصاحب الحق: الإدارة، والمعلم المسند إليه اللقاء،
+     وطالب الصف نفسه وقت الإتاحة فقط (قبل البداية بعشر دقائق وحتى نهاية اللقاء).
+   المجموعات: intcfg/main (الإعدادات والروابط) • intreg/<الطالب> (تسجيل داعم) • intatt/<لقاء>_<طالب> (دخول اللقاء)
+   كلها مغلقة على الإدارة في RULES، ولا تُقرأ إلا عبر هذا الملف. */
+
+const INT_RULES = [["intcfg", "admin", "admin"], ["intreg", "admin", "admin"], ["intatt", "admin", "admin"]];
+const INT_COLS = ["intcfg", "intreg", "intatt"];
+
+/* المواد: 0 الرياضيات • 1 العلوم • 2 اللغة العربية • 3 اللغة الإنجليزية — الصفوف: 0 الأول • 1 الثاني • 2 الثالث */
+const EXAMS = ["2027-01-03", "2027-01-05", "2027-01-04", "2027-01-06"];                     // تاريخ اختبار كل مادة، موحد للصفوف الثلاثة
+const MEET_T = [
+  ["محمود فرج", "حسن حريصي", "محمد رشوان"], ["عبد العزيز رمضان", "وائل قورة", "محمد الحسيني"],
+  ["إسلام عناني", "إبراهيم الطراوي", "أحمد أبو علي"], ["إسلام عادل", "محمد عبد الوهاب", "أشرف كمال"]];   // [المادة][الصف]
+const DAEM = { days: ["2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"], from: "11:45", to: "12:45" };
+const LEN = 60, EARLY = 10, HOUR = 18 * 60;                                                    // مدة اللقاء، الفتح المبكر، البداية 6:00 م (بالدقائق)
+
+const addD = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const isDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) && !isNaN(Date.parse(d + "T12:00:00Z")) && addD(d, 0) === d;
+const startMs = m => Date.parse(m.date + "T00:00:00+03:00") + m.h * 6e4;                      // توقيت السعودية
+const int = (v, max) => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= max ? n : -1; };
+const clean = (s, n) => String(s || "").replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+
+function teamsUrl(v) {
+  try {
+    const x = new URL(String(v || "").trim());
+    if (x.protocol !== "https:" || x.username || x.password || x.port || x.href.length > 1500) return "";
+    if (!["teams.microsoft.com", "teams.live.com", "teams.cloud.microsoft"].includes(x.hostname)) return "";
+    return x.pathname.length > 1 ? x.href : "";
+  } catch (e) { return ""; }
+}
+
+/* الإعدادات الفعلية = القيم المعتمدة أعلاه + ما عدّلته الإدارة */
+function intState(doc) {
+  const c = doc || {}, exams = [0, 1, 2].map(g => EXAMS.map((d, s) => { const v = ((c.exams || {})[g] || {})[s]; return isDate(v) ? v : d; }));
+  const meets = [];
+  for (let s = 0; s < 4; s++) for (let g = 0; g < 3; g++) {
+    const o = (c.meets || {})[s + "_" + g] || {};
+    meets.push({ k: s + "_" + g, s, g, t: o.t || MEET_T[s][g], tid: o.tid || "", date: isDate(o.date) ? o.date : addD(exams[g][s], -1), h: Number.isInteger(o.h) ? o.h : HOUR, url: o.url || "" });
+  }
+  const rooms = [];
+  for (let g = 0; g < 3; g++) for (let s = 0; s < 3; s++) { const o = (c.rooms || {})[g + "_" + s] || {}; rooms.push({ k: g + "_" + s, g, s, t: o.t || MEET_T[s][g], tid: o.tid || "", room: o.room || "G" + (g + 1) + "-" + (s + 1) }); }
+  return { active: c.active !== false, regOpen: c.regOpen !== false, exams, meets, rooms };
+}
+const meetState = (m, now) => { const a = startMs(m); return now >= a + LEN * 6e4 ? "done" : !m.url ? "miss" : now >= a - EARLY * 6e4 ? "live" : "soon"; };
+
+/* جدول الطالب في داعم: المواد الثلاث تعمل في الوقت نفسه، فيحضر مادة واحدة كل يوم بالتناوب، واليوم الرابع للمادة الأهم له */
+function daemPlan(r) {
+  const S = (r.subs || []).filter(x => x >= 0 && x < 3); if (!S.length) return [];
+  const k = S.length, n = (r.n || 0) % k, R = S.map((_, i) => S[(i + n) % k]), first = S.includes(r.first) ? r.first : S[0];
+  return DAEM.days.map((_, d) => k === 3 && d === 3 ? first : R[d % k]);
+}
+
+/* ربط الاسم المختصر في الجدول بحساب المعلم في المنصة */
+const toks = (H, s) => H.nName(s).replace(/(^| )(عبد|ابو|ال) (?=\S)/g, "$1$2").split(" ").filter(Boolean);
+function matchAcct(H, name, staff) {
+  const A = toks(H, name); if (A.length < 2) return { aid: "", n: 0 };
+  const tier = [b => b.join(" ") === A.join(" "), b => A.every((t, i) => t === b[i]) || (b.length > 1 && b.every((t, i) => t === A[i])), b => b.length > 1 && b[0] === A[0] && b[b.length - 1] === A[A.length - 1]];
+  for (const f of tier) { const hit = staff.filter(x => f(x.tk)); if (hit.length) return { aid: hit.length === 1 ? hit[0].aid : "", n: hit.length }; }
+  return { aid: "", n: 0 };
+}
+let STAFF = null, STAFF_AT = 0;
+async function staffList(H, env) {
+  if (STAFF && Date.now() - STAFF_AT < 6e4) return STAFF;
+  const rows = await H.sbRows(env, "col", ["accts"], "id,data");
+  STAFF = rows.map(r => ({ aid: String(r.id).split("/").pop(), a: r.data || {} })).filter(x => x.a.status === "active" && H.STAFF_ROLES.includes(x.a.role) && x.a.name).map(x => ({ aid: x.aid, name: String(x.a.name), tk: toks(H, x.a.name) }));
+  STAFF_AT = Date.now(); return STAFF;
+}
+const ownerOf = (H, x, staff) => x.tid ? (staff.some(s => s.aid === x.tid) ? { aid: x.tid, n: 1 } : { aid: "", n: 0 }) : matchAcct(H, x.t, staff);
+
+async function handleINT(req, env, p, H) {
+  const { json, bad, LV } = H;
+  const u = await H.who(req, env); if (u.badTok) return bad("session", 401);
+  const b = await req.json().catch(() => ({})) || {}; const now = Date.now(), at = new Date(now).toISOString();
+  const doc = (await H.getDoc(env, "intcfg/main")) || {}; const C = intState(doc);
+  const adm = u.level >= LV.admin, staff = !adm && u.level >= LV.interact, aid = String((u.tok && u.tok.aid) || "");
+  const name = String((u.tok && u.tok.n) || "");
+  if (!C.active && !adm) return json({ role: "off" });
+  const base = { now, exams: C.exams, daem: DAEM, len: LEN, early: EARLY, regOpen: C.regOpen && now < Date.parse(DAEM.days[3] + "T" + DAEM.from + ":00+03:00") };
+  const save = async list => { const r = await H.patchDoc(env, "intcfg/main", "intcfg", [...list, [["updatedAt"], at]]); if (r.busy) return bad("busy", 409); if (r.tooLarge) return bad("too large", 413); return json({ ok: true }); };
+  const pub = (m, url) => ({ k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), ...(url ? { url: m.url } : {}) });
+  const kidsOf = async () => {
+    const ids = ((u.fam && u.fam.sids) || []).slice(0, 12); if (!ids.length) return [];
+    const [S, R] = await Promise.all([H.sbRows(env, "id", ids.map(i => "students/" + i), "id,data"), H.sbRows(env, "id", ids.map(i => "intreg/" + i), "id,data")]);
+    const reg = new Map(R.map(r => [r.id.split("/").pop(), r.data || {}]));
+    return S.map(r => { const d = r.data || {}, sec = H.secOf(d), sid = r.id.split("/").pop(), q = reg.get(sid); return { sid, name: d.name || "", sec, g: +sec.split("-")[0] - 1, gone: d.status === "deleted", reg: q && (q.subs || []).length ? { subs: q.subs, first: q.first, plan: daemPlan(q) } : null }; }).filter(k => !k.gone && k.g >= 0 && k.g < 3);
+  };
+  const famOut = (kids) => { const gs = new Set(kids.map(k => k.g)); return { meets: C.meets.filter(m => gs.has(m.g)).map(m => pub(m, meetState(m, now) === "live")), rooms: C.rooms.filter(r => gs.has(r.g)).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })) }; };
+  const regs = async () => (await H.sbRows(env, "col", ["intreg"], "id,data")).map(r => ({ sid: r.id.split("/").pop(), ...(r.data || {}) })).filter(r => (r.subs || []).length).map(r => ({ sid: r.sid, name: r.name || "", sec: r.sec || "", g: r.g, subs: r.subs, first: r.first, at: r.at, plan: daemPlan(r) }));
+
+  if (p === "/api/int/me") {
+    if (adm && int(b.preview, 2) >= 0) { const k = [{ sid: "preview", name: "معاينة", sec: (+b.preview + 1) + "-1", g: +b.preview, reg: null }]; return json({ ...base, role: "fam", preview: true, kids: k, ...famOut(k) }); }
+    if (adm) {
+      const S = await staffList(H, env), A = await H.sbRows(env, "col", ["intatt"], "id"), cnt = {};
+      for (const r of A) { const k = r.id.split("/").pop().split("_").slice(0, 2).join("_"); cnt[k] = (cnt[k] || 0) + 1; }
+      const own = x => { const o = ownerOf(H, x, S); return { tid: x.tid, acct: o.aid ? 1 : o.n > 1 ? 2 : 0 }; };
+      return json({ ...base, role: "admin", name, active: C.active, regFlag: C.regOpen, meets: C.meets.map(m => ({ ...pub(m, true), ...own(m), att: cnt[m.k] || 0 })), rooms: C.rooms.map(r => ({ ...r, ...own(r) })), staff: S.map(({ aid, name }) => ({ aid, name })).sort((a, c) => a.name.localeCompare(c.name, "ar")), regs: await regs() });
+    }
+    if (staff) {
+      const S = aid ? await staffList(H, env) : [], mine = x => !!aid && ownerOf(H, x, S).aid === aid;
+      const M = C.meets.filter(mine), D = C.rooms.filter(mine), out = { ...base, role: "teacher", name, meets: M.map(m => pub(m, true)), rooms: D.map(({ k, g, s, t, room }) => ({ k, g, s, t, room })) };
+      if (u.sup) { out.sup = true; out.all = C.meets.map(m => pub(m, false)); }
+      if (D.length) { const R = await regs(); out.lists = D.map(r => ({ k: r.k, days: DAEM.days.map((_, d) => R.filter(q => q.g === r.g && q.plan[d] === r.s).map(q => ({ name: q.name, sec: q.sec })).sort((a, c) => a.name.localeCompare(c.name, "ar"))) })); }
+      return json(out);
+    }
+    if (u.fam) { const kids = await kidsOf(); return json({ ...base, role: "fam", kids, ...famOut(kids) }); }
+    return json({ ...base, role: "pub" });
+  }
+
+  if (p === "/api/int/reg") {                      /* تسجيل الطالب في داعم: من حساب أسرته فقط */
+    if (!u.fam) return bad("forbidden", 403);
+    const kid = (await kidsOf()).find(k => k.sid === String(b.sid || "")); if (!kid) return bad("forbidden", 403);
+    if (!base.regOpen) return bad("closed-reg", 409);
+    const subs = [...new Set((Array.isArray(b.subs) ? b.subs : []).map(x => int(x, 2)).filter(x => x >= 0))].sort();
+    if (subs.length && b.ok !== true) return bad("consent", 400);
+    const old = (await H.getDoc(env, "intreg/" + kid.sid)) || {}; let n = old.n;
+    if (!Number.isInteger(n)) n = (await H.sbRows(env, "col", ["intreg"], "id,data")).filter(r => (r.data || {}).g === kid.g).length % 3;
+    const first = subs.includes(int(b.first, 2)) ? int(b.first, 2) : subs[0];
+    await H.upsert(env, [{ id: "intreg/" + kid.sid, col: "intreg", data: { name: kid.name, sec: kid.sec, g: kid.g, subs, first: subs.length ? first : null, n, by: String((u.tok && u.tok.id) || ""), at }, updated_at: at }]);
+    return json({ ok: true });
+  }
+
+  if (p === "/api/int/join") {                     /* يسجّل دخول الطالب للقاء صفه وقت إتاحته */
+    if (!u.fam) return json({ ok: true });
+    const m = C.meets.find(x => x.k === String(b.k || "")); if (!m || meetState(m, now) !== "live") return bad("closed", 409);
+    const K = (await kidsOf()).filter(k => k.g === m.g && (!b.sid || k.sid === b.sid)); if (!K.length) return bad("forbidden", 403);
+    await H.upsert(env, K.map(k => ({ id: "intatt/" + m.k + "_" + k.sid, col: "intatt", data: { k: m.k, sid: k.sid, name: k.name, sec: k.sec, at }, updated_at: at })));
+    return json({ ok: true });
+  }
+
+  if (p === "/api/int/link") {                     /* رابط اللقاء: المعلم المسند إليه أو الإدارة */
+    const m = C.meets.find(x => x.k === String(b.k || "")); if (!m) return bad("not found", 404);
+    if (!adm) { if (!staff || !aid || ownerOf(H, m, await staffList(H, env)).aid !== aid) return bad("forbidden", 403); }
+    if (!String(b.url || "").trim()) return save([[["meets", m.k, "url"], ""]]);
+    const url = teamsUrl(b.url); if (!url) return bad("teams", 400);
+    if (C.meets.some(x => x.k !== m.k && x.url === url)) return bad("dup", 409);
+    return save([[["meets", m.k, "url"], url], [["meets", m.k, "by"], name], [["meets", m.k, "at"], at]]);
+  }
+
+  if (!adm) return bad("forbidden", 403);           /* ما بعد هذا السطر للإدارة فقط */
+  const teacher = async x => { const S = await staffList(H, env), tid = clean(x.tid, 80); const hit = tid && S.find(s => s.aid === tid); return tid ? (hit ? { t: clean(hit.name, 80), tid } : null) : clean(x.t, 80) ? { t: clean(x.t, 80), tid: "" } : null; };
+
+  if (p === "/api/int/meet") {
+    const m = C.meets.find(x => x.k === String(b.k || "")); if (!m) return bad("not found", 404);
+    const T = await teacher(b), h = int(b.h, 1380); if (!T) return bad("teacher", 400); if (!isDate(b.date) || h < 0) return bad("date", 400);
+    if (b.date > C.exams[m.g][m.s]) return bad("late", 409);
+    const S = await staffList(H, env), me = ownerOf(H, T, S).aid || H.nName(T.t);
+    for (const o of C.meets) { if (o.k === m.k || o.date !== b.date || Math.abs(o.h - h) >= LEN) continue; if (o.g === m.g) return bad("clash-grade", 409); if ((ownerOf(H, o, S).aid || H.nName(o.t)) === me) return bad("clash-teacher", 409); }
+    const same = (ownerOf(H, m, S).aid || H.nName(m.t)) === me;
+    return save([[["meets", m.k, "t"], T.t], [["meets", m.k, "tid"], T.tid], [["meets", m.k, "date"], b.date], [["meets", m.k, "h"], h], ...(same ? [] : [[["meets", m.k, "url"], ""]])]);
+  }
+  if (p === "/api/int/exam") {                      /* تغيير موعد مادة ينقل لقاءها إلى الليلة السابقة */
+    const g = int(b.g, 2), s = int(b.s, 3); if (g < 0 || s < 0 || !isDate(b.date)) return bad("date", 400);
+    if (C.exams[g].some((d, i) => i !== s && d === b.date)) return bad("exam-day", 409);
+    const date = addD(b.date, -1), k = s + "_" + g, m = C.meets.find(x => x.k === k);
+    const S = await staffList(H, env), me = ownerOf(H, m, S).aid || H.nName(m.t);
+    for (const o of C.meets) { if (o.k === k || o.date !== date || Math.abs(o.h - m.h) >= LEN) continue; if (o.g === g) return bad("clash-grade", 409); if ((ownerOf(H, o, S).aid || H.nName(o.t)) === me) return bad("clash-teacher", 409); }
+    return save([[["exams", String(g), String(s)], b.date], [["meets", k, "date"], date]]);
+  }
+  if (p === "/api/int/room") {
+    const r = C.rooms.find(x => x.k === String(b.k || "")), T = await teacher(b), room = clean(b.room, 30); if (!r) return bad("not found", 404); if (!T) return bad("teacher", 400); if (!room) return bad("room", 400);
+    const S = await staffList(H, env), me = ownerOf(H, T, S).aid || H.nName(T.t);
+    for (const o of C.rooms) { if (o.k === r.k) continue; if (o.room === room) return bad("clash-room", 409); if ((ownerOf(H, o, S).aid || H.nName(o.t)) === me) return bad("clash-teacher", 409); }
+    return save([[["rooms", r.k, "t"], T.t], [["rooms", r.k, "tid"], T.tid], [["rooms", r.k, "room"], room]]);
+  }
+  if (p === "/api/int/cfg") { const L = []; for (const k of ["active", "regOpen"]) if (typeof b[k] === "boolean") L.push([[k], b[k]]); return L.length ? save(L) : bad("empty", 400); }
+  return bad("not found", 404);
+}
+
+return { handleINT, INT_RULES, INT_COLS };
+})();
 
 const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
@@ -9,9 +183,10 @@ const LV = { view: 0, interact: 1, admin: 2 };
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
 /* official (external) registration reports: each family writes its own; reviews are admin-only (readable by status id) */
 /* family contact map: the public directory, and each family's own message thread (staff read and reply) */
-RULES.push(["intqcfg", "view", "admin"], ["intqt", "view", "admin"], ["intqt/{self}", "interact", "interact"], ["intqreg", "admin", "admin"], ["intqreg/{self}", "interact", "interact"], ["wpsubcfg/sup", "interact", "admin"], ["ctlcfg", "admin", "admin"], ["ctlsched", "admin", "admin"], ["ctlstu", "admin", "admin"], ["ctlcom", "admin", "admin"], ["ctlroute", "admin", "admin"], ["ctlcor", "admin", "admin"], ["ctltask", "admin", "admin"], ["ctlusr", "admin", "admin"], ["ctllog", "admin", "admin"], ["ctl_del", "admin", "admin"], ["ctlobs", "admin", "admin"], ["ctlatt", "admin", "admin"], ["ctlenv", "admin", "admin"], ["ctlarc", "admin", "admin"], ["ctlhall", "admin", "admin"], ["ctldv", "admin", "admin"], ["ctlmeta", "admin", "admin"], ["ctlduty", "admin", "admin"], ["ctlcors", "admin", "admin"], ["ctlundo", "admin", "admin"], ["here", "admin", "admin"], ["gbex", "admin", "admin"], ["gbex_del", "admin", "admin"], ["gbrem", "admin", "admin"], ["gbtn", "admin", "admin"], ["gbopen", "admin", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
+RULES.push(["intqcfg", "admin", "admin"], ["intqt", "admin", "admin"], ["intqreg", "admin", "admin"], ["wpsubcfg/sup", "interact", "admin"], ["ctlcfg", "admin", "admin"], ["ctlsched", "admin", "admin"], ["ctlstu", "admin", "admin"], ["ctlcom", "admin", "admin"], ["ctlroute", "admin", "admin"], ["ctlcor", "admin", "admin"], ["ctltask", "admin", "admin"], ["ctlusr", "admin", "admin"], ["ctllog", "admin", "admin"], ["ctl_del", "admin", "admin"], ["ctlobs", "admin", "admin"], ["ctlatt", "admin", "admin"], ["ctlenv", "admin", "admin"], ["ctlarc", "admin", "admin"], ["ctlhall", "admin", "admin"], ["ctldv", "admin", "admin"], ["ctlmeta", "admin", "admin"], ["ctlduty", "admin", "admin"], ["ctlcors", "admin", "admin"], ["ctlundo", "admin", "admin"], ["here", "admin", "admin"], ["gbex", "admin", "admin"], ["gbex_del", "admin", "admin"], ["gbrem", "admin", "admin"], ["gbtn", "admin", "admin"], ["gbopen", "admin", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
 RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"], ["pmsg", "admin", "admin"], ["pmcfg", "admin", "admin"]);
 RULES.push(["rtpl", "admin", "admin"], ["extreg", "admin", "admin"], ["extreg/{self}", "view", "view"], ["extrev", "view", "admin"]);
+RULES.push(...INT_RULES);   /* انطلاقة: روابط Teams وتسجيل الطلاب لا تُقرأ إلا عبر /api/int */
 RULES.push(...CHESS_RULES.map(([p, r, w]) => [p ? "chess/t/" + p : "chess", r, w]));
 /* each visitor may send and follow their own registration request / survey answer */
 RULES.push(["chess/t/requests/{self}", "view", "view"], ["chess/t/survey/{self}", "view", "view"]);
@@ -93,8 +268,8 @@ async function who(req, env) {
    its API routes answer 403 «closed», and its collections can be neither read nor written by that user.
    RULE FOR EVERY FUTURE ADDITION: a new API route or collection that belongs to a page/service is added to UX_API / UX_COLS
    under that page's registry key (the same key as the page's data-nav in index.html), so the central switch governs it too. */
-const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/pm", "pm"], ["/api/card/staff", "cards"]];
-const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], intq: ["intqcfg", "intqt", "intqreg"], exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"] };
+const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
+const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"] };
 /* the audiences a mapped key is NEVER open to, whatever the settings (staff-only services refuse parents and visitors) */
 const UX_NEVER = { cv: ["par", "pub"], wpss: ["par", "pub"], ctl: ["par", "pub"], cards: ["par", "pub"] };
 let UX_CFG = null, UX_CFG_AT = 0;
@@ -172,7 +347,7 @@ function privateUserPath(path, uid) {
 const SUP_WRITE = ["wpweeks", "rwpweeks", "wplog", "rwplog", "wpt", "rwpt"];
 const SUP_READ = ["wplog", "rwplog"];
 // Own entries that only signed-in staff may create (teacher plans, grade entry, attendance).
-const STAFF_SELF = ["wpt", "rwpt", "gaent", "gaprog", "rlatt", "intqt"];
+const STAFF_SELF = ["wpt", "rwpt", "gaent", "gaprog", "rlatt"];
 const top = p => segs(p)[0] || "";
 async function chessLevel(env, u) {
   if (u.chessLv !== undefined) return u.chessLv;
@@ -5286,6 +5461,7 @@ export default {
       if (p.startsWith("/api/stuwipe/")) return await handleStuWipe(req, env, p);
       if (p.startsWith("/api/accwipe/")) return await handleAccWipe(req, env, p);
   if (p.startsWith("/api/accwipe/")) return await handleAccWipe(req, env, p);
+        if (p.startsWith("/api/int/")) return await handleINT(req, env, p, { who, json, bad, LV, getDoc, patchDoc, upsert, sbRows, secOf, nName, STAFF_ROLES });
         if (p.startsWith("/api/cv/")) return await handleCV(req, env, ctx, p);
         if (p.startsWith("/api/ex/")) return await handleEX(req, env, ctx, p);
         if (p.startsWith("/api/ss/")) return await handleSS(req, env, ctx, p);
