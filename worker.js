@@ -1858,78 +1858,6 @@ async function asstPeople(env) {
   return people;
 }
 const asstMine = (p, name) => { const n = asstNorm(name); return !!n && p.names.some(x => { const m = asstNorm(x); return m && (m === n || m.includes(n) || n.includes(m)); }); };
-/* ---- weekly-plan completion check (asstwp): for each mode (in-person / remote) and each
-   week whose entry deadline is within 3 days or has passed (and editing is not locked),
-   work out from the timetable + the teachers' plan documents (wpt/rwpt) who has not
-   finished: required slots are the teacher's timetable cells (exact normalized-name
-   match to the roster, off days / locked cells / exam slots excluded, as in the admin
-   board), a slot is done when its cell has lesson content or is an exam cell, and a
-   class counts as handed in only when submitted and not edited after submission.
-   Returns Map nName(teacher) -> { name, items[] } with only that teacher's own gaps. ---- */
-async function asstWpItems(env, today) {
-  const out = new Map(); const now = Date.now();
-  for (const rem of [false, true]) {
-    const pre = rem ? "r" : "";
-    const [weeks, tt, docs, roster, cfg] = await Promise.all([
-      sbRows(env, "col", [pre + "wpweeks"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
-      sbRows(env, "col", [pre + "wptt"], "id,data").catch(() => []),
-      sbRows(env, "col", [pre + "wpt"], "id,data").then(rs => rs.map(r => r.data || {})).catch(() => []),
-      getDoc(env, pre + "wp/roster").then(d => (d && d.items) || []).catch(() => []),
-      getDoc(env, pre + "wp/config").catch(() => null)
-    ]);
-    const act = roster.filter(t => t && t.id && t.name && t.active !== false);
-    if (!act.length || !tt.length) continue;
-    const due = weeks.filter(w => w && w.no != null && w.start && !w.archived
-      && String(w.start).slice(0, 10) >= addD(today, -6)
-      && (!w.openAt || Date.parse(w.openAt) <= now)
-      && (w.dueAt ? Date.parse(w.dueAt) <= now + 3 * 864e5 : String(w.start).slice(0, 10) <= today && addD(String(w.start).slice(0, 10), 4) >= today));
-    if (!due.length) continue;
-    const schoolDays = cfg && Array.isArray(cfg.schoolDays) && cfg.schoolDays.length ? cfg.schoolDays.map(Number) : null;
-    const dayPeriods = (cfg && cfg.dayPeriods) || {};
-    const gradeOf = {}; tt.forEach(r => { const g = (r.data || {}).grade; gradeOf[r.id.split("/").pop()] = g; if (r.data && r.data.id) gradeOf[r.data.id] = g; });
-    /* plan documents belonging to a roster teacher: his id / alias ids, or an orphan
-       document whose stored name matches exactly one active roster teacher */
-    const docsOf = t => docs.filter(d => d.tid === t.id || (t.aliases || []).includes(d.tid)
-      || (!act.some(y => y.id === d.tid) && d.name && act.filter(y => nName(y.name) === nName(d.name)).length === 1 && nName(t.name) === nName(d.name)));
-    for (const w of due) {
-      const locked = w.lockAt && Date.parse(w.lockAt) <= now;
-      const off = d => { const v = (w.days || {})[d]; return (v && (v.mode === "hide" || v.mode === "holiday")) || (schoolDays && !schoolDays.includes(+d)); };
-      const closed = (d, p, sec) => (dayPeriods[d] != null && +p >= +dayPeriods[d])
-        || (Array.isArray(w.locks) && w.locks.some(l => l && +l.d === +d && (l.secs === "all" || (Array.isArray(l.secs) && l.secs.includes(sec)))))
-        || Object.values(w.examSlots || {}).some(x => x && x.on !== false && +x.d === +d && Array.isArray((x.g || {})[String(gradeOf[sec])]) && x.g[String(gradeOf[sec])].map(Number).includes(+p));
-      for (const t of act) {
-        if (locked && !(w.reopen && w.reopen[t.id])) continue; /* can no longer edit: reminding is useless */
-        const names = [t.name, ...(t.aliases || [])].map(nName);
-        const slots = [];
-        tt.forEach(r => { const sec = r.id.split("/").pop(); ((r.data || {}).days || []).forEach((row, d) => { if (off(d)) return;
-          (row || []).forEach((c, p) => { if (c && c.t && names.includes(nName(c.t)) && !closed(d, p, sec)) slots.push({ sec, d, p }); }); }); });
-        if (!slots.length) continue; /* no classes this week: nothing to finish */
-        const mine = docsOf(t);
-        const cell = k => { let best = null; mine.forEach(d => { const c = (d.cells || {})[k]; if (c && (!best || String(c.at || "") > String(best.at || ""))) best = c; }); return best; };
-        const filled = c => !!(c && (String(c.l || "").trim() || c.ex));
-        const miss = slots.filter(x => !filled(cell(w.no + "|" + x.sec + "|" + x.d + "|" + x.p)));
-        const meta = { secs: {} };
-        mine.forEach(d => { const m = (d.meta || {})[w.no] || {};
-          if (m.submittedAt && (!meta.submittedAt || m.submittedAt > meta.submittedAt)) meta.submittedAt = m.submittedAt;
-          Object.entries(m.secs || {}).forEach(([sid, v]) => { if (v && v.submittedAt && (!meta.secs[sid] || v.submittedAt > meta.secs[sid])) meta.secs[sid] = v.submittedAt; }); });
-        const legacy = meta.submittedAt && !Object.keys(meta.secs).length;
-        const secs = [...new Set(slots.map(x => x.sec))];
-        const unsub = secs.filter(sid => { const sub = meta.secs[sid] || (legacy ? meta.submittedAt : null); if (!sub) return true;
-          return slots.filter(x => x.sec === sid).some(x => { const c = cell(w.no + "|" + x.sec + "|" + x.d + "|" + x.p);
-            return c && filled(c) && !String(c.by || "").startsWith("الإدارة") && String(c.at || "") > String(sub); }); });
-        if (!miss.length && !unsub.length) continue; /* finished and handed in */
-        const parts = [];
-        if (miss.length) parts.push("متبقٍ " + miss.length + " من " + slots.length + " حصة لم تُدخل");
-        if (unsub.length) parts.push(unsub.length === secs.length ? "لم تُسلَّم بعد" : unsub.length + " من " + secs.length + " فصول لم تُسلَّم");
-        const dueTxt = w.dueAt ? (Date.parse(w.dueAt) < now ? "، وانتهى آخر موعد للإدخال" : "، وآخر موعد للإدخال " + String(w.dueAt).slice(0, 10)) : "";
-        const k = nName(t.name); const g = out.get(k) || { name: t.name, items: [] };
-        g.items.push("📅 الخطة الأسبوعية (" + (rem ? "عن بُعد" : "حضوري") + ") – الأسبوع " + w.no + ": " + parts.join("، ") + dueTxt + ". نرجو إكمالها وتسليمها من صفحة خطتك.");
-        out.set(k, g);
-      }
-    }
-  }
-  return out;
-}
 async function asstDaily(env) {
   const hourKSA = new Date(Date.now() + 3 * 36e5).getUTCHours();
   if (hourKSA < 6) return; /* morning onwards, Riyadh time */
@@ -2058,24 +1986,6 @@ async function asstDaily(env) {
       title: "⏰ المساعد الذكي يذكّرك: " + (shown.length === 1 ? "موعد يحتاج انتباهك" : shown.length + " مواعيد ومهام تحتاج انتباهك"),
       body: shown.join(" • ") + (items.length > shown.length ? " • وأخرى في المنصة" : ""),
       url: "#ntf", kind: "task", imp: "high", by: "المساعد الذكي", exp: addD(today, 1)
-    }, { keys: [...new Set(g.keys)] }).catch(() => {});
-  }
-  /* ---- weekly plan: one message a day to each teacher who has not finished his
-     weekly plan (asstwp), only his own gaps, exact account-name match ---- */
-  const wpGaps = await asstWpItems(env, today).catch(() => new Map());
-  if (wpGaps.size) {
-    const wpTo = new Map();
-    for (const a of accts) {
-      if (!STAFF_ROLES.includes(a.role) || asstIsOwnerName(a.name)) continue;
-      const g = wpGaps.get(nName(a.name)); if (!g) continue;
-      const to = wpTo.get(nName(a.name)) || { name: g.name, items: g.items, keys: [] };
-      to.keys.push(await staffKey(a.phone)); wpTo.set(nName(a.name), to);
-    }
-    for (const g of wpTo.values()) await notifyUsers(env, {
-      key: "asstwp:" + nName(g.name) + ":" + today,
-      title: "📅 المساعد الذكي: خطتك الأسبوعية لم تكتمل بعد",
-      body: "السلام عليكم أ. " + g.name + "، " + g.items.join(" • "),
-      url: "#wp-teacher", kind: "wp", imp: "high", by: "المساعد الذكي", exp: addD(today, 1)
     }, { keys: [...new Set(g.keys)] }).catch(() => {});
   }
   /* ---- owner-only daily problem report: what needs Mohamed's attention, from data the
