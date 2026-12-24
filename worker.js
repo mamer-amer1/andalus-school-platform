@@ -351,11 +351,11 @@ async function handleINT(req, env, p, H) {
     const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!(p.endsWith("att") ? await mayRoomAtt(r) : await mayRoom(r))) return bad("forbidden", 403);
     const RG = new Map((await regs()).filter(x => x.g === r.g && x.subs.includes(r.s)).map(x => [x.sid, x]));
     if (p.endsWith("att")) {
-      const d = num(b.d, 0, 3), marks = b.marks && typeof b.marks === "object" ? b.marks : {}, ents = []; if (d == null) return bad("day", 400);
-      for (const sid of Object.keys(marks).slice(0, 400)) { const x = RG.get(sid); if (!x || x.plan[d] !== r.s || (marks[sid] !== 0 && marks[sid] !== 1 && marks[sid] !== 2)) continue; ents.push(["intdm/" + sid, o => { const same = (o.att || {})[d] === marks[sid]; return { ...o, name: x.name, sec: x.sec, g: x.g, att: { ...(o.att || {}), [d]: marks[sid] }, attAt: same ? (o.attAt || {}) : { ...(o.attAt || {}), [d]: at }, attBy: same ? (o.attBy || {}) : { ...(o.attBy || {}), [d]: name } }; }]); }
+      const d = num(b.d, 0, 3), marks = b.marks && typeof b.marks === "object" ? b.marks : {}, ents = [], chg = new Set(); if (d == null) return bad("day", 400);
+      for (const sid of Object.keys(marks).slice(0, 400)) { const x = RG.get(sid); if (!x || x.plan[d] !== r.s || (marks[sid] !== 0 && marks[sid] !== 1 && marks[sid] !== 2)) continue; ents.push(["intdm/" + sid, o => { const prev = (o.att || {})[d], same = prev === marks[sid]; if (!same) chg.add(sid); const H0 = Array.isArray(o.attH) ? o.attH : []; return { ...o, name: x.name, sec: x.sec, g: x.g, att: { ...(o.att || {}), [d]: marks[sid] }, attAt: same ? (o.attAt || {}) : { ...(o.attAt || {}), [d]: at }, attBy: same ? (o.attBy || {}) : { ...(o.attBy || {}), [d]: name }, attH: same || prev == null ? H0 : [...H0, { d, f: prev, t: marks[sid], at, by: name }].slice(-30) }; }]); }
       await mergeMany("intdm", ents);
       let nt = 0; if (b.notify !== false) { const A = ents.map(e => e[0].split("/").pop()).filter(sid => marks[sid] === 0).slice(0, 30); if (A.length) nt = (await ntfEach(A, k => ({ key: "intabs:" + k.sid + ":" + d + ":" + r.s, title: "⚠️ غياب عن حصة الدعم الأكاديمي", body: "غاب " + (k.name || "ابنك") + " عن حصة دعم " + SN[r.s] + " يوم " + DN[d] + " (" + DAEM.days[d] + "). نأمل متابعة حضوره." }))).fresh.length; }
-      return json({ ok: true, n: ents.length, notified: nt });
+      return json({ ok: true, n: ents.length, changed: chg.size, notified: nt });
     }
     const x = RG.get(String(b.sid || "")); if (!x) return bad("forbidden", 403);
     const sk = new Set(C.skills[r.s]), L = v => [...new Set((Array.isArray(v) ? v : []).map(t => clean(t, 70)).filter(t => sk.has(t)))];
@@ -370,7 +370,7 @@ async function handleINT(req, env, p, H) {
   if (p === "/api/int/dat") {
     const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoomAtt(r)) return bad("forbidden", 403);
     const [RG, DM] = await Promise.all([regs(), byCol(H, env, "intdm")]), dm = new Map(DM.map(x => [x.id, x]));
-    return json({ r: r.k, students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, days: x.plan.map((s, i) => s === r.s ? i : -1).filter(i => i >= 0), att: d.att || {}, aa: d.attAt || {}, ab: d.attBy || {} }; }) });
+    return json({ r: r.k, students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, days: x.plan.map((s, i) => s === r.s ? i : -1).filter(i => i >= 0), att: d.att || {}, aa: d.attAt || {}, ab: d.attBy || {}, eh: (Array.isArray(d.attH) ? d.attH : []).map(h => [h.d, h.f, h.t, h.at, h.by]) }; }) });
   }
   if (p === "/api/int/dattrep") {
     if (!adm && !(sup && (P.att || P.daem))) return bad("forbidden", 403);
