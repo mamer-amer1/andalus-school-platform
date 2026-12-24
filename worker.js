@@ -589,7 +589,7 @@ async function who(req, env) {
   /* a token that was sent but is expired / no longer valid must NOT be silently treated as a visitor:
      the page would keep its signed-in screens and show them empty. The caller gets 401 "session" instead. */
   const sent = auth.startsWith("Bearer ") && auth.length > 12;
-  const u = { level: LV[role], uid, sup: !!(t && t.r === "sup"), pid: (t && t.id) || "", tok: t, badTok: sent && !t, fam };
+  const u = { level: LV[role], uid, sup: !!(t && t.r === "sup"), viewer: !!(t && t.r === "viewer"), pid: (t && t.id) || "", tok: t, badTok: sent && !t, fam };
   try { u.uxKeys = await uxBlockedKeys(env, u); u.uxCols = new Set(); for (const k of u.uxKeys) for (const c of (UX_COLS[k] || [])) u.uxCols.add(c); } catch (e) { u.uxKeys = new Set(); u.uxCols = new Set(); }
   return u;
 }
@@ -621,7 +621,7 @@ function uxApiKey(p) { for (const [pre, k] of UX_API) { if (pre.endsWith("/") ? 
 /* sliding sessions: an active user's token is renewed in the background (at most every 12 hours),
    so a signed-in admin / teacher is never dropped while using the platform. The renewal re-checks
    that the admin phone / staff account is still allowed, so a removed account still expires. */
-const LIFE = { admin: 7 * 864e5, staff: 30 * 864e5, sup: 30 * 864e5, fam: 30 * 864e5 };
+const LIFE = { admin: 7 * 864e5, staff: 30 * 864e5, sup: 30 * 864e5, fam: 30 * 864e5, viewer: 30 * 864e5 };
 async function renewToken(env, t) {
   try {
     if (!t || !LIFE[t.r]) return null;
@@ -632,10 +632,10 @@ async function renewToken(env, t) {
       const users = auth && auth.kind === "phone" && Array.isArray(auth.users) ? auth.users : [];
       if (users.length && !users.some(x => "adm_" + String(x.hash || "").slice(0, 20) === t.id)) return null;
     }
-    if ((t.r === "staff" || t.r === "sup") && t.id) {
+    if ((t.r === "staff" || t.r === "sup" || t.r === "viewer") && t.id) {
       const rows = await sbRows(env, "col", ["accts"], "id,data");
       let ok = false;
-      for (const r of rows) { const a = r.data || {}; if (a.status !== "active" || !STAFF_ROLES.includes(a.role) || !a.phone) continue;
+      for (const r of rows) { const a = r.data || {}; if (a.status !== "active" || !(STAFF_ROLES.includes(a.role) || a.role === "viewer") || !a.phone) continue;
         if ("a_" + (await sha256hex("pid|" + intlPhone(a.phone))).slice(0, 24) === t.id) { ok = true; break; } }
       if (!ok) return null;
     }
@@ -680,6 +680,49 @@ const SUP_WRITE = ["wpweeks", "rwpweeks", "wplog", "rwplog", "wpt", "rwpt"];
 const SUP_READ = ["wplog", "rwplog"];
 // Own entries that only signed-in staff may create (teacher plans, grade entry, attendance).
 const STAFF_SELF = ["wpt", "rwpt", "gaent", "gaprog", "rlatt"];
+/* «متابع» (viewer): a dedicated inspection account for بوبو — read everything operational,
+   change nothing. Mohamed's scope (2026-12-24): enter all files/sections and inspect the whole
+   platform (plans, competitions, tasks, visits, control, requests, messages awaiting reply,
+   announcements, visible settings) and report any problem to him. Inspection and reporting
+   only: every write is refused on the server (canWrite below), so no edit, fix, or message in
+   the platform's name can happen without Mohamed approving that specific action through the
+   normal route. Hard limits that do not move with the wider scope: platform secrets never
+   leave to anyone (secure/*, account codes in accts, انطلاقة Teams links/student registration
+   in intq*), and student/parent records are not part of inspection (students and backups,
+   grade-book student rows, control/GA student lists, attendance, practice/quiz results,
+   profiles, presence). Teacher phone numbers stay out too: the plan roster (wp/roster, no
+   phones) is readable, wpsec/teachers (with phones) is not. */
+const VIEWER_READ = [
+  /* weekly + revision/performance plans, both workspaces */
+  "wp", "rwp", "wptt", "rwptt", "wpweeks", "rwpweeks", "wpt", "rwpt", "wppub", "rwppub",
+  "wplog", "rwplog", "wpsub", "rwpsub", "wpsubcfg", "rwpsubcfg", "wpswap", "rwpswap", "wpsrev", "wpss",
+  "plans", "pln", "pcfg", "wpmode",
+  /* competitions, announcements, agenda, exams, excellence, visible settings */
+  "competitions", "announcements", "calendar", "exams", "achievements", "templates", "rtpl", "extrev",
+  "expub", "excfg", "exev", "exnom", "exobj", "exprize", "exstate", "exarch", "exlog", "site",
+  "rltt", "rllinks", "rlcfg", "rllog", "ttarch", "ttlog", "usage",
+  /* classroom visits */
+  "cvisit", "cvplan", "cvcfg", "cvbank", "cvfb",
+  /* control / exam administration (student lists ctlstu and user codes ctlusr excluded) */
+  "ctlcfg", "ctlsched", "ctlcom", "ctlroute", "ctlcor", "ctltask", "ctllog", "ctlobs",
+  "ctlenv", "ctlarc", "ctlhall", "ctldv", "ctlmeta", "ctlduty", "ctlcors", "ctlundo", "ctl_del",
+  /* requests and messages awaiting reply, notification log */
+  "requests", "registrations", "acctreq", "fammsg", "pmsg", "pmcfg", "commap", "outbox", "ntflog", "ntfsrc",
+  /* grade-book / GA structure and plans (student rows excluded) */
+  "gbcfg", "gbplan", "gbex", "gbhon", "gbarch", "gblog", "gbopen", "gbrem", "gbtn",
+  "gacfg", "gat", "gap", "gaplan", "gar",
+  /* chess public/operational state (private, finance, members, roles, backups denied below) */
+  "chess"
+];
+const VIEWER_DENY = ["secure", "students", "stubak", "stubakmeta", "accts", "accbak", "accbakmeta",
+  "wpsec", "rwpsec", "ctlstu", "ctlusr", "ctlatt", "gastu", "gaent", "gaprog", "rlatt", "practice", "qzp",
+  "gbb", "gbd", "gbpre", "gbbak", "intqcfg", "intqt", "intqreg", "uprof", "here", "famdir", "srv"];
+function viewerCanRead(path) {
+  const sg = segs(path), t = sg[0] || "";
+  if (VIEWER_DENY.includes(t)) return false;
+  if (t === "chess" && ["private", "finance", "members", "roles", "backups", "survey"].includes(sg[2] || "")) return false;
+  return VIEWER_READ.includes(t);
+}
 const top = p => segs(p)[0] || "";
 async function chessLevel(env, u) {
   if (u.chessLv !== undefined) return u.chessLv;
@@ -709,6 +752,7 @@ async function subSupOf(env, u) {
 }
 function ownFeed(path, u) { const s = segs(path); return s.length === 2 && !!(u.tok && u.tok.id) && s[1] === u.tok.id; }
 function canRead(path, u) {
+  if (u.viewer && viewerCanRead(path)) return true;   /* متابع: فحص شامل للقراءة فقط */
   if (u.uxCols && u.uxCols.size && u.level < LV.admin && u.uxCols.has(top(path))) return false;   /* closed by the administration for this audience / user */
   const pv = privateUserPath(path, u.uid); if (pv) return pv === "own";
   if (u.tok && u.tok.ss && u.level < LV.admin && (top(path) === "wpt" || top(path) === "rwpt")) { const s = segs(path); return s.length === 2 && s[1] === u.uid; }   /* مشرف تخصصي: own doc; others via ssWptFor */
@@ -722,6 +766,7 @@ function canRead(path, u) {
   return r.self ? true : u.level >= r.read;            // a visitor may always read their own {self} entry
 }
 function canWrite(path, u) {
+  if (u.viewer) return false;   /* متابع للقراءة فقط: لا كتابة أبدًا، حتى في حسابه الخاص */
   if (u.uxCols && u.uxCols.size && u.level < LV.admin && u.uxCols.has(top(path))) return false;
   const pv = privateUserPath(path, u.uid); if (pv) return pv === "own";
   if (top(path) === "srv") return false;
@@ -1447,22 +1492,22 @@ async function handleAcct(req, env) {
   await new Promise(r => setTimeout(r, 300));
   const code = normDigits(b.code || "").replace(/\s/g, "");
   if (!code) return bad("code", 401);
-  let ok = false, name = "", lead = false, aid = "", ss = false;
+  let ok = false, name = "", lead = false, aid = "", ss = false, viewer = false;
   {
     const ph = intlPhone(b.phone || "");
     if (!/^9665\d{8}$/.test(ph)) return bad("phone", 401);
     const local = "0" + ph.slice(3);
     const rows = await sbRows(env, "col", ["accts"], "id,data");
-    const hitRow = rows.find(r => { const a = r.data || {}; return intlPhone(a.phone) === ph && a.status === "active" && STAFF_ROLES.includes(a.role) &&
+    const hitRow = rows.find(r => { const a = r.data || {}; return intlPhone(a.phone) === ph && a.status === "active" && (STAFF_ROLES.includes(a.role) || a.role === "viewer") &&
       [normDigits(a.code || "").trim()].some(c => c && (c === code || (intlPhone(code) === ph && c === local))); });
     if (hitRow) aid = String(hitRow.id).split("/").pop();
     const hit = rows.map(r => r.data || {}).find(a =>
-      intlPhone(a.phone) === ph && a.status === "active" && STAFF_ROLES.includes(a.role) &&
+      intlPhone(a.phone) === ph && a.status === "active" && (STAFF_ROLES.includes(a.role) || a.role === "viewer") &&
       [normDigits(a.code || "").trim()].some(c => c && (c === code || (intlPhone(code) === ph && c === local))));
-    if (hit) { ok = true; name = hit.name || ""; lead = LEAD_ROLES.includes(hit.role) || LEAD_ROLES.includes(hit.rk); ss = hit.role === "subjsup"; }
+    if (hit) { ok = true; name = hit.name || ""; lead = LEAD_ROLES.includes(hit.role) || LEAD_ROLES.includes(hit.rk); ss = hit.role === "subjsup"; viewer = hit.role === "viewer"; }
   }
   if (!ok) return bad("not staff", 401);
-  const r = lead ? "sup" : "staff";
+  const r = viewer ? "viewer" : lead ? "sup" : "staff";
   const pid = "a_" + (await sha256hex("pid|" + intlPhone(b.phone || ""))).slice(0, 24);
   const token = await makeToken(env, { r, n: name, id: pid, aid, ...(ss ? { ss: 1 } : {}), exp: Date.now() + 30 * 864e5 });
   return json({ token, role: r, name });
@@ -2309,12 +2354,16 @@ async function asstDaily(env) {
     if (annPast) issues.push("📣 " + annPast + " إعلان منشور انتهى تاريخه");
     if (issues.length) {
       const shown = issues.slice(0, 6);
+      /* a copy for the read-only «متابع» account(s), so بوبو sees the same report without the owner's session */
+      const viewerKeys = [];
+      for (const a of (await sbRows(env, "col", ["accts"], "id,data").catch(() => [])).map(r => r.data || {}))
+        if (a.status === "active" && a.role === "viewer" && a.phone) viewerKeys.push(await staffKey(a.phone));
       await notifyUsers(env, {
         key: "asstprob:owner:" + today,
         title: "🛠️ بوبو: تقرير مشاكل المنصة اليوم (" + issues.length + ")",
         body: shown.join(" • ") + (issues.length > shown.length ? " • وأخرى في المنصة" : ""),
         url: "#ntf", kind: "task", imp: "high", by: "بوبو", exp: addD(today, 1)
-      }, { keys: owner.keys }).catch(() => {});
+      }, { keys: [...owner.keys, ...viewerKeys] }).catch(() => {});
     }
   }
 }
@@ -2342,6 +2391,7 @@ async function handlePush(req, env, ctx, p) {
   const b = await req.json().catch(() => ({}));
   if (p === "/api/push/key") return json({ key: (await vapid(env)).pub });
   const rk = u.tok && u.tok.id; if (!rk) return bad("signin", 403);
+  if ((p === "/api/push/sub" || p === "/api/push/unsub") && u.viewer) return bad("forbidden", 403);   /* متابع للقراءة فقط */
   if (p === "/api/push/sub") {
     const sub = b.sub; if (!sub || !/^https:\/\//.test(sub.endpoint || "") || !sub.keys || !sub.keys.p256dh) return bad("bad sub");
     const id = "push/" + (await sha256hex(sub.endpoint)).slice(0, 40);
@@ -3838,7 +3888,7 @@ const CH = "chess/t/";
 function chessNorm(v) { let d = String(v || "").replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g, ""); if (d.startsWith("00966")) d = d.slice(5); if (d.startsWith("966")) d = d.slice(3); if (d.length === 9 && d[0] === "5") d = "0" + d; return d; }
 const chessRid = n => { const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return [...crypto.getRandomValues(new Uint8Array(n))].map(x => c[x % c.length]).join(""); };
 async function handleChessRegister(req, env) {
-  const u = await who(req, env);
+  const u = await who(req, env); if (u.viewer) return bad("forbidden", 403);   /* متابع للقراءة فقط */
   const b = await req.json().catch(() => null);
   if (!b) return bad("bad body");
   const S = (await getDoc(env, CH + "settings/main")) || {};
@@ -3896,6 +3946,7 @@ async function handleChessCard(req, env) {
 
 /* proof of official registration (optional): small image or PDF from a parent */
 async function handleExtProof(req, env) {
+  const u = await who(req, env); if (u.viewer) return bad("forbidden", 403);   /* متابع للقراءة فقط */
   const b = await req.json().catch(() => null); if (!b) return bad("bad body");
   const m = /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ""));
   if (!m) return bad("type"); if (m[2].length > 4200000) return bad("size", 413);
@@ -5882,6 +5933,7 @@ async function handleProf(req, env) {
   else { const a = t.aid ? await getDoc(env, "accts/" + String(t.aid).replace(/[^\w-]/g, "")).catch(() => null) : null; role = (a && (PROF_ROLE[a.role] || a.role)) || (t.r === "sup" ? "قيادة مدرسية" : "منسوب المدرسة"); title = (a && (a.title || a.spec)) || ""; }
   const view = () => ({ name: t.n === "staff" ? "منسوب المدرسة" : (t.n || ""), role, title, kids, photo: cur.photo || "", nick: cur.nick || "", email: cur.email || "", about: cur.about || "", updatedAt: cur.updatedAt || "" });
   if (b.op === "set") {
+    if (t.r === "viewer") return bad("forbidden", 403);   /* متابع للقراءة فقط */
     const d = { ...cur };
     if (b.photo !== undefined) { const ph = String(b.photo || ""); if (ph && !/^[a-f0-9]{16,64}$/.test(ph)) return bad("photo"); d.photo = ph; }
     if (b.nick !== undefined) d.nick = String(b.nick || "").replace(/[<>]/g, "").trim().slice(0, 40);
