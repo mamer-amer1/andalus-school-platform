@@ -13,7 +13,7 @@ const { handleINT, INT_RULES, INT_COLS } = (() => {
    • intrs/<لقاء>_<طالب> (نتيجة الاختبار والاستفادة) • intpl/<الطالب> (إنجاز الخطة اليومية)
    كلها مغلقة على الإدارة في RULES، ولا تُقرأ إلا عبر هذا الملف. */
 
-const COLS = ["intcfg", "intreg", "intatt", "intdm", "intqn", "intsm", "intrs", "intpl", "intdq", "intdi", "intcomm"];   /* intcomm/<الطالب>: سجل رسائل أولياء الأمور • intdq/<الطالب>: أسئلة «ما الذي تحتاج إلى فهمه؟» • intdi/<الطالب>_<السؤال>: صورة السؤال */
+const COLS = ["intcfg", "intreg", "intatt", "intdm", "intqn", "intsm", "intrs", "intpl", "intdq", "intdi", "intcomm", "intthj"];   /* intcomm/<الطالب>: سجل رسائل أولياء الأمور • intdq/<الطالب>: أسئلة «ما الذي تحتاج إلى فهمه؟» • intdi/<الطالب>_<السؤال>: صورة السؤال */
 const INT_RULES = COLS.map(c => [c, "admin", "admin"]);
 const INT_COLS = COLS;
 
@@ -90,9 +90,11 @@ function intState(doc) {
   const rooms = [];
   for (let g = 0; g < 3; g++) for (let s = 0; s < 3; s++) { const o = (c.rooms || {})[g + "_" + s] || {}; rooms.push({ k: g + "_" + s, g, s, t: o.t || MEET_T[s][g], tid: o.tid || "", room: o.room || "G" + (g + 1) + "-" + (s + 1), cap: Number.isInteger(o.cap) && o.cap >= 0 && o.cap <= 200 ? o.cap : 0 }); }
   const skills = [0, 1, 2].map(s => [...new Set((Array.isArray((c.skills || {})[s]) ? c.skills[s] : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40));
-  const PK = ["dash", "follow", "daem", "meet", "edit", "exp"], sups = {};
+  const PK = ["dash", "follow", "daem", "meet", "edit", "exp", "att"], sups = {};
   for (const [id, o] of Object.entries(c.sups || {})) { if (!o || o.off || !sidOk(id)) continue; const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort(); sups[id] = { s: L(o.s, 3), g: L(o.g, 2), p: Object.fromEntries(PK.map(k => [k, !!(o.p || {})[k]])), n: clean(o.n, 80), role: clean(o.role, 30) }; }
-  return { active: c.active !== false, regOpen: c.regOpen !== false, exams, meets, rooms, skills, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
+  const ftabs = Object.fromEntries(["home", "plan", "meet", "reg", "file"].map(k => [k, (c.ftabs || {})[k] !== false])); if (!Object.values(ftabs).some(Boolean)) ftabs.home = true;
+  const dtv = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !isNaN(Date.parse(v + ":00+03:00")) ? v : "";
+  return { active: c.active !== false, regOpen: c.regOpen !== false, regFrom: dtv(c.regFrom), regTo: dtv(c.regTo), regMsg: clean(c.regMsg, 300), ftabs, exams, meets, rooms, skills, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
 }
 const meetState = (m, now) => { const a = startMs(m); return now >= a + LEN * 6e4 ? "done" : !m.url ? "miss" : now >= a - EARLY * 6e4 ? "live" : "soon"; };
 
@@ -156,7 +158,8 @@ async function handleINT(req, env, p, H) {
   const adm = u.level >= LV.admin, staff = !adm && u.level >= LV.interact, aid = String((u.tok && u.tok.aid) || "");
   const name = String((u.tok && u.tok.n) || "");
   if (!C.active && !adm) return json({ role: "off" });
-  const base = { now, exams: C.exams, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, regOpen: C.regOpen && now < Date.parse(DAEM.days[3] + "T" + ((C.dsched[3][0] || {}).from || SF.from) + ":00+03:00") };
+  const rg = (() => { const lim = Date.parse(DAEM.days[3] + "T" + ((C.dsched[3][0] || {}).from || SF.from) + ":00+03:00"), f = C.regFrom ? Date.parse(C.regFrom + ":00+03:00") : 0, t = C.regTo ? Date.parse(C.regTo + ":00+03:00") : 0, st = !C.regOpen ? "off" : now >= lim ? "end" : f && now < f ? "before" : t && now > t ? "after" : "open"; return { st, open: st === "open" }; })();
+  const base = { now, exams: C.exams, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
   const save = async list => { const r = await H.patchDoc(env, "intcfg/main", "intcfg", [...list, [["updatedAt"], at]]); if (r.busy) return bad("busy", 409); if (r.tooLarge) return bad("too large", 413); return json({ ok: true }); };
   const pub = (m, url) => ({ k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), ...(url ? { url: m.url } : {}) });
   const kidsOf = async () => {
@@ -186,6 +189,7 @@ async function handleINT(req, env, p, H) {
   const SS = new Set(!SE || !SE.s.length ? [0, 1, 2, 3] : SE.s), GG = new Set(!SE || !SE.g.length ? [0, 1, 2] : SE.g);
   const inSc = x => SS.has(x.s) && GG.has(x.g);
   const mayMeet = async m => adm || (staff && !!aid && (ownerOf(H, m, await staffList(H, env)).aid === aid || (!!SE && !!SE.p.edit && inSc(m))));
+  const mayRoomAtt = async r => (await mayRoom(r)) || (!adm && staff && !!aid && !!SE && !!SE.p.att && inSc(r));    /* مشرف تحضير: حضور فصول نطاقه فقط */
   const mayRoom = async r => adm || (staff && !!aid && (ownerOf(H, r, await staffList(H, env)).aid === aid || (!!SE && !!SE.p.edit && inSc(r))));
   const regs = async () => (await H.sbRows(env, "col", ["intreg"], "id,data")).map(r => ({ sid: r.id.split("/").pop(), ...(r.data || {}) })).filter(r => (r.subs || []).length).map(r => ({ sid: r.sid, name: r.name || "", sec: r.sec || "", g: r.g, subs: r.subs, first: r.first, at: r.at, imp: r.imp ? 1 : 0, ntAdd: r.ntAdd || 0, ntFin: r.ntFin || "", ov: r.ov && typeof r.ov === "object" ? r.ov : {}, plan: daemPlan(r, C.dsched) }));
 
@@ -211,12 +215,12 @@ async function handleINT(req, env, p, H) {
       const S = await staffList(H, env), A = await H.sbRows(env, "col", ["intatt"], "id"), cnt = {};
       for (const r of A) { const k = r.id.split("/").pop().split("_").slice(0, 2).join("_"); cnt[k] = (cnt[k] || 0) + 1; }
       const own = x => { const o = ownerOf(H, x, S); return { tid: x.tid, acct: o.aid ? 1 : o.n > 1 ? 2 : 0 }; };
-      return json({ ...base, role: "admin", name, active: C.active, regFlag: C.regOpen, meets: C.meets.map(m => ({ ...pub(m, true), ...own(m), att: cnt[m.k] || 0 })), rooms: C.rooms.map(r => ({ ...r, ...own(r) })), staff: S.map(({ aid, name }) => ({ aid, name })).sort((a, c) => a.name.localeCompare(c.name, "ar")), sups: Object.entries(C.sups).map(([id, o]) => ({ aid: id, ...o, name: (S.find(x => x.aid === id) || {}).name || o.n || id, gone: !S.some(x => x.aid === id) })), regs: await regs(), conflicts: schedConflicts(C, S) });
+      return json({ ...base, role: "admin", name, active: C.active, regFlag: C.regOpen, regFrom: C.regFrom, regTo: C.regTo, meets: C.meets.map(m => ({ ...pub(m, true), ...own(m), att: cnt[m.k] || 0 })), rooms: C.rooms.map(r => ({ ...r, ...own(r) })), staff: S.map(({ aid, name }) => ({ aid, name })).sort((a, c) => a.name.localeCompare(c.name, "ar")), sups: Object.entries(C.sups).map(([id, o]) => ({ aid: id, ...o, name: (S.find(x => x.aid === id) || {}).name || o.n || id, gone: !S.some(x => x.aid === id) })), regs: await regs(), conflicts: schedConflicts(C, S) });
     }
     if (staff) {
       const S = aid ? await staffList(H, env) : [], mine = x => !!aid && ownerOf(H, x, S).aid === aid;
       const M = C.meets.filter(mine), D = C.rooms.filter(mine), out = { ...base, role: "teacher", name, meets: M.map(m => pub(m, true)), rooms: D.map(({ k, g, s, t, room }) => ({ k, g, s, t, room })) };
-      if (sup) { out.sup = true; out.perms = P; out.scope = { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length) }; out.all = P.meet || P.edit || P.dash ? C.meets.filter(inSc).map(m => pub(m, !!P.edit)) : []; if (P.edit) out.allRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); }
+      if (sup) { out.sup = true; out.perms = P; if (P.att) out.attRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); out.scope = { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length) }; out.all = P.meet || P.edit || P.dash ? C.meets.filter(inSc).map(m => pub(m, !!P.edit)) : []; if (P.edit) out.allRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); }
       if (D.length) { const R = await regs(); out.lists = D.map(r => ({ k: r.k, days: DAEM.days.map((_, d) => R.filter(q => q.g === r.g && q.plan[d] === r.s).map(q => ({ name: q.name, sec: q.sec })).sort((a, c) => a.name.localeCompare(c.name, "ar"))) })); }
       return json(out);
     }
@@ -344,11 +348,11 @@ async function handleINT(req, env, p, H) {
     await mergeMany("intatt", ents); return json({ ok: true, n: ents.length });
   }
   if (p === "/api/int/dm" || p === "/api/int/dmatt") {   /* داعم: القبلي والبعدي والمهارات والحضور */
-    const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoom(r)) return bad("forbidden", 403);
+    const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!(p.endsWith("att") ? await mayRoomAtt(r) : await mayRoom(r))) return bad("forbidden", 403);
     const RG = new Map((await regs()).filter(x => x.g === r.g && x.subs.includes(r.s)).map(x => [x.sid, x]));
     if (p.endsWith("att")) {
       const d = num(b.d, 0, 3), marks = b.marks && typeof b.marks === "object" ? b.marks : {}, ents = []; if (d == null) return bad("day", 400);
-      for (const sid of Object.keys(marks).slice(0, 400)) { const x = RG.get(sid); if (!x || x.plan[d] !== r.s || (marks[sid] !== 0 && marks[sid] !== 1)) continue; ents.push(["intdm/" + sid, o => ({ ...o, name: x.name, sec: x.sec, g: x.g, att: { ...(o.att || {}), [d]: marks[sid] } })]); }
+      for (const sid of Object.keys(marks).slice(0, 400)) { const x = RG.get(sid); if (!x || x.plan[d] !== r.s || (marks[sid] !== 0 && marks[sid] !== 1 && marks[sid] !== 2)) continue; ents.push(["intdm/" + sid, o => { const same = (o.att || {})[d] === marks[sid]; return { ...o, name: x.name, sec: x.sec, g: x.g, att: { ...(o.att || {}), [d]: marks[sid] }, attAt: same ? (o.attAt || {}) : { ...(o.attAt || {}), [d]: at }, attBy: same ? (o.attBy || {}) : { ...(o.attBy || {}), [d]: name } }; }]); }
       await mergeMany("intdm", ents);
       let nt = 0; if (b.notify !== false) { const A = ents.map(e => e[0].split("/").pop()).filter(sid => marks[sid] === 0).slice(0, 30); if (A.length) nt = (await ntfEach(A, k => ({ key: "intabs:" + k.sid + ":" + d + ":" + r.s, title: "⚠️ غياب عن حصة الدعم الأكاديمي", body: "غاب " + (k.name || "ابنك") + " عن حصة دعم " + SN[r.s] + " يوم " + DN[d] + " (" + DAEM.days[d] + "). نأمل متابعة حضوره." }))).fresh.length; }
       return json({ ok: true, n: ents.length, notified: nt });
@@ -359,6 +363,34 @@ async function handleINT(req, env, p, H) {
       for (const f of ["pre", "post"]) if (f in b) { const v = b[f] === null || b[f] === "" ? null : num(b[f], 0, 100); if (b[f] !== null && b[f] !== "" && v == null) continue; if (v == null) delete n[f][r.s]; else n[f][r.s] = v; }
       if ("need" in b) n.need[r.s] = L(b.need); if ("done" in b) n.done[r.s] = L(b.done); if ("note" in b) n.note = clean(b.note, 200); n.by = name; n.at = at; return n; }]]);
     return json({ ok: true });
+  }
+
+
+  /* ===== تحضير «داعم»: قائمة فصل بحضوره (للمعلم والإدارة ومشرف التحضير)، وتقرير تفصيلي ضمن النطاق ===== */
+  if (p === "/api/int/dat") {
+    const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoomAtt(r)) return bad("forbidden", 403);
+    const [RG, DM] = await Promise.all([regs(), byCol(H, env, "intdm")]), dm = new Map(DM.map(x => [x.id, x]));
+    return json({ r: r.k, students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, days: x.plan.map((s, i) => s === r.s ? i : -1).filter(i => i >= 0), att: d.att || {}, aa: d.attAt || {}, ab: d.attBy || {} }; }) });
+  }
+  if (p === "/api/int/dattrep") {
+    if (!adm && !(sup && (P.att || P.daem))) return bad("forbidden", 403);
+    const [RG0, DM] = await Promise.all([regs(), byCol(H, env, "intdm")]), dm = new Map(DM.map(x => [x.id, x]));
+    const rows = RG0.filter(x => GG.has(x.g) && x.subs.some(s => SS.has(s))).sort((a, c) => a.g - c.g || a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, g: x.g, subs: x.subs.filter(s => SS.has(s)), plan: x.plan.map(s => SS.has(s) ? s : -1), att: d.att || {}, aa: d.attAt || {}, ab: d.attBy || {} }; });
+    return json({ at: now, days: DAEM.days, sched: C.dsched, rooms: C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })), rows });
+  }
+  /* ===== دخول «أنا مستعد»: يسجَّل تلقائيًا عند ضغط المعلم رابط لقائه (والطالب في /join) ===== */
+  if (p === "/api/int/tjoin") {
+    const m = C.meets.find(x => x.k === String(b.k || "")); if (!m || !staff || !aid) return json({ ok: true, logged: false });
+    const S = await staffList(H, env); if (ownerOf(H, m, S).aid !== aid || meetState(m, now) !== "live") return json({ ok: true, logged: false });
+    await mergeMany("intthj", [["intthj/" + m.k + "_" + aid, o => ({ ...o, k: m.k, aid, name, at: o.at || at })]]); return json({ ok: true, logged: true });
+  }
+  if (p === "/api/int/jn") {
+    if (!adm && !(sup && (P.meet || P.dash))) return bad("forbidden", 403);
+    const [R0, A, TJ, S] = await Promise.all([roster(H, env), byCol(H, env, "intatt"), byCol(H, env, "intthj"), staffList(H, env)]), tj = new Map(TJ.map(x => [x.id, x])), am = new Map();
+    for (const x of A) { const q = keyOf(x.id); am.set(q.k + "|" + q.sid, x); }
+    return json({ at: now, meets: C.meets.filter(inSc).sort((a, c) => (a.date + a.h) < (c.date + c.h) ? -1 : 1).map(m => { const R = R0.filter(x => x.g === m.g).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")), en = [], no = [], o = ownerOf(H, m, S), t = o.aid ? tj.get(m.k + "_" + o.aid) : null;
+      for (const x of R) { const a = am.get(m.k + "|" + x.sid) || {}; if (a.at) en.push([x.sid, x.name, x.sec, a.at, a.p === 1 ? 1 : a.p === 0 ? 0 : null]); else no.push([x.sid, x.name, x.sec, a.p === 1 ? 1 : a.p === 0 ? 0 : null]); }
+      return { k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), tacct: o.aid ? 1 : 0, tat: t ? t.at : "", en, no }; }) });
   }
 
   /* ===== التقارير (الإدارة والمشرفون: للقراءة) ===== */
@@ -373,8 +405,8 @@ async function handleINT(req, env, p, H) {
     const doneM = meet.filter(m => m.st === "done"), rate = doneM.length ? Math.round(doneM.reduce((n, m) => n + m.present, 0) / doneM.reduce((n, m) => n + m.roster, 0) * 1000) / 10 : null;
     const dmap = new Map(DM.map(x => [x.id, x])), subj = [0, 1, 2].filter(s => SS.has(s)).map(s => { const pp = RG.filter(x => x.subs.includes(s)).map(x => ({ x, d: dmap.get(x.sid) || {} })), both = pp.filter(({ d }) => (d.pre || {})[s] != null && (d.post || {})[s] != null);
       return { s, reg: pp.length, pre: avg(pp.map(({ d }) => (d.pre || {})[s]).filter(v => v != null)), post: avg(pp.map(({ d }) => (d.post || {})[s]).filter(v => v != null)), n: both.length, gain: avg(both.map(({ d }) => d.post[s] - d.pre[s])), up: both.filter(({ d }) => d.post[s] > d.pre[s]).length, need: pp.filter(({ d }) => ((d.need || {})[s] || []).some(k => !((d.done || {})[s] || []).includes(k))).length, treated: pp.reduce((n, { d }) => n + ((d.done || {})[s] || []).length, 0) }; });
-    let dp = 0, dt = 0; const absent = new Map();
-    for (const x of RG) { const d = dmap.get(x.sid) || {}; for (const k of Object.keys(d.att || {})) { if (!SS.has(x.plan[+k])) continue; dt++; if (d.att[k] === 1) dp++; else absent.set(x.sid, (absent.get(x.sid) || 0) + 1); } }
+    let dp = 0, dt = 0, dl = 0; const absent = new Map();
+    for (const x of RG) { const d = dmap.get(x.sid) || {}; for (const k of Object.keys(d.att || {})) { if (!SS.has(x.plan[+k])) continue; dt++; if (d.att[k] === 1 || d.att[k] === 2) { dp++; if (d.att[k] === 2) dl++; } else absent.set(x.sid, (absent.get(x.sid) || 0) + 1); } }
     const eve = g => C.exams[g].map((e, s) => ({ s, day: addD(e, -1) })).filter(e => SS.has(e.s)), plDone = new Map(PL.map(x => [x.id, x.done || {}]));
     const pct = (sid, g) => { const days = eve(g).filter(e => e.day <= td); if (!days.length) return null; let have = 0, tot = 0; for (const e of days) { const m = C.meets.find(y => y.s === e.s && y.g === g); tot += PLAN_BASE + (m && m.date === e.day ? 1 : 0); for (const id of PLAN_IDS) if ((plDone.get(sid) || {})[e.day + ":" + id]) have++; } return tot ? have / tot * 100 : null; };
     const act = new Set([...PL.filter(x => Object.values(x.done || {}).some(Boolean)).map(x => x.id)]); const planP = [...act].map(sid => ({ sid, g: (nm.get(sid) || {}).g, p: pct(sid, (nm.get(sid) || {}).g) })).filter(x => x.g != null && x.p != null);
@@ -393,7 +425,7 @@ async function handleINT(req, env, p, H) {
     const DQ0 = await byCol(H, env, "intdq"), hm = [new Map(), new Map(), new Map()]; let dqN = 0;
     for (const x of DQ0) { if (!okS.has(x.id)) continue; for (const q of x.qs || []) { if (!SS.has(q.s)) continue; dqN++; if (q.lesson) { const k = lk(q.lesson), e = hm[q.s].get(k) || { lesson: q.lesson, n: 0 }; e.n++; hm[q.s].set(k, e); } } }
     const hard = hm.map(m => [...m.values()].sort((a, c) => c.n - a.n).slice(0, 6)), multi = RG.filter(x => x.subs.length >= 2).length, bySG = [0, 1, 2].map(g => [0, 1, 2].map(s => RG.filter(x => x.g === g && x.subs.includes(s)).length)), nTeach = new Set(C.rooms.filter(inSc).map(r => H.nName(r.t)).filter(Boolean)).size;
-    return json({ at: now, td, perms: P, multi, bySG, nTeach, weekSess: C.dsched.flat().length, dqN, hard: P.daem || P.dash ? hard : [], scope: { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length) }, roster: nG, part: part.size, daemReg: RG.length, daemRate: dt ? Math.round(dp / dt * 1000) / 10 : null, daemSess: dt, meet: P.meet || P.dash ? meet : [], meetRate: rate, subj: P.daem || P.dash ? subj : [], plan: { n: planP.length, avg: avg(planP.map(x => x.p)), by: [0, 1, 2].map(g => avg(planP.filter(x => x.g === g).map(x => x.p))) }, use: avg(RS.filter(x => x.use).map(x => x.use)), useN: RS.filter(x => x.use).length, follow: P.follow ? follow.slice(0, 300) : [], followN: P.follow ? follow.length : 0, tasks: P.dash ? tasks : [] });
+    return json({ at: now, td, perms: P, multi, bySG, nTeach, weekSess: C.dsched.flat().length, dqN, hard: P.daem || P.dash ? hard : [], scope: { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length) }, roster: nG, part: part.size, daemReg: RG.length, daemRate: dt ? Math.round(dp / dt * 1000) / 10 : null, daemLate: dl, daemSess: dt, meet: P.meet || P.dash ? meet : [], meetRate: rate, subj: P.daem || P.dash ? subj : [], plan: { n: planP.length, avg: avg(planP.map(x => x.p)), by: [0, 1, 2].map(g => avg(planP.filter(x => x.g === g).map(x => x.p))) }, use: avg(RS.filter(x => x.use).map(x => x.use)), useN: RS.filter(x => x.use).length, follow: P.follow ? follow.slice(0, 300) : [], followN: P.follow ? follow.length : 0, tasks: P.dash ? tasks : [] });
   }
 
   if (!adm) return bad("forbidden", 403);           /* ما بعد هذا السطر للإدارة فقط */
@@ -574,12 +606,18 @@ async function handleINT(req, env, p, H) {
     return bad("kind", 400);
   } catch (e) { return json({ error: "ntf", detail: String(e && e.message || e).slice(0, 140) }, 500); }
   if (p === "/api/int/skills") { const s = int(b.s, 2); if (s < 0) return bad("subject", 400); const L = [...new Set((Array.isArray(b.list) ? b.list : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40); return save([[["skills", String(s)], L]]); }
-  if (p === "/api/int/cfg") { const L = []; for (const k of ["active", "regOpen"]) if (typeof b[k] === "boolean") L.push([[k], b[k]]); return L.length ? save(L) : bad("empty", 400); }
+  if (p === "/api/int/cfg") { const L = []; for (const k of ["active", "regOpen"]) if (typeof b[k] === "boolean") L.push([[k], b[k]]);
+    if (b.ftabs && typeof b.ftabs === "object") { const o = Object.fromEntries(["home", "plan", "meet", "reg", "file"].map(k => [k, b.ftabs[k] !== false])); if (!Object.values(o).some(Boolean)) return bad("tabs", 400); L.push([["ftabs"], o]); }
+    const dv = v => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !isNaN(Date.parse(v + ":00+03:00")); let rf = C.regFrom, rt = C.regTo;
+    for (const k of ["regFrom", "regTo"]) if (k in b) { const v = String(b[k] || "").trim(); if (v && !dv(v)) return bad("regdate", 400); L.push([[k], v]); if (k === "regFrom") rf = v; else rt = v; }
+    if (rf && rt && Date.parse(rf + ":00+03:00") >= Date.parse(rt + ":00+03:00")) return bad("regorder", 400);
+    if ("regMsg" in b) L.push([["regMsg"], clean(b.regMsg, 300)]);
+    return L.length ? save(L) : bad("empty", 400); }
   if (p === "/api/int/sups") {                      /* ربط المشرفين بحسابات المنصة وتحديد نطاقهم وصلاحياتهم (الإدارة فقط) */
     const S = await staffList(H, env), id = clean(b.aid, 80), hit = S.find(x => x.aid === id); if (!hit || !sidOk(id)) return bad("staff", 400);
     if (b.del === true) return save([[["sups", id], { off: 1 }]]);
     const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort();
-    const PK = ["dash", "follow", "daem", "meet", "edit", "exp"], pp = Object.fromEntries(PK.map(k => [k, !!(b.p || {})[k]]));
+    const PK = ["dash", "follow", "daem", "meet", "edit", "exp", "att"], pp = Object.fromEntries(PK.map(k => [k, !!(b.p || {})[k]]));
     if (pp.edit) pp.meet = true;
     if (!Object.values(pp).some(Boolean)) return bad("perms", 400);
     return save([[["sups", id], { s: L(b.s, 3), g: L(b.g, 2), p: pp, n: hit.name, role: clean(b.role, 30), by: name, at }]]);
