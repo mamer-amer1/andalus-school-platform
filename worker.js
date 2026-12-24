@@ -545,6 +545,17 @@ async function handleINT(req, env, p, H) {
       if (!(byId || byName || bySec)) continue; const o = RGm.get(sid); out.push({ sid, name: d.name || "", sec, idm: nid ? "••••" + nid.slice(-4) : "", reg: o ? { subs: o.subs, plan: o.plan, ov: o.ov } : null }); if (out.length >= 40) break; }
     return json({ ok: true, items: out.sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")) });
   }
+  if (p === "/api/int/prof") {                      /* ملف الطالب الكامل في «انطلاقة» (الإدارة فقط؛ الهوية مقنّعة دائمًا) */
+    if (!adm) return bad("forbidden", 403);
+    const sid = String(b.sid || ""), x = (await roster(H, env)).find(y => y.sid === sid); if (!x) return bad("not found", 404);
+    const old = (await H.getDoc(env, "intreg/" + sid)) || {}, subs = Array.isArray(old.subs) ? old.subs : [];
+    const kid = { sid, name: x.name, sec: x.sec, g: x.g, reg: subs.length ? { subs, first: old.first, plan: daemPlan(old, C.dsched), ov: old.ov || {} } : null };
+    const [XK, st, cm, dmd] = await Promise.all([kidExtras([kid]), H.getDoc(env, "students/" + sid), H.getDoc(env, "intcomm/" + sid), H.getDoc(env, "intdm/" + sid)]), sd = st || {}, nid = normDigits(sd.nid || "").replace(/\D/g, "");
+    return json({ ok: true, kid: XK.kids[0], meets: C.meets.filter(m => m.g === x.g).sort((a, c) => (a.date + a.h) < (c.date + c.h) ? -1 : 1).map(m => pub(m, false)),
+      aa: (dmd || {}).attAt || {}, ab: (dmd || {}).attBy || {}, eh: Array.isArray((dmd || {}).attH) ? dmd.attH.slice(-10) : [],
+      contact: { idm: nid ? "••••" + nid.slice(-4) : "", guardian: String(sd.guardian || ""), phone: String(sd.phone || ""), email: String(sd.email || "") },
+      comm: (Array.isArray((cm || {}).log) ? cm.log : []).slice(-8).map(({ id, at, by, ch, st: ss, cat }) => ({ id, at, by, ch, st: ss, cat })) });
+  }
   if (p === "/api/int/stu") {                       /* تعديل تسجيل طالب في داعم: موادّه، أو نقله ليومٍ/مادة أخرى (الإدارة فقط) */
     const x = (await roster(H, env)).find(y => y.sid === String(b.sid || "")); if (!x) return bad("not found", 404);
     const old = (await H.getDoc(env, "intreg/" + x.sid)) || {}, had = (old.subs || []).length;
