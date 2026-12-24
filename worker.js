@@ -13,7 +13,7 @@ const { handleINT, INT_RULES, INT_COLS } = (() => {
    • intrs/<لقاء>_<طالب> (نتيجة الاختبار والاستفادة) • intpl/<الطالب> (إنجاز الخطة اليومية)
    كلها مغلقة على الإدارة في RULES، ولا تُقرأ إلا عبر هذا الملف. */
 
-const COLS = ["intcfg", "intreg", "intatt", "intdm", "intqn", "intsm", "intrs", "intpl", "intdq", "intdi"];   /* intdq/<الطالب>: أسئلة «ما الذي تحتاج إلى فهمه؟» • intdi/<الطالب>_<السؤال>: صورة السؤال */
+const COLS = ["intcfg", "intreg", "intatt", "intdm", "intqn", "intsm", "intrs", "intpl", "intdq", "intdi", "intcomm"];   /* intcomm/<الطالب>: سجل رسائل أولياء الأمور • intdq/<الطالب>: أسئلة «ما الذي تحتاج إلى فهمه؟» • intdi/<الطالب>_<السؤال>: صورة السؤال */
 const INT_RULES = COLS.map(c => [c, "admin", "admin"]);
 const INT_COLS = COLS;
 
@@ -59,6 +59,13 @@ async function roster(H, env) {
   const rows = await H.sbRows(env, "col", ["students"], "id,data");
   ROS = rows.map(r => { const d = r.data || {}, sec = H.secOf(d); return { sid: String(r.id).split("/").pop(), name: String(d.name || ""), sec, g: +String(sec).split("-")[0] - 1, gone: d.status === "deleted" }; }).filter(x => !x.gone && x.name && x.g >= 0 && x.g < 3);
   ROS_AT = Date.now(); return ROS;
+}
+let ROS2 = null, ROS2_AT = 0;                                                                   // كل طلاب المنصة لفحص الاستيراد (يشمل من بلا صف/فصل ليُنبَّه عليه بدل أن يبدو غير موجود)
+async function rosterAll(H, env) {
+  if (ROS2 && Date.now() - ROS2_AT < 3e4) return ROS2;
+  const rows = await H.sbRows(env, "col", ["students"], "id,data");
+  ROS2 = rows.map(r => { const d = r.data || {}, sec = H.secOf(d), g = sec ? +String(sec).split("-")[0] - 1 : -1, ok = g >= 0 && g < 3; return { sid: String(r.id).split("/").pop(), name: String(d.name || ""), sec: ok ? sec : "", g: ok ? g : -1, nosec: !ok, gone: d.status === "deleted" }; }).filter(x => !x.gone && x.name);
+  ROS2_AT = Date.now(); return ROS2;
 }
 const byCol = async (H, env, col) => (await H.sbRows(env, "col", [col], "id,data")).map(r => ({ id: String(r.id).split("/").pop(), ...(r.data || {}) }));
 const keyOf = id => { const a = String(id).split("_"); return { k: a.slice(0, 2).join("_"), sid: a.slice(2).join("_") }; };
@@ -186,14 +193,14 @@ async function handleINT(req, env, p, H) {
   /* إشعار أولياء الأمور عبر مركز إشعارات المنصة نفسه (يُرسل مرة واحدة لكل مفتاح). الجماعي: رسالة واحدة لعدة أسر. الفردي: لكل طالب نصّه. لا يُنشأ هنا أي سجل جديد للطلاب. */
   const famKeysOf = async sids => { const ids = [...new Set(sids)].slice(0, 800); if (!ids.length) return []; const rows = await H.sbRows(env, "id", ids.map(i => "students/" + i), "id,data"), out = []; for (const r of rows) { const d = r.data || {}; if (d.phone && d.status !== "deleted") out.push({ sid: r.id.split("/").pop(), name: d.name || "", rk: await famKey(d.phone) }); } return out; };
   const ntfMany = async (sids, m) => { try { const K = await famKeysOf(sids); if (!K.length) return 0; const x = await notifyUsers(env, { key: m.key, title: m.title, body: m.body, url: "#int", kind: "info", by: "انطلاقة" }, { keys: [...new Set(K.map(k => k.rk))] }); return x && (x.n || x.dup) ? K.length : 0; } catch (e) { return 0; } };
-  const ntfEach = async (sids, mk) => { const ok = [], no = [], fresh = []; try { const K = await famKeysOf(sids), has = new Set(K.map(k => k.sid)); sids.forEach(i => { if (!has.has(i)) no.push(i); });
-    for (const k of K) { const m = mk(k); if (!m) { no.push(k.sid); continue; } const x = await notifyUsers(env, { key: m.key, title: m.title, body: m.body, url: "#int", kind: "info", by: "انطلاقة" }, { keys: [k.rk] }); if (x && (x.n || x.dup)) { ok.push(k.sid); if (x.n) fresh.push(k.sid); } else no.push(k.sid); } } catch (e) {} return { ok, no, fresh }; };
+  const ntfEach = async (sids, mk, ms) => { const ok = [], no = [], fresh = [], t0 = Date.now(); try { const K = await famKeysOf(sids), has = new Set(K.map(k => k.sid)); sids.forEach(i => { if (!has.has(i)) no.push(i); });
+    for (const k of K) { if (ms && Date.now() - t0 > ms) break; const m = mk(k); if (!m) { no.push(k.sid); continue; } const x = await notifyUsers(env, { key: m.key, title: m.title, body: m.body, url: "#int", kind: "info", by: "انطلاقة" }, { keys: [k.rk] }); if (x && (x.n || x.dup)) { ok.push(k.sid); if (x.n) fresh.push(k.sid); } else no.push(k.sid); } } catch (e) {} return { ok, no, fresh }; };
   const planTxt = (plan, sc) => plan.map((s, d) => s >= 0 ? DN[d] + ": " + SN[s] + (((sc[d] || []).find(x => x.s === s)) ? " " + (sc[d].find(x => x.s === s).from) + "–" + (sc[d].find(x => x.s === s).to) : "") : "").filter(Boolean).join(" • ");
   const addMsg = (x, k) => ({ key: "intadd:" + x.sid + ":" + x.subs.join(""), title: "🚀 انطلاقة داعم: ترشيح ابنك للدعم الأكاديمي", body: "رُشّح " + (k.name || x.name) + " للدعم الأكاديمي في " + x.subs.map(v => SN[v]).join(" و") + ". جدول حصصه: " + (planTxt(x.plan, C.dsched) || "يُعلن لاحقًا") + ". افتح «انطلاقة» للتفاصيل." });
   const mergeRegs = async (ents) => { const out = []; for (let i = 0; i < ents.length; i += 60) { const ch = ents.slice(i, i + 60), rows = await H.sbRows(env, "id", ch.map(e => "intreg/" + e[0]), "id,data"), mp = new Map(rows.map(r => [r.id.split("/").pop(), r.data || {}])); for (const [sid, fn] of ch) out.push({ id: "intreg/" + sid, col: "intreg", data: fn(mp.get(sid) || {}), updated_at: at }); } if (out.length) await H.upsert(env, out); };
-  const SEND_CAP = 80;
-  const sendAdds = async list => { const L = list.slice(0, SEND_CAP), by = new Map(L.map(x => [x.sid, x])), r = await ntfEach(L.map(x => x.sid), k => addMsg(by.get(k.sid), k));
-    const flag = new Map([...r.ok.map(i => [i, 1]), ...r.no.map(i => [i, 2])]); await mergeRegs([...flag].map(([sid, v]) => [sid, o => ({ ...o, ntAdd: v })])); return { sent: r.fresh.length, nocontact: r.no.length, left: Math.max(0, list.length - L.length) }; };
+  const SEND_CAP = 10;                                   /* دفعة صغيرة لكل طلب: كل إشعار يقرأ ويكتب عدة سجلات، فالدفعات الكبيرة تتجاوز حدود Cloudflare. الواجهة تكرر الطلب حتى ينتهي */
+  const sendAdds = async list => { const L = list.slice(0, SEND_CAP), by = new Map(L.map(x => [x.sid, x])), r = await ntfEach(L.map(x => x.sid), k => addMsg(by.get(k.sid), k), 15000);
+    const flag = new Map([...r.ok.map(i => [i, 1]), ...r.no.map(i => [i, 2])]); await mergeRegs([...flag].map(([sid, v]) => [sid, o => ({ ...o, ntAdd: v })])); const done = r.ok.length + r.no.length; return { sent: r.fresh.length, nocontact: r.no.length, done, left: Math.max(0, list.length - done) }; };
   const dqFor = async (r, RGl) => { const SL = RGl.filter(x => x.g === r.g && x.subs.includes(r.s)), DQ = await byCol(H, env, "intdq"), dqm = new Map(DQ.map(x => [x.id, x.qs || []])), L = [], hm = new Map();
     for (const x of SL) for (const q of dqm.get(x.sid) || []) { if (q.s !== r.s) continue; L.push({ sid: x.sid, name: x.name, sec: x.sec, id: q.id, lesson: q.lesson || "", q: q.q, img: !!q.img, at: q.at, done: !!q.done }); if (q.lesson) { const k = lk(q.lesson), e = hm.get(k) || { lesson: q.lesson, n: 0 }; e.n++; hm.set(k, e); } }
     L.sort((a, c) => (a.done - c.done) || (a.at < c.at ? 1 : -1)); return { DQL: L.slice(0, 200), HARD: [...hm.values()].sort((a, c) => c.n - a.n).slice(0, 8) }; };
@@ -438,7 +445,7 @@ async function handleINT(req, env, p, H) {
   const nameToks = raw => { let T = tkn(raw).filter(t => t.length >= 2 && !PART.test(t)); while (T.length && isStop(T[0])) T.shift(); while (T.length && isStop(T[T.length - 1])) T.pop(); return T; };
   const validToks = T => T.length >= 1 && T.length <= 8 && T.join("").length >= 3 && /[\u0600-\u06FF]/.test(T.join("")) && !T.every(isStop);
   const ed = (x, y, mx) => { if (Math.abs(x.length - y.length) > mx) return mx + 1; let p = Array.from({ length: y.length + 1 }, (_, j) => j); for (let i = 1; i <= x.length; i++) { const c = [i]; let mn = i; for (let j = 1; j <= y.length; j++) { const v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); c.push(v); if (v < mn) mn = v; } if (mn > mx) return mx + 1; p = c; } return p[y.length]; };
-  const tm = (a, b) => { if (a === b) return 2; const x = a.replace(/^ال(?=..)/, ""), y = b.replace(/^ال(?=..)/, ""); if (x === y) return 2; const L = Math.min(x.length, y.length); if (L >= 4 && ed(x, y, L >= 8 ? 2 : 1) <= (L >= 8 ? 2 : 1)) return 1; return 0; };
+  const tm = (a, b) => { if (a === b) return 2; const x = a.replace(/^ال(?=..)/, ""), y = b.replace(/^ال(?=..)/, ""); if (x === y) return 2; const L = Math.min(x.length, y.length); if (L >= 3 && ed(x, y, L >= 8 ? 2 : 1) <= (L >= 8 ? 2 : 1)) return 1; return 0; };
   const cmpN = (A, B) => { const used = new Set(); let ex = 0, fz = 0;
     for (const a of A) { let bi = -1, bs = 0; B.forEach((b, j) => { if (used.has(j)) return; const v = tm(a, b); if (v > bs) { bs = v; bi = j; } }); if (bi >= 0) { used.add(bi); if (bs === 2) ex++; else fz++; } }
     const first = tm(A[0], B[0]) > 0, last = tm(A[A.length - 1], B[B.length - 1]) > 0, full = A.length === B.length && A.every((a, i) => tm(a, B[i]) === 2);
@@ -450,8 +457,9 @@ async function handleINT(req, env, p, H) {
     else if (!fz && ex === A.length && A.length >= 2) lv = "partial";
     else if (ex + fz === A.length && A.length >= 2) lv = "fuzzy";
     else if (A.length === 1 && fz === 1) lv = "fuzzy1";
+    else if (A.length >= 2 && ex + fz >= Math.max(2, Math.ceil(A.length * .6)) && (first || last)) lv = "near";
     return { lv, sc: ex * 3 + fz * 2 + (first ? 1 : 0) + (last ? 1 : 0) + (full ? 5 : 0) - Math.abs(B.length - A.length) * .1 }; };
-  const cOut = (x, m) => ({ sid: x.sid, name: x.name, sec: x.sec, sc: Math.round(m.sc * 10) / 10 });
+  const cOut = (x, m) => ({ sid: x.sid, name: x.name, sec: x.sec, sc: Math.round(m.sc * 10) / 10, ...(x.nosec ? { nosec: 1 } : {}) });
   const matchIn = (A, pool, narrowed) => {
     const L = pool.map(x => { const B = nameToks(x.name); return { x, m: B.length ? cmpN(A, B) : { lv: "", sc: 0 } }; }).filter(o => o.m.lv).sort((p, q) => q.m.sc - p.m.sc), by = lv => L.filter(o => o.m.lv === lv), pack = (o, st, why) => ({ st, why, c: o.slice(0, 6).map(r => cOut(r.x, r.m)) });
     let g = by("exact"); if (g.length === 1) return pack(g, "ok"); if (g.length > 1) return pack(g, "amb", "multi");
@@ -460,6 +468,7 @@ async function handleINT(req, env, p, H) {
     g = by("partial"); if (g.length) return pack(g, g.length === 1 ? "part" : "amb", g.length === 1 ? "partial" : "multi");
     g = by("fuzzy"); if (g.length) return pack(g, g.length === 1 || g[0].m.sc > g[1].m.sc ? "part" : "amb", g.length === 1 || g[0].m.sc > g[1].m.sc ? "fuzzy" : "multi");
     g = by("fuzzy1"); if (g.length && narrowed) return pack(g, g.length === 1 ? "part" : "amb", g.length === 1 ? "fuzzy" : "multi");
+    g = by("near"); if (g.length) return pack(g, g.length === 1 || g[0].m.sc > g[1].m.sc ? "part" : "amb", g.length === 1 || g[0].m.sc > g[1].m.sc ? "near" : "multi");
     return null; };
   const matchName = (name, pool, all, narrowed) => { const A = nameToks(name); if (!validToks(A)) return { st: "junk", c: [] };
     let r = matchIn(A, pool, narrowed); if (r) return r;
@@ -468,18 +477,19 @@ async function handleINT(req, env, p, H) {
   if (p === "/api/int/imp") {                       /* فحص القائمة ومطابقتها مع طلاب المنصة (قراءة فقط، لا حفظ) */
     const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 800), mp = b.map || {}, ix = k => Number.isInteger(mp[k]) && mp[k] >= 0 && mp[k] < 40 ? mp[k] : -1;
     if (!rows.length || ix("name") < 0) return bad("map", 400);
-    const defSubs = [...new Set((Array.isArray(b.defSubs) ? b.defSubs : []).map(v => int(v, 2)).filter(v => v >= 0))].sort(), R = await roster(H, env), RG = new Map((await regs()).map(x => [x.sid, x])), seen = new Map(), out = [];
+    const defSubs = [...new Set((Array.isArray(b.defSubs) ? b.defSubs : []).map(v => int(v, 2)).filter(v => v >= 0))].sort(), R = await rosterAll(H, env), RG = new Map((await regs()).map(x => [x.sid, x])), seen = new Map(), out = [];
     const cell = (row, k) => ix(k) < 0 || !Array.isArray(row) ? "" : String(row[ix(k)] == null ? "" : row[ix(k)]).slice(0, 120).trim();
     rows.forEach((row, i) => { const name = cell(row, "name"); let cls = cell(row, "cls"); const sj = parseSubs(cell(row, "subj")), subs = sj.length ? sj : defSubs; if (!name) return;
       if (!cls) { const mm = normDigits(name).match(/(?<![\d\/\\.\-])([1-3])\s*[\/\\\-]\s*(\d{1,2})(?![\d\/\\])/); if (mm) cls = mm[1] + "/" + mm[2]; }
       const pc = parseCls(cls); let pool = R, narrowed = false; if (pc.g) { pool = R.filter(x => x.g === pc.g - 1); narrowed = pool.length > 0; if (!narrowed) pool = R; } if (pc.g && pc.c) { const e = pool.filter(x => x.sec === pc.g + "-" + pc.c); if (e.length) { pool = e; narrowed = true; } }
-      const m = matchName(name, pool, narrowed ? R : null, narrowed); const it = { i, name, cls, subs, st: m.st, c: m.c };
+      const m = matchName(name, pool, narrowed ? R : null, narrowed); if (m.c.length && m.c[0].nosec) m.st = "nocls"; else if (m.c.some(x => x.nosec)) m.c = m.c.filter(x => !x.nosec); const it = { i, name, cls, subs, st: m.st, c: m.st === "nocls" ? [m.c[0]] : m.c };
       if (m.why) it.why = m.why;
       if (m.st === "junk") { it.subs = []; out.push(it); return; }
+      if (m.st === "nocls") { out.push(it); return; }
       if (!subs.length) it.st = "nosub";
       else if (m.st === "ok") { const sid = m.c[0].sid; if (seen.has(sid)) { it.st = "dup"; it.of = seen.get(sid); } else { seen.set(sid, i); const o = RG.get(sid); if (o) { it.old = o.subs; if (subs.every(v => o.subs.includes(v))) it.st = "have"; } } }
       out.push(it); });
-    return json({ ok: true, items: out, n: out.length, junk: out.filter(x => x.st === "junk").length });
+    return json({ ok: true, items: out, n: out.length, junk: out.filter(x => x.st === "junk").length, roster: R.length, nosec: R.filter(x => x.nosec).length });
   }
   if (p === "/api/int/impsave") {                   /* حفظ ما أكّدته الإدارة فقط: يُضاف ولا يُحذف شيء من تسجيل سابق */
     const items = (Array.isArray(b.items) ? b.items : []).slice(0, 800), R = new Map((await roster(H, env)).map(x => [x.sid, x])), W = new Map();
@@ -516,15 +526,53 @@ async function handleINT(req, env, p, H) {
     let nt = 0; if (b.notify === true && subs.length) { if (!had) nt = (await sendAdds([{ sid: x.sid, name: x.name, subs, plan }])).sent; else if (plan.join() !== was.join()) nt = (await ntfEach([x.sid], k => ({ key: "intmv:" + x.sid + ":" + plan.join("") + ":" + td0, title: "🔔 تعديل جدول دعم ابنك", body: (k.name || x.name) + ": " + (planTxt(plan, C.dsched) || "لا توجد حصص") + "." }))).fresh.length; }
     return json({ ok: true, plan, notified: nt });
   }
-  if (p === "/api/int/notify") {                    /* إرسال إشعارات معلّقة لأولياء الأمور: «إضافة للدعم» أو «تقرير الختام» (بضغطة الإدارة فقط) */
+
+  /* ===== التواصل مع أولياء الأمور (الإدارة فقط) =====
+     بيانات التواصل تُقرأ من سجل الطالب الأصلي ولا يُنسخ منها شيء. سجل كل عملية إرسال يُحفظ في intcomm/<الطالب> (آخر 40).
+     الحالة: sent = تأكد الإرسال فعليًا (إشعار المنصة: الخادم نفسه يؤكد • واتساب/بريد: تأكيد الموظف بعد عودته) • opened = فُتح التطبيق وبانتظار التأكيد • failed = لم يتم. */
+  const cmLog = async (sid, mut) => { const id = "intcomm/" + sid, old = (await H.getDoc(env, id)) || {}, nl = mut((Array.isArray(old.log) ? old.log : []).map(x => ({ ...x }))).slice(-40); await H.upsert(env, [{ id, col: "intcomm", data: { ...old, log: nl }, updated_at: new Date().toISOString() }]); return nl; };
+  const cmBy = (u.tok && u.tok.n) || "الإدارة";
+  if (p === "/api/int/comm") {
+    const R = await regs(), one = String(b.sid || ""), ids = (one ? R.filter(r => r.sid === one) : R).map(r => r.sid), st = new Map();
+    for (let i = 0; i < ids.length; i += 150) for (const r of await H.sbRows(env, "id", ids.slice(i, i + 150).map(s => "students/" + s), "id,data")) st.set(r.id.split("/").pop(), r.data || {});
+    const lg = new Map((await byCol(H, env, "intcomm")).map(x => [x.id, Array.isArray(x.log) ? x.log : []])), items = {};
+    for (const sid of ids) { const d = st.get(sid) || {}, L = lg.get(sid) || []; items[sid] = { guardian: String(d.guardian || ""), phone: String(d.phone || ""), phone2: String(d.phone2 || ""), email: String(d.email || ""), log: one ? L : L.map(x => { const o = { ...x }; delete o.tx; return o; }) }; }
+    return json({ ok: true, items });
+  }
+  if (p === "/api/int/commsend") {
+    const items = (Array.isArray(b.items) ? b.items : [{ sid: b.sid, tx: b.tx }]).slice(0, 3).map(x => ({ sid: String((x && x.sid) || ""), tx: String((x && x.tx) || "").trim().slice(0, 1500) })).filter(x => x.sid && x.tx);
+    if (!items.length) return bad("empty", 400);
+    const rs = new Set((await regs()).map(r => r.sid)), res = [];
+    for (const it of items) {
+      if (!rs.has(it.sid)) { res.push({ sid: it.sid, st: "failed", why: "notreg" }); continue; }
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), r = await ntfEach([it.sid], () => ({ key: "intcm:" + it.sid + ":" + id, title: "📩 مدارس الأندلس: انطلاقة داعم", body: it.tx })), okd = r.ok.length === 1;
+      await cmLog(it.sid, L => [...L, { id, at: new Date().toISOString(), by: cmBy, ch: "push", st: okd ? "sent" : "failed", why: okd ? "" : (r.no.length ? "nocontact" : "none"), to: "إشعار المنصة", tx: it.tx }]);
+      res.push({ sid: it.sid, st: okd ? "sent" : "failed", why: okd ? "" : (r.no.length ? "nocontact" : "none"), id });
+    }
+    return json({ ok: true, res });
+  }
+  if (p === "/api/int/commlog") {
+    const sid = String(b.sid || ""); if (!(await regs()).some(r => r.sid === sid)) return bad("not found", 404);
+    if (b.id) {
+      if (!["sent", "failed"].includes(b.st)) return bad("st", 400);
+      let hit = false; await cmLog(sid, L => L.map(x => { if (x.id === String(b.id) && x.st === "opened") { hit = true; return { ...x, st: b.st, cat: new Date().toISOString(), cby: cmBy }; } return x; }));
+      return hit ? json({ ok: true }) : bad("not found", 404);
+    }
+    if (!["wa", "mail"].includes(b.ch)) return bad("ch", 400);
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), tx = String(b.tx || "").trim().slice(0, 1500); if (!tx) return bad("empty", 400);
+    await cmLog(sid, L => [...L, { id, at: new Date().toISOString(), by: cmBy, ch: b.ch, st: "opened", to: String(b.to || "").slice(0, 120), tx }]);
+    return json({ ok: true, id });
+  }
+  if (p === "/api/int/notify") try {                /* إرسال إشعارات معلّقة لأولياء الأمور: «إضافة للدعم» أو «تقرير الختام» (بضغطة الإدارة فقط) */
     const R = await regs(); if (b.kind === "add") return json({ ok: true, ...(await sendAdds(R.filter(x => x.imp && !x.ntAdd))) });
     if (b.kind === "final") { const L = R.filter(x => x.ntFin !== td0).slice(0, SEND_CAP), by = new Map(L.map(x => [x.sid, x])), DM = new Map((await byCol(H, env, "intdm")).map(x => [x.id, x]));
       const r = await ntfEach(L.map(x => x.sid), k => { const x = by.get(k.sid), d = DM.get(k.sid) || {}, a = x.plan.map((s, i) => s >= 0 && (d.att || {})[i] != null ? (d.att[i] === 1 ? 1 : 0) : null).filter(v => v != null), parts = x.subs.map(sj => { const pr = (d.pre || {})[sj], po = (d.post || {})[sj]; return pr != null && po != null ? SN[sj] + " " + pr + "→" + po : ""; }).filter(Boolean);
-        return { key: "intfin:" + x.sid + ":" + td0, title: "🏁 تقرير ختام الدعم الأكاديمي", body: (k.name || x.name) + ": حضر " + a.filter(v => v === 1).length + " من " + a.length + " حصص مسجّلة" + (parts.length ? " • " + parts.join(" • ") : "") + ". شكرًا لتعاونكم." }; });
+        return { key: "intfin:" + x.sid + ":" + td0, title: "🏁 تقرير ختام الدعم الأكاديمي", body: (k.name || x.name) + ": حضر " + a.filter(v => v === 1).length + " من " + a.length + " حصص مسجّلة" + (parts.length ? " • " + parts.join(" • ") : "") + ". شكرًا لتعاونكم." }; }, 15000);
       await mergeRegs([...r.ok, ...r.no].map(sid => [sid, o => ({ ...o, ntFin: td0 })]));
-      return json({ ok: true, sent: r.fresh.length, nocontact: r.no.length, left: Math.max(0, R.filter(x => x.ntFin !== td0).length - L.length) }); }
+      const done = r.ok.length + r.no.length;
+      return json({ ok: true, sent: r.fresh.length, nocontact: r.no.length, done, left: Math.max(0, R.filter(x => x.ntFin !== td0).length - done) }); }
     return bad("kind", 400);
-  }
+  } catch (e) { return json({ error: "ntf", detail: String(e && e.message || e).slice(0, 140) }, 500); }
   if (p === "/api/int/skills") { const s = int(b.s, 2); if (s < 0) return bad("subject", 400); const L = [...new Set((Array.isArray(b.list) ? b.list : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40); return save([[["skills", String(s)], L]]); }
   if (p === "/api/int/cfg") { const L = []; for (const k of ["active", "regOpen"]) if (typeof b[k] === "boolean") L.push([[k], b[k]]); return L.length ? save(L) : bad("empty", 400); }
   if (p === "/api/int/sups") {                      /* ربط المشرفين بحسابات المنصة وتحديد نطاقهم وصلاحياتهم (الإدارة فقط) */
