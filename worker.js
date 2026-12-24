@@ -431,22 +431,55 @@ async function handleINT(req, env, p, H) {
   const parseSubs = t => { const x = H.nName(String(t || "")), o = []; if (/رياض/.test(x)) o.push(0); if (/علوم|علم/.test(x)) o.push(1); if (/لغت|عرب/.test(x)) o.push(2); return o; };
   const parseCls = t => { const x = normDigits(String(t || "")), w = H.nName(x), nums = (x.match(/\d+/g) || []).map(Number), gw = /ثالث/.test(w) ? 3 : /ثاني|ثانى/.test(w) ? 2 : /اول/.test(w) ? 1 : 0;
     if (nums.length >= 2 && nums[0] >= 1 && nums[0] <= 3) return { g: nums[0], c: nums[1] }; if (gw && nums.length) return { g: gw, c: nums[nums.length - 1] }; return { g: gw, c: 0 }; };
-  const matchName = (name, pool) => { const A = tkn(name); if (A.length < 2) return { st: "bad", c: [] };
-    const ex = pool.filter(x => tkn(x.name).join(" ") === A.join(" ")); if (ex.length === 1) return { st: "ok", c: ex }; if (ex.length > 1) return { st: "amb", c: ex.slice(0, 6) };
-    const part = pool.filter(x => { const B = tkn(x.name), sa = new Set(A), sb = new Set(B), sm = sa.size <= sb.size ? sa : sb, bg = sa.size <= sb.size ? sb : sa; return (sm.size >= 2 && [...sm].every(t => bg.has(t))) || (B.length >= 2 && B[0] === A[0] && B[B.length - 1] === A[A.length - 1]); });
-    return part.length ? { st: "part", c: part.slice(0, 6) } : { st: "none", c: [] }; };
+  /* ---- مطابقة ذكية للأسماء (بناء 223): تطبيع + أجزاء الاسم + تقارب الكتابة + التحقق من الصف. غير المؤكد يذهب للمراجعة ولا يُختار تلقائيًا ---- */
+  const STOPW = new Set("رياضيات رياضه علوم علم لغتي لغه عربيه عربي ماده مواد مقرر صف الصف الاول الثاني الثالث اول ثاني ثالث الاولي المتوسط متوسط المتوسطه فصل الفصل شعبه الشعبه المرحله الاسم اسم الطالب الطلاب طالب الطالبه رقم الرقم م ملاحظات ملاحظه المجموع مجموع الدرجه الدرجات النسبه الحضور الغياب غياب حضور الهويه السجل المدني جوال الجوال هاتف كشف قائمه قوائم اسماء الاسماء دعم داعم الدعم الاكاديمي اكاديمي مرشحين المرشحين المرشح الترشيح الاختبار اختبار النهائي نهائي تقرير نتائج النتائج مستوي المستوي الدراسي العام ا درجات نتيجه التقويم تقويم اختبارات جدول اليوم التاريخ تاريخ المعلم معلم المدرسه مدرسه التعليم وزاره المملكه السعوديه الابتدائيه الثانويه الشعبه المجموعه مجموعه الفتره فتره طلاب طالبات الطالبات".split(/\s+/));
+  const isStop = t => STOPW.has(t) || STOPW.has(t.replace(/^ال(?=..)/, ""));
+  const PART = /^(بن|ابن|بنت|ال)$/;
+  const nameToks = raw => { let T = tkn(raw).filter(t => t.length >= 2 && !PART.test(t)); while (T.length && isStop(T[0])) T.shift(); while (T.length && isStop(T[T.length - 1])) T.pop(); return T; };
+  const validToks = T => T.length >= 1 && T.length <= 8 && T.join("").length >= 3 && /[\u0600-\u06FF]/.test(T.join("")) && !T.every(isStop);
+  const ed = (x, y, mx) => { if (Math.abs(x.length - y.length) > mx) return mx + 1; let p = Array.from({ length: y.length + 1 }, (_, j) => j); for (let i = 1; i <= x.length; i++) { const c = [i]; let mn = i; for (let j = 1; j <= y.length; j++) { const v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); c.push(v); if (v < mn) mn = v; } if (mn > mx) return mx + 1; p = c; } return p[y.length]; };
+  const tm = (a, b) => { if (a === b) return 2; const x = a.replace(/^ال(?=..)/, ""), y = b.replace(/^ال(?=..)/, ""); if (x === y) return 2; const L = Math.min(x.length, y.length); if (L >= 4 && ed(x, y, L >= 8 ? 2 : 1) <= (L >= 8 ? 2 : 1)) return 1; return 0; };
+  const cmpN = (A, B) => { const used = new Set(); let ex = 0, fz = 0;
+    for (const a of A) { let bi = -1, bs = 0; B.forEach((b, j) => { if (used.has(j)) return; const v = tm(a, b); if (v > bs) { bs = v; bi = j; } }); if (bi >= 0) { used.add(bi); if (bs === 2) ex++; else fz++; } }
+    const first = tm(A[0], B[0]) > 0, last = tm(A[A.length - 1], B[B.length - 1]) > 0, full = A.length === B.length && A.every((a, i) => tm(a, B[i]) === 2);
+    let lv = "";
+    if (full) lv = "exact";
+    else if (!fz && ex === A.length && A.length >= 2 && (first || last)) lv = "strong";
+    else if (!fz && ex === B.length && B.length >= 2 && B[0] === A[0]) lv = "strong";
+    else if (!fz && ex === A.length && A.length === 1) lv = "one";
+    else if (!fz && ex === A.length && A.length >= 2) lv = "partial";
+    else if (ex + fz === A.length && A.length >= 2) lv = "fuzzy";
+    else if (A.length === 1 && fz === 1) lv = "fuzzy1";
+    return { lv, sc: ex * 3 + fz * 2 + (first ? 1 : 0) + (last ? 1 : 0) + (full ? 5 : 0) - Math.abs(B.length - A.length) * .1 }; };
+  const cOut = (x, m) => ({ sid: x.sid, name: x.name, sec: x.sec, sc: Math.round(m.sc * 10) / 10 });
+  const matchIn = (A, pool, narrowed) => {
+    const L = pool.map(x => { const B = nameToks(x.name); return { x, m: B.length ? cmpN(A, B) : { lv: "", sc: 0 } }; }).filter(o => o.m.lv).sort((p, q) => q.m.sc - p.m.sc), by = lv => L.filter(o => o.m.lv === lv), pack = (o, st, why) => ({ st, why, c: o.slice(0, 6).map(r => cOut(r.x, r.m)) });
+    let g = by("exact"); if (g.length === 1) return pack(g, "ok"); if (g.length > 1) return pack(g, "amb", "multi");
+    g = by("strong"); if (g.length === 1) return pack(g, "ok"); if (g.length > 1) return pack(g, "amb", "multi");
+    g = by("one"); if (g.length === 1) return pack(g, narrowed ? "ok" : "part", narrowed ? "" : "one"); if (g.length > 1) return pack(g, "amb", "multi");
+    g = by("partial"); if (g.length) return pack(g, g.length === 1 ? "part" : "amb", g.length === 1 ? "partial" : "multi");
+    g = by("fuzzy"); if (g.length) return pack(g, g.length === 1 || g[0].m.sc > g[1].m.sc ? "part" : "amb", g.length === 1 || g[0].m.sc > g[1].m.sc ? "fuzzy" : "multi");
+    g = by("fuzzy1"); if (g.length && narrowed) return pack(g, g.length === 1 ? "part" : "amb", g.length === 1 ? "fuzzy" : "multi");
+    return null; };
+  const matchName = (name, pool, all, narrowed) => { const A = nameToks(name); if (!validToks(A)) return { st: "junk", c: [] };
+    let r = matchIn(A, pool, narrowed); if (r) return r;
+    if (narrowed && all) { r = matchIn(A, all, false); if (r && r.c.length) return { ...r, st: "part", why: "cls" }; }
+    return { st: "none", c: [] }; };
   if (p === "/api/int/imp") {                       /* فحص القائمة ومطابقتها مع طلاب المنصة (قراءة فقط، لا حفظ) */
     const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 800), mp = b.map || {}, ix = k => Number.isInteger(mp[k]) && mp[k] >= 0 && mp[k] < 40 ? mp[k] : -1;
     if (!rows.length || ix("name") < 0) return bad("map", 400);
     const defSubs = [...new Set((Array.isArray(b.defSubs) ? b.defSubs : []).map(v => int(v, 2)).filter(v => v >= 0))].sort(), R = await roster(H, env), RG = new Map((await regs()).map(x => [x.sid, x])), seen = new Map(), out = [];
     const cell = (row, k) => ix(k) < 0 || !Array.isArray(row) ? "" : String(row[ix(k)] == null ? "" : row[ix(k)]).slice(0, 120).trim();
-    rows.forEach((row, i) => { const name = cell(row, "name"), cls = cell(row, "cls"), sj = parseSubs(cell(row, "subj")), subs = sj.length ? sj : defSubs; if (!name) return;
-      const pc = parseCls(cls); let pool = R; if (pc.g) pool = pool.filter(x => x.g === pc.g - 1); if (pc.g && pc.c) { const e = pool.filter(x => x.sec === pc.g + "-" + pc.c); if (e.length) pool = e; }
-      const m = matchName(name, pool); const it = { i, name, cls, subs, st: m.st, c: m.c.map(x => ({ sid: x.sid, name: x.name, sec: x.sec })) };
+    rows.forEach((row, i) => { const name = cell(row, "name"); let cls = cell(row, "cls"); const sj = parseSubs(cell(row, "subj")), subs = sj.length ? sj : defSubs; if (!name) return;
+      if (!cls) { const mm = normDigits(name).match(/(?<![\d\/\\.\-])([1-3])\s*[\/\\\-]\s*(\d{1,2})(?![\d\/\\])/); if (mm) cls = mm[1] + "/" + mm[2]; }
+      const pc = parseCls(cls); let pool = R, narrowed = false; if (pc.g) { pool = R.filter(x => x.g === pc.g - 1); narrowed = pool.length > 0; if (!narrowed) pool = R; } if (pc.g && pc.c) { const e = pool.filter(x => x.sec === pc.g + "-" + pc.c); if (e.length) { pool = e; narrowed = true; } }
+      const m = matchName(name, pool, narrowed ? R : null, narrowed); const it = { i, name, cls, subs, st: m.st, c: m.c };
+      if (m.why) it.why = m.why;
+      if (m.st === "junk") { it.subs = []; out.push(it); return; }
       if (!subs.length) it.st = "nosub";
       else if (m.st === "ok") { const sid = m.c[0].sid; if (seen.has(sid)) { it.st = "dup"; it.of = seen.get(sid); } else { seen.set(sid, i); const o = RG.get(sid); if (o) { it.old = o.subs; if (subs.every(v => o.subs.includes(v))) it.st = "have"; } } }
       out.push(it); });
-    return json({ ok: true, items: out, n: out.length });
+    return json({ ok: true, items: out, n: out.length, junk: out.filter(x => x.st === "junk").length });
   }
   if (p === "/api/int/impsave") {                   /* حفظ ما أكّدته الإدارة فقط: يُضاف ولا يُحذف شيء من تسجيل سابق */
     const items = (Array.isArray(b.items) ? b.items : []).slice(0, 800), R = new Map((await roster(H, env)).map(x => [x.sid, x])), W = new Map();
