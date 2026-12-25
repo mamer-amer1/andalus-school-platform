@@ -499,7 +499,7 @@ async function handleINT(req, env, p, H) {
     const R = await cmR(), one = String(b.sid || ""), ids = (one ? R.filter(r => r.sid === one) : R).map(r => r.sid), st = new Map();
     for (let i = 0; i < ids.length; i += 150) for (const r of await H.sbRows(env, "id", ids.slice(i, i + 150).map(s => "students/" + s), "id,data")) st.set(r.id.split("/").pop(), r.data || {});
     const lg = new Map((await byCol(H, env, "intcomm")).map(x => [x.id, Array.isArray(x.log) ? x.log : []])), items = {};
-    for (const sid of ids) { const d = st.get(sid) || {}, L = lg.get(sid) || []; items[sid] = { guardian: String(d.guardian || ""), phone: String(d.phone || ""), phone2: String(d.phone2 || ""), email: String(d.email || ""), log: one ? L : L.map(x => { const o = { ...x }; delete o.tx; return o; }) }; }
+    for (const sid of ids) { const d = st.get(sid) || {}, L = lg.get(sid) || []; items[sid] = { guardian: String(d.guardian || ""), phone: String(d.phone || ""), phone2: String(d.phone2 || ""), email: String(d.email || ""), log: one ? L : L.map(x => { const o = { ...x }; delete o.tx; return o; }), ...(b.ltx === true ? { ltx: (() => { const sl = L.filter(x => x.st === "sent"), le = sl.length ? sl[sl.length - 1] : L[L.length - 1]; return le && le.tx ? String(le.tx).slice(0, 1500) : ""; })() } : {}) }; }
     return json({ ok: true, items });
   }
   if (p === "/api/int/commsend") {
