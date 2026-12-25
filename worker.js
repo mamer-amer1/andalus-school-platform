@@ -10,10 +10,10 @@ const { handleINT, INT_RULES, INT_COLS } = (() => {
      وطالب الصف نفسه وقت الإتاحة فقط (قبل البداية بعشر دقائق وحتى نهاية اللقاء).
    المجموعات: intcfg/main (الإعدادات والروابط والمهارات) • intreg/<الطالب> (تسجيل داعم) • intatt/<لقاء>_<طالب> (دخول اللقاء وتأكيد الحضور)
    • intdm/<الطالب> (داعم: القبلي والبعدي والمهارات والحضور) • intqn/<لقاء>_<طالب> (أسئلة الطالب) • intsm/<لقاء> (الملخص والأوراق والاختبار)
-   • intrs/<لقاء>_<طالب> (نتيجة الاختبار والاستفادة) • intpl/<الطالب> (إنجاز الخطة اليومية)
+   • intpq/<فصل داعم> (التقييم القبلي للمهارات: اختبار أو رابط أو ملاحظة) • intpa/<فصل>_<طالب> (إجابة الطالب) • intrs/<لقاء>_<طالب> (نتيجة الاختبار والاستفادة) • intpl/<الطالب> (إنجاز الخطة اليومية)
    كلها مغلقة على الإدارة في RULES، ولا تُقرأ إلا عبر هذا الملف. */
 
-const COLS = ["intcfg", "intreg", "intatt", "intdm", "intqn", "intsm", "intrs", "intpl", "intdq", "intdi", "intcomm", "intthj"];   /* intcomm/<الطالب>: سجل رسائل أولياء الأمور • intdq/<الطالب>: أسئلة «ما الذي تحتاج إلى فهمه؟» • intdi/<الطالب>_<السؤال>: صورة السؤال */
+const COLS = ["intcfg", "intreg", "intatt", "intdm", "intqn", "intsm", "intrs", "intpl", "intdq", "intdi", "intcomm", "intthj", "intpq", "intpa"];   /* intcomm/<الطالب>: سجل رسائل أولياء الأمور • intdq/<الطالب>: أسئلة «ما الذي تحتاج إلى فهمه؟» • intdi/<الطالب>_<السؤال>: صورة السؤال */
 const INT_RULES = COLS.map(c => [c, "admin", "admin"]);
 const INT_COLS = COLS;
 
@@ -91,11 +91,13 @@ function intState(doc) {
   const rooms = [];
   for (let g = 0; g < 3; g++) for (let s = 0; s < 3; s++) { const o = (c.rooms || {})[g + "_" + s] || {}; rooms.push({ k: g + "_" + s, g, s, t: o.t || MEET_T[s][g], tid: o.tid || "", room: o.room || "G" + (g + 1) + "-" + (s + 1), cap: Number.isInteger(o.cap) && o.cap >= 0 && o.cap <= 200 ? o.cap : 0 }); }
   const skills = [0, 1, 2].map(s => [...new Set((Array.isArray((c.skills || {})[s]) ? c.skills[s] : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40));
+  const skillsGS = [0, 1, 2].map(s => [0, 1, 2].map(g => Array.isArray(((c.skillsG || {})[s] || {})[g])));
+  const skillsG = [0, 1, 2].map(s => [0, 1, 2].map(g => skillsGS[s][g] ? [...new Set(c.skillsG[s][g].map(x => clean(x, 70)).filter(Boolean))].slice(0, 40) : skills[s]));
   const PK = ["dash", "follow", "daem", "meet", "edit", "exp", "att", "comm"], sups = {};
   for (const [id, o] of Object.entries(c.sups || {})) { if (!o || o.off || !sidOk(id)) continue; const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort(); sups[id] = { s: L(o.s, 3), g: L(o.g, 2), p: Object.fromEntries(PK.map(k => [k, !!(o.p || {})[k]])), n: clean(o.n, 80), role: clean(o.role, 30), t: [...new Set((Array.isArray(o.t) ? o.t : []).map(x => clean(x, 80)).filter(sidOk))].slice(0, 300) }; }
   const ftabs = Object.fromEntries(["home", "plan", "meet", "reg", "file"].map(k => [k, (c.ftabs || {})[k] !== false])); if (!Object.values(ftabs).some(Boolean)) ftabs.home = true;
   const dtv = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !isNaN(Date.parse(v + ":00+03:00")) ? v : "";
-  return { active: c.active !== false, regOpen: c.regOpen !== false, regFrom: dtv(c.regFrom), regTo: dtv(c.regTo), regMsg: clean(c.regMsg, 300), sign: { t: clean(c.sign && c.sign.t, 40) || "مدير المدرسة", n: clean(c.sign && c.sign.n, 60) || "أ. داود العلواني", img: signImg(c.sign && c.sign.img) }, ftabs, exams, meets, rooms, skills, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
+  return { active: c.active !== false, regOpen: c.regOpen !== false, regFrom: dtv(c.regFrom), regTo: dtv(c.regTo), regMsg: clean(c.regMsg, 300), sign: { t: clean(c.sign && c.sign.t, 40) || "مدير المدرسة", n: clean(c.sign && c.sign.n, 60) || "أ. داود العلواني", img: signImg(c.sign && c.sign.img) }, ftabs, exams, meets, rooms, skills, skillsG, skillsGS, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
 }
 const meetState = (m, now) => { const a = startMs(m); return now >= a + LEN * 6e4 ? "done" : !m.url ? "miss" : now >= a - EARLY * 6e4 ? "live" : "soon"; };
 
@@ -160,7 +162,7 @@ async function handleINT(req, env, p, H) {
   const name = String((u.tok && u.tok.n) || "");
   if (!C.active && !adm) return json({ role: "off" });
   const rg = (() => { const lim = Date.parse(DAEM.days[3] + "T" + ((C.dsched[3][0] || {}).from || SF.from) + ":00+03:00"), f = C.regFrom ? Date.parse(C.regFrom + ":00+03:00") : 0, t = C.regTo ? Date.parse(C.regTo + ":00+03:00") : 0, st = !C.regOpen ? "off" : now >= lim ? "end" : f && now < f ? "before" : t && now > t ? "after" : "open"; return { st, open: st === "open" }; })();
-  const base = { now, exams: C.exams, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", sign: C.sign, regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
+  const base = { now, exams: C.exams, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, skillsG: C.skillsG, skillsGS: C.skillsGS, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", sign: C.sign, regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
   const save = async list => { const r = await H.patchDoc(env, "intcfg/main", "intcfg", [...list, [["updatedAt"], at]]); if (r.busy) return bad("busy", 409); if (r.tooLarge) return bad("too large", 413); return json({ ok: true }); };
   const pub = (m, url) => ({ k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), ...(url ? { url: m.url } : {}) });
   const kidsOf = async () => {
@@ -319,6 +321,9 @@ async function handleINT(req, env, p, H) {
   }
 
   /* ===== المعلم (المسند إليه) أو الإدارة ===== */
+  const PQ_SUBJ = ["الرياضيات", "العلوم", "اللغة العربية"];
+  const pqPub = (d, ans) => ({ m: d.m, title: d.title || "", link: d.link || "", open: !!d.open, at: d.at || "", q: (d.q || []).map(x => ({ q: x.q, o: x.o, sk: x.sk || "", ...(ans ? { a: x.a } : {}) })) });
+  const pqRes = d => d ? { score: d.score, total: d.total, per: d.per || {}, at: d.at || "", ap: d.ap ? 1 : 0 } : null;
   if (p === "/api/int/tea") {                       /* تفاصيل لقاء أو فصل داعم لصاحبه */
     if (b.k) {
       const m = C.meets.find(x => x.k === String(b.k)); if (!m) return bad("not found", 404); if (!await mayMeet(m)) return bad("forbidden", 403);
@@ -330,7 +335,55 @@ async function handleINT(req, env, p, H) {
     }
     const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoom(r)) return bad("forbidden", 403);
     const [RG, DM] = await Promise.all([regs(), byCol(H, env, "intdm")]), dm = new Map(DM.map(x => [x.id, x]));
-    const { DQL, HARD } = await dqFor(r, RG); return json({ r: r.k, cap: r.cap, dq: DQL, hard: HARD, skills: C.skills[r.s], students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, days: x.plan.map((s, i) => s === r.s ? i : -1).filter(i => i >= 0), pre: (d.pre || {})[r.s] == null ? null : d.pre[r.s], post: (d.post || {})[r.s] == null ? null : d.post[r.s], need: (d.need || {})[r.s] || [], done: (d.done || {})[r.s] || [], att: d.att || {}, note: d.note || "" }; }) });
+    const { DQL, HARD } = await dqFor(r, RG), PQd = (await H.getDoc(env, "intpq/" + r.k)) || null, PA = new Map((await byCol(H, env, "intpa")).filter(x => x.id.startsWith(r.k + "_")).map(x => [keyOf(x.id).sid, x])); return json({ r: r.k, cap: r.cap, dq: DQL, hard: HARD, pq: PQd ? pqPub(PQd, true) : null, pqn: PA.size, skills: C.skillsG[r.s][r.g], students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, pa: pqRes(PA.get(x.sid)), days: x.plan.map((s, i) => s === r.s ? i : -1).filter(i => i >= 0), pre: (d.pre || {})[r.s] == null ? null : d.pre[r.s], post: (d.post || {})[r.s] == null ? null : d.post[r.s], need: (d.need || {})[r.s] || [], done: (d.done || {})[r.s] || [], att: d.att || {}, note: d.note || "" }; }) });
+  }
+  /* ===== التقييم القبلي للمهارات في «داعم»: اختبار على المنصة أو رابط أو ملاحظة حضورية ===== */
+  if (p === "/api/int/pq") {
+    const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoom(r)) return bad("forbidden", 403);
+    const id = "intpq/" + r.k, prev = (await H.getDoc(env, id)) || null;
+    const PA = (await byCol(H, env, "intpa")).filter(x => x.id.startsWith(r.k + "_")), locked = PA.length > 0;
+    const m = ["quiz", "link", "obs"].includes(b.m) ? b.m : null; if (!m) return bad("method", 400);
+    const sk = new Set(C.skillsG[r.s][r.g]); let q = [];
+    if (m === "quiz") {
+      q = (Array.isArray(b.q) ? b.q : []).slice(0, 10).map(x => { const o = (Array.isArray(x && x.o) ? x.o : []).map(t => clean(t, 100)), keep = o.map((t, i) => t ? i : -1).filter(i => i >= 0), a = Number(x && x.a); const oo = keep.map(i => o[i]), aa = keep.indexOf(a);
+        return { q: clean(x && x.q, 200), o: oo.slice(0, 4), a: aa, sk: sk.has(clean(x && x.sk, 70)) ? clean(x.sk, 70) : "" }; }).filter(x => x.q && x.o.length >= 2 && x.a >= 0 && x.a < x.o.length);
+      if (locked && JSON.stringify(q) !== JSON.stringify((prev && prev.q) || [])) return bad("locked", 409);   /* بعد أول إجابة لا تتغير الأسئلة حتى لا تضيع النتائج */
+    }
+    const link = m === "link" ? String(b.link || "").trim() : ""; if (m === "link" && !/^https:\/\/[^\s<>"']{4,500}$/.test(link)) return bad("link", 400);
+    const open = b.open === true; if (open && m === "quiz" && !q.length) return bad("noq", 400);
+    const d = { k: r.k, m, title: clean(b.title, 100), link, q, open, at, by: name };
+    await H.upsert(env, [{ id, col: "intpq", data: d, updated_at: at }]);
+    let nt = 0;
+    if (open && b.notify === true && m !== "obs") { const ids = (await regs()).filter(x => x.g === r.g && x.subs.includes(r.s)).map(x => x.sid).slice(0, 400);
+      if (ids.length) nt = (await ntfEach(ids, k => ({ key: "intpq:" + r.k + ":" + k.sid + ":" + at, title: "📝 تقييم قبلي في مهارات " + PQ_SUBJ[r.s], body: "أُتيح لـ" + (k.name || "ابنك") + " تقييم قبلي لمهارات " + PQ_SUBJ[r.s] + " في «انطلاقة» (قسم داعم). يرجى إنجازه قبل بدء الحصص." }))).fresh.length; }
+    return json({ ok: true, notified: nt, locked });
+  }
+  if (p === "/api/int/pqapply") {                   /* اعتماد نتائج الاختبار القبلي: يملأ القبلي الفارغ ويحدد المهارات الضعيفة، ولا يستبدل شيئًا مسجلًا */
+    const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoom(r)) return bad("forbidden", 403);
+    const RG = new Map((await regs()).filter(x => x.g === r.g && x.subs.includes(r.s)).map(x => [x.sid, x]));
+    const PA = (await byCol(H, env, "intpa")).filter(x => x.id.startsWith(r.k + "_") && x.total > 0 && RG.has(keyOf(x.id).sid)); if (!PA.length) return json({ ok: true, n: 0, pre: 0, need: 0 });
+    const sk = new Set(C.skillsG[r.s][r.g]); let pre = 0, nd = 0;
+    await mergeMany("intdm", PA.map(a => { const sid = keyOf(a.id).sid, x = RG.get(sid); return ["intdm/" + sid, o => { const n = { ...o, name: x.name, sec: x.sec, g: x.g, pre: { ...(o.pre || {}) }, need: { ...(o.need || {}) }, pm: { ...(o.pm || {}) } };
+      if (n.pre[r.s] == null) { n.pre[r.s] = Math.round(a.score / a.total * 100); pre++; n.pm[r.s] = "quiz"; }
+      const weak = Object.entries(a.per || {}).filter(([k, v]) => sk.has(k) && v[1] > 0 && v[0] / v[1] < 0.6).map(([k]) => k), cur = Array.isArray(n.need[r.s]) ? n.need[r.s] : [], add = weak.filter(k => !cur.includes(k)); nd += add.length; n.need[r.s] = [...cur, ...add]; n.by = name; n.at = at; return n; }]; }));
+    await mergeMany("intpa", PA.map(a => ["intpa/" + a.id, o => ({ ...o, ap: at })]));
+    return json({ ok: true, n: PA.length, pre, need: nd });
+  }
+  if (p === "/api/int/pqs") {                       /* ما أُتيح للطالب من تقييمات قبلية في موادّه */
+    if (!u.fam) return bad("forbidden", 403); const kid = await kidOf(b.sid); if (!kid || !kid.reg) return json({ list: [] });
+    const out = []; for (const s of kid.reg.subs) { const rk = kid.g + "_" + s, d = await H.getDoc(env, "intpq/" + rk); if (!d || !d.open) continue; const a = await H.getDoc(env, "intpa/" + rk + "_" + kid.sid);
+      out.push({ r: rk, s, m: d.m, title: d.title || "", link: d.link || "", q: d.m === "quiz" ? (d.q || []).map(x => ({ q: x.q, o: x.o })) : [], done: a ? { score: a.score, total: a.total, at: a.at } : null }); }
+    return json({ list: out });
+  }
+  if (p === "/api/int/pqsub") {
+    if (!u.fam) return bad("forbidden", 403); const kid = await kidOf(b.sid); if (!kid || !kid.reg) return bad("forbidden", 403);
+    const s = int(b.s, 2); if (s < 0 || !kid.reg.subs.includes(s)) return bad("forbidden", 403); const rk = kid.g + "_" + s, d = await H.getDoc(env, "intpq/" + rk);
+    if (!d || !d.open || d.m !== "quiz" || !(d.q || []).length) return bad("noquiz", 404);
+    const id = "intpa/" + rk + "_" + kid.sid; if (await H.getDoc(env, id)) return bad("done", 409);
+    const a = Array.isArray(b.a) ? b.a : [], per = {}; let score = 0;
+    d.q.forEach((x, i) => { const ok = Number(a[i]) === x.a; if (ok) score++; if (x.sk) { const e = per[x.sk] || [0, 0]; e[1]++; if (ok) e[0]++; per[x.sk] = e; } });
+    await H.upsert(env, [{ id, col: "intpa", data: { r: rk, sid: kid.sid, name: kid.name, sec: kid.sec, s, g: kid.g, a: d.q.map((_, i) => int(a[i], 3)), score, total: d.q.length, per, at }, updated_at: at }]);
+    return json({ ok: true, score, total: d.q.length });
   }
   if (p === "/api/int/dqack") {                     /* المعلم يعلّم السؤال «تم شرحه» */
     const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoom(r)) return bad("forbidden", 403);
@@ -362,7 +415,7 @@ async function handleINT(req, env, p, H) {
       return json({ ok: true, n: ents.length, changed: chg.size, notified: nt });
     }
     const x = RG.get(String(b.sid || "")); if (!x) return bad("forbidden", 403);
-    const sk = new Set(C.skills[r.s]), L = v => [...new Set((Array.isArray(v) ? v : []).map(t => clean(t, 70)).filter(t => sk.has(t)))];
+    const sk = new Set(C.skillsG[r.s][r.g]), L = v => [...new Set((Array.isArray(v) ? v : []).map(t => clean(t, 70)).filter(t => sk.has(t)))];
     await mergeMany("intdm", [["intdm/" + x.sid, o => { const n = { ...o, name: x.name, sec: x.sec, g: x.g, pre: { ...(o.pre || {}) }, post: { ...(o.post || {}) }, need: { ...(o.need || {}) }, done: { ...(o.done || {}) } };
       for (const f of ["pre", "post"]) if (f in b) { const v = b[f] === null || b[f] === "" ? null : num(b[f], 0, 100); if (b[f] !== null && b[f] !== "" && v == null) continue; if (v == null) delete n[f][r.s]; else n[f][r.s] = v; }
       if ("need" in b) n.need[r.s] = L(b.need); if ("done" in b) n.done[r.s] = L(b.done); if ("note" in b) n.note = clean(b.note, 200); n.by = name; n.at = at; return n; }]]);
@@ -425,7 +478,7 @@ async function handleINT(req, env, p, H) {
     follow.sort((a, c) => c.why.length - a.why.length || a.sec.localeCompare(c.sec));
     const tasks = []; for (const m of meet) { const near = m.date <= addD(td, 2); if (m.st === "miss" && near) tasks.push({ t: "لقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ") بلا رابط Teams", go: "mt" }); if (!m.acct) tasks.push({ t: "معلم لقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ") غير مرتبط بحساب", go: "mt" }); if (m.st === "done" && !m.marked) tasks.push({ t: "لم يؤكد المعلم حضور لقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ")", go: "mt" }); if (m.st === "done" && !m.sum) tasks.push({ t: "لا ملخص للقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ")", go: "mt" }); }
     for (const r of C.rooms.filter(inSc)) { const own = ownerOf(H, r, S); if (!own.aid) tasks.push({ t: "معلم فصل داعم " + r.room + " غير مرتبط بحساب", go: "da" }); for (let d = 0; d < 4; d++) if (DAEM.days[d] < td) { const st = RG.filter(x => x.g === r.g && x.plan[d] === r.s); if (st.length && !st.some(x => ((dmap.get(x.sid) || {}).att || {})[d] != null)) tasks.push({ t: "لم يُسجَّل حضور فصل " + r.room + " يوم " + DAEM.days[d], go: "da" }); } }
-    if (adm && !C.skills.some(l => l.length)) tasks.push({ t: "لم تُضف مهارات «داعم» بعد (تُحدَّد من تبويب داعم)", go: "da" });
+    if (adm && !C.skillsG.some(row => row.some(l => l.length))) tasks.push({ t: "لم تُضف مهارات «داعم» بعد (تُحدَّد من تبويب داعم)", go: "da" });
     const DQ0 = await byCol(H, env, "intdq"), hm = [new Map(), new Map(), new Map()]; let dqN = 0;
     for (const x of DQ0) { if (!okS.has(x.id)) continue; for (const q of x.qs || []) { if (!SS.has(q.s)) continue; dqN++; if (q.lesson) { const k = lk(q.lesson), e = hm[q.s].get(k) || { lesson: q.lesson, n: 0 }; e.n++; hm[q.s].set(k, e); } } }
     const hard = hm.map(m => [...m.values()].sort((a, c) => c.n - a.n).slice(0, 6)), multi = RG.filter(x => x.subs.length >= 2).length, bySG = [0, 1, 2].map(g => [0, 1, 2].map(s => RG.filter(x => x.g === g && x.subs.includes(s)).length)), nTeach = new Set(C.rooms.filter(inSc).map(r => H.nName(r.t)).filter(Boolean)).size;
@@ -621,7 +674,9 @@ async function handleINT(req, env, p, H) {
       return json({ ok: true, sent: r.fresh.length, nocontact: r.no.length, done, left: Math.max(0, R.filter(x => x.ntFin !== td0).length - done) }); }
     return bad("kind", 400);
   } catch (e) { return json({ error: "ntf", detail: String(e && e.message || e).slice(0, 140) }, 500); }
-  if (p === "/api/int/skills") { const s = int(b.s, 2); if (s < 0) return bad("subject", 400); const L = [...new Set((Array.isArray(b.list) ? b.list : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40); return save([[["skills", String(s)], L]]); }
+  if (p === "/api/int/skills") { const s = int(b.s, 2); if (s < 0) return bad("subject", 400); const L = [...new Set((Array.isArray(b.list) ? b.list : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40);
+    if (b.g === undefined || b.g === null || b.g === "") return save([[["skills", String(s)], L]]);   /* الصيغة القديمة: قائمة المادة لكل الصفوف */
+    const g = int(b.g, 2); if (g < 0) return bad("grade", 400); return save([[["skillsG", String(s), String(g)], L]]); }
   if (p === "/api/int/cfg") { const L = []; for (const k of ["active", "regOpen"]) if (typeof b[k] === "boolean") L.push([[k], b[k]]);
     if (b.ftabs && typeof b.ftabs === "object") { const o = Object.fromEntries(["home", "plan", "meet", "reg", "file"].map(k => [k, b.ftabs[k] !== false])); if (!Object.values(o).some(Boolean)) return bad("tabs", 400); L.push([["ftabs"], o]); }
     const dv = v => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !isNaN(Date.parse(v + ":00+03:00")); let rf = C.regFrom, rt = C.regTo;
