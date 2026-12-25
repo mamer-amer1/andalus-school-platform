@@ -2278,7 +2278,7 @@ function render0(){
   }
   else if(r.startsWith("c-")) renderDetail(r.slice(2));
   else if(r.startsWith("n-")) renderNoticePage(r.slice(2));
-  else if(r==="parent"||r==="register") renderParent();
+  else if(r==="parent"||r==="register"||r==="parent-reg") renderParent();
   else if(r==="bell") renderBell();
   else if(r.startsWith("parent-")){ S.pick=r.slice(7); location.replace("#parent"); return; }
   else if(r==="honor") renderHonorPage();
@@ -10988,11 +10988,11 @@ const aiName=()=>aiOwner()?"بوبو":"المساعد الذكي";
 const ubIni=n=>{ const w=String(n||"").replace(/^(ولي أمر|أ\.|د\.|م\.)\s*/,"").trim().split(/\s+/).filter(x=>x&&!/^(أ\.|د\.|م\.|بن|ابن|عبد)$/.test(x)); const f=x=>x.replace(/^ال(?=..)/,"")[0]; return w.length?f(w[0])+(w.length>1?" "+f(w[w.length-1]):""):"؟"; };
 const ubAvHTML=(ph,nm)=>ph?`<img src="${ph}" alt="">`:`<span>${esc(ubIni(nm))}</span>`;
 
-/* ===== «المتواجدون الآن»: every staff page says «I am here» each minute; the administration sees, at the top of the page, who is on the platform ===== */
+/* ===== «المتواجدون الآن»: every signed-in page (staff, parents, students) says «I am here» each minute; the administration sees, at the top of the page, who is on the platform ===== */
 (()=>{ const dev=()=>matchMedia("(max-width:760px)").matches||/iPhone|Android|Mobile/i.test(navigator.userAgent)?"m":"d";
   const pageOf=()=>{ const r=String(location.hash||"#home").slice(1).split(/[-~?]/)[0]||"home"; const a=document.querySelector(`nav a[href="#${r}"]`); return (a&&a.textContent.replace(/\s+/g," ").trim())||({home:"الرئيسية",me:"حسابي",ntf:"الإشعارات"})[r]||r; };
   let lastSent=0, lastPage="";
-  const beat=force=>{ if(!window.andalusTokId||!window.andalusTokId()||!window.andalusApi) return; let st=false; try{ st=isStaff()||!!S.admin; }catch(e){} if(!st||document.visibilityState!=="visible") return;
+  const beat=force=>{ if(!window.andalusTokId||!window.andalusTokId()||!window.andalusApi) return; if(document.visibilityState!=="visible") return;       /* every signed-in person: staff, parents and students */
     const pg=pageOf(); if(!force&&Date.now()-lastSent<55e3&&pg===lastPage) return; lastSent=Date.now(); lastPage=pg; window.andalusApi("/api/here",{page:pg,dev:dev()}).catch(()=>{}); };
   setInterval(()=>beat(false),4e3); setTimeout(()=>beat(true),1500); addEventListener("hashchange",()=>setTimeout(()=>beat(false),400)); document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") beat(true); });
   window.platHereBye=()=>{ try{ window.andalusApi&&window.andalusApi("/api/here",{bye:true}).catch(()=>{}); }catch(e){} };
@@ -11210,6 +11210,23 @@ document.addEventListener("click",e=>{ const b=e.target.closest("[data-extrep]")
 { const _rp=renderParent;
   renderParent=function(){ _rp(); const L=myExtItems(); if(!L.length) return; const box=document.querySelector("#app .regbox"); if(!box) return;
     box.insertAdjacentHTML("beforeend",`<div class="surface stack" style="gap:10px;padding:20px;margin-top:16px"><h3 class="sec-title">إبلاغات التسجيل في المواقع الرسمية</h3>${L.slice().reverse().map(it=>{ const st=EXT_ST[extState(it)], rv=S.extrev[it.id]; return `<div class="extst"><b>${esc(it.student)}</b> — ${esc(it.compName)} <span class="pill ${st[1]}">${st[0]}</span>${rv&&rv.note?`<div class="small">ملاحظة المسؤول: ${esc(rv.note)}</div>`:""}${extState(it)==="incomplete"?` <a class="btn sm" href="#c-${esc(it.compId)}">استكمال</a>`:""}</div>`; }).join("")}</div>`); }; }
+/* ===== بوابة ولي الأمر بعد تسجيل الدخول: بنفس شكل بوابة المعلم (ترحيب + تنبيهات + خدماتي) ===== */
+const PP_SVC=[["int","انطلاقة","star","#int","داعم وأنا مستعد وجدول حصص ابنك",""],["wp","الخطة الأسبوعية","cal","#wp","الخطة الأسبوعية لفصل ابنك","wp"],["gbp","المتابعة الدراسية لأبنائي","tasks","#gbp","الغياب والمشاركة والسلوك والواجبات",""],["pres","نتائج ابني","chart","#pres","نتائج الاختبارات والخطط العلاجية والإثرائية","pres"],["exams","جداول الاختبارات","file","#exams","مواعيد اختبارات ابنك","exams"],["bell","جدول الحصص","clock","#bell","الجدول الزمني للحصص",""],["rev","خطة المراجعة","book","#rev","خطط المراجعة قبل الاختبارات","rev"],["tsk","المهام الأدائية","tasks","#tsk","المهام ومواعيد تسليمها","tsk"],["rl","التعليم عن بُعد","laptop","#rl","روابط الحصص عن بُعد","rl"],["pm","الرسائل","mega","#pm","رسائل المعلمين والإدارة",""],["cmap","خريطة التواصل","map","#cmap","خطة التواصل مع المدرسة","cmap"],["cal","الأجندة المدرسية","cal","#cal","مواعيد الاختبارات والفعاليات والاجتماعات","cal"],["ann","الإعلانات","mega","#ann","إعلانات الإدارة والتعاميم",""],["ex","رحلة التميز","trophy","#ex","نتائج الفصول والمنافسة",""],["reg","تسجيل المسابقات","trophy","#parent-reg","سجّل ابنك في مسابقة أو راجع تسجيلاتك",""],["qn","ورتّل القرآن ترتيلاً","book","#qn","",""],["train","التدريب الذاتي","bulb","#train","","train"]];
+const ppOn=x=>!x[5]||(x[5]==="pres"?(pubSecOn("gares")||pubSecOn("plans")):pubSecOn(x[5]));
+function renderParentHub(){
+  const V=viewer(), kids=V.kids||[], stu=V.k==="stu", svcs=PP_SVC.filter(ppOn);
+  const who=kids.map(k=>`<span class="pill info">${esc(k.name||"")}</span><span class="pill">${esc(k.grade||"")}${k.cls?" • فصل "+esc(normDigits(String(k.cls))):""}</span>`).join("");
+  const nm=kids.map(k=>k.name).filter(Boolean).join("، ");
+  const head=`<div class="tp-hero"><div><div class="eb">${stu?"بوابة الطالب":"بوابة ولي الأمر"} • مدارس الأندلس الأهلية</div><h2>${stu?"مرحباً "+esc(nm):"مرحباً بولي "+(kids.length>1?"أمر الطلاب ":"أمر الطالب ")+esc(nm)}</h2><div class="who">${who}</div><div style="margin-top:8px">${typeof vwModeHTML==="function"?vwModeHTML():""}</div></div><div class="row" style="gap:6px"><button class="btn sm ghost" id="ppOut">تسجيل الخروج</button></div></div>`;
+  const n=typeof ntfUnread==="function"?ntfUnread():0, AL=n>0?[{lv:"info",icn:"bell",tx:"لديك "+n+(n>10?" إشعارًا جديدًا":" إشعار جديد"),href:"#ntf"}]:[];
+  const anns=annFor(V).slice(0,5);
+  $("#app").innerHTML=`<div class="stack">${head}${annUrgentBar(V)}<section class="panel stack" style="gap:10px"><h3 class="sec-title" style="margin:0">${ic("bell")} تنبيهاتك</h3>${AL.length?`<div class="tp-al">${AL.map(a=>`<a class="${a.lv}" href="${a.href}">${ic(a.icn)}<span>${esc(a.tx)}</span></a>`).join("")}</div>`:'<div class="small muted">لا توجد تنبيهات جديدة.</div>'}</section><section class="stack" style="gap:10px"><h3 class="sec-title" style="margin:0">${ic("grid")} خدماتي</h3><div class="tp-grid">${svcs.map(x=>`<a class="tp-svc" href="${esc(x[3])}"><span class="ico">${ic(x[2])}</span><b>${esc(x[1])}</b><small>${esc(x[4])}</small></a>`).join("")}</div></section>${anns.length?`<section class="panel stack" style="gap:10px"><div class="row" style="justify-content:space-between"><h3 class="sec-title" style="margin:0">${ic("mega")} إعلانات المدرسة</h3><a class="btn sm ghost" href="#ann">الكل</a></div>${annMiniList(anns,false)}</section>`:""}</div>`;
+  const out=document.getElementById("ppOut"); if(out) out.onclick=()=>{ try{ window.platHereBye&&window.platHereBye(); }catch(e){} acctLogout(); };
+}
+{ const _rp3=renderParent; renderParent=function(){ const V=viewer(); if(route()==="parent-reg") S.parentReg=true; if(S.parentReg||!(V.k==="par"||V.k==="stu")||!V.kids||!V.kids.length||V.preview) return _rp3(); return renderParentHub(); }; }
+window.addEventListener("hashchange",()=>{ const r=route(); if(r!=="parent"&&r!=="parent-reg"&&r!=="register"){ S.parentReg=false; } });
+document.addEventListener("click",e=>{ if(e.target.closest("[data-pick]")) S.parentReg=true; const nv=e.target.closest('nav.main a[data-nav="parent"]'); if(nv){ S.parentReg=false; S.pick=""; } });
+
 
 /* ---------- admin: review official-registration reports ---------- */
 const extFlat=()=>S.extAll.flatMap(d=>(d.items||[]).map(it=>({...it,uid:d._id}))).filter(it=>!S.extAll.some(d=>(d.items||[]).some(y=>y.again===it.id)));
@@ -16722,7 +16739,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="241";
+const PLAT_VER="242";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];

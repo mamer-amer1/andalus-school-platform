@@ -6102,13 +6102,18 @@ async function handleHere(req, env, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401); const t = u.tok || {};
   const b = await req.json().catch(() => ({})); const now = Date.now(), iso = new Date(now).toISOString();
   if (p === "/api/here") {
-    if (u.fam || u.level < LV.interact || !t.id) return json({ ok: false });
+    if (!t.id || (!u.fam && u.level < LV.interact)) return json({ ok: false });      /* staff, administration, and now also parents and students */
     const key = String(t.id).replace(/[^\w-]/g, "").slice(0, 60); const id = "here/" + key; const cur = (await getDoc(env, id).catch(() => null)) || {};
     if (b.bye) { if (cur.at) await upsert(env, [{ id, col: "here", data: { ...cur, out: iso }, updated_at: iso }]); return json({ ok: true }); }      /* signed out: no longer «now», still in «a little while ago» */
     const last = Date.parse(cur.at || "") || 0; const page = String(b.page || "").replace(/[<>]/g, "").slice(0, 60), dev = b.dev === "m" ? "m" : "d";
     if (now - last < 40e3 && cur.page === page) return json({ ok: true, same: true });          /* at most one write a minute per person */
-    let role = cur.role || "", aid = String(t.aid || ""); if (!role || cur.aid !== aid) { const a = aid ? await getDoc(env, "accts/" + aid.replace(/[^\w-]/g, "")).catch(() => null) : null; role = t.r === "admin" ? "الإدارة" : (a && (PROF_ROLE[a.role] || a.role)) || "منسوب المدرسة"; }
-    await upsert(env, [{ id, col: "here", data: { n: t.n === "staff" ? "منسوب المدرسة" : String(t.n || "").slice(0, 80), role, aid, admin: u.level >= LV.admin, page, dev, at: iso, since: now - last > 10 * 60e3 ? iso : (cur.since || iso) }, updated_at: iso }]);
+    let role = cur.role || "", aid = String(t.aid || ""), nm = t.n === "staff" ? "منسوب المدرسة" : String(t.n || "").slice(0, 80), sid0 = "";
+    if (u.fam) {                                   /* a parent / student: shown to the administration with the child's full name (looked up once, then kept) */
+      aid = "fam"; sid0 = String((t.sids || [])[0] || "").replace(/[^\w-]/g, "");
+      if (!role || cur.aid !== "fam" || cur.sid0 !== sid0) { role = "ولي أمر / طالب"; const st = sid0 ? await getDoc(env, "students/" + sid0).catch(() => null) : null; if (st && st.name) nm = String(st.name).slice(0, 60) + ((t.sids || []).length > 1 ? " (+" + ((t.sids || []).length - 1) + ")" : ""); }
+      else nm = cur.n || nm;
+    } else if (!role || cur.aid !== aid) { const a = aid ? await getDoc(env, "accts/" + aid.replace(/[^\w-]/g, "")).catch(() => null) : null; role = t.r === "admin" ? "الإدارة" : (a && (PROF_ROLE[a.role] || a.role)) || "منسوب المدرسة"; }
+    await upsert(env, [{ id, col: "here", data: { n: nm, role, aid, sid0, admin: !u.fam && u.level >= LV.admin, page, dev, at: iso, since: now - last > 10 * 60e3 ? iso : (cur.since || iso) }, updated_at: iso }]);
     return json({ ok: true }); }
   /* the list: the administration only */
   if (u.level < LV.admin) return bad("forbidden", 403);
