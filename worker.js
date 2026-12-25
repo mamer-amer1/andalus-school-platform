@@ -52,6 +52,7 @@ const PLAN_IDS = ["ret", "rest", "st1", "p1", "st2", "p2", "mt", "dn", "fin", "g
 const riyadh = ms => new Date(ms + 3 * 36e5).toISOString().slice(0, 10);
 const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null;
 const num = (v, lo, hi) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
+const signImg = v => typeof v === "string" && v.length <= 100000 && /^data:image\/png;base64,[A-Za-z0-9+\/]+={0,2}$/.test(v) ? v : "";          /* توقيع مرسوم: PNG صغير فقط */
 const sidOk = v => /^[A-Za-z0-9_\-]{1,80}$/.test(String(v || ""));
 let ROS = null, ROS_AT = 0;                                                                     // طلاب المنصة (للقراءة فقط) لعرض كشوف الحضور
 async function roster(H, env) {
@@ -90,11 +91,11 @@ function intState(doc) {
   const rooms = [];
   for (let g = 0; g < 3; g++) for (let s = 0; s < 3; s++) { const o = (c.rooms || {})[g + "_" + s] || {}; rooms.push({ k: g + "_" + s, g, s, t: o.t || MEET_T[s][g], tid: o.tid || "", room: o.room || "G" + (g + 1) + "-" + (s + 1), cap: Number.isInteger(o.cap) && o.cap >= 0 && o.cap <= 200 ? o.cap : 0 }); }
   const skills = [0, 1, 2].map(s => [...new Set((Array.isArray((c.skills || {})[s]) ? c.skills[s] : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40));
-  const PK = ["dash", "follow", "daem", "meet", "edit", "exp", "att"], sups = {};
-  for (const [id, o] of Object.entries(c.sups || {})) { if (!o || o.off || !sidOk(id)) continue; const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort(); sups[id] = { s: L(o.s, 3), g: L(o.g, 2), p: Object.fromEntries(PK.map(k => [k, !!(o.p || {})[k]])), n: clean(o.n, 80), role: clean(o.role, 30) }; }
+  const PK = ["dash", "follow", "daem", "meet", "edit", "exp", "att", "comm"], sups = {};
+  for (const [id, o] of Object.entries(c.sups || {})) { if (!o || o.off || !sidOk(id)) continue; const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort(); sups[id] = { s: L(o.s, 3), g: L(o.g, 2), p: Object.fromEntries(PK.map(k => [k, !!(o.p || {})[k]])), n: clean(o.n, 80), role: clean(o.role, 30), t: [...new Set((Array.isArray(o.t) ? o.t : []).map(x => clean(x, 80)).filter(sidOk))].slice(0, 300) }; }
   const ftabs = Object.fromEntries(["home", "plan", "meet", "reg", "file"].map(k => [k, (c.ftabs || {})[k] !== false])); if (!Object.values(ftabs).some(Boolean)) ftabs.home = true;
   const dtv = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !isNaN(Date.parse(v + ":00+03:00")) ? v : "";
-  return { active: c.active !== false, regOpen: c.regOpen !== false, regFrom: dtv(c.regFrom), regTo: dtv(c.regTo), regMsg: clean(c.regMsg, 300), ftabs, exams, meets, rooms, skills, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
+  return { active: c.active !== false, regOpen: c.regOpen !== false, regFrom: dtv(c.regFrom), regTo: dtv(c.regTo), regMsg: clean(c.regMsg, 300), sign: { t: clean(c.sign && c.sign.t, 40) || "مدير المدرسة", n: clean(c.sign && c.sign.n, 60) || "أ. داود العلواني", img: signImg(c.sign && c.sign.img) }, ftabs, exams, meets, rooms, skills, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
 }
 const meetState = (m, now) => { const a = startMs(m); return now >= a + LEN * 6e4 ? "done" : !m.url ? "miss" : now >= a - EARLY * 6e4 ? "live" : "soon"; };
 
@@ -159,7 +160,7 @@ async function handleINT(req, env, p, H) {
   const name = String((u.tok && u.tok.n) || "");
   if (!C.active && !adm) return json({ role: "off" });
   const rg = (() => { const lim = Date.parse(DAEM.days[3] + "T" + ((C.dsched[3][0] || {}).from || SF.from) + ":00+03:00"), f = C.regFrom ? Date.parse(C.regFrom + ":00+03:00") : 0, t = C.regTo ? Date.parse(C.regTo + ":00+03:00") : 0, st = !C.regOpen ? "off" : now >= lim ? "end" : f && now < f ? "before" : t && now > t ? "after" : "open"; return { st, open: st === "open" }; })();
-  const base = { now, exams: C.exams, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
+  const base = { now, exams: C.exams, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", sign: C.sign, regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
   const save = async list => { const r = await H.patchDoc(env, "intcfg/main", "intcfg", [...list, [["updatedAt"], at]]); if (r.busy) return bad("busy", 409); if (r.tooLarge) return bad("too large", 413); return json({ ok: true }); };
   const pub = (m, url) => ({ k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), ...(url ? { url: m.url } : {}) });
   const kidsOf = async () => {
@@ -187,12 +188,15 @@ async function handleINT(req, env, p, H) {
   const P = adm ? { dash: 1, follow: 1, daem: 1, meet: 1, edit: 1, exp: 1 } : SE ? SE.p : supFull ? { dash: 1, follow: 1, daem: 1, meet: 1, exp: 1 } : {};
   const sup = !adm && (supFull || (!!SE && Object.values(SE.p).some(Boolean)));
   const SS = new Set(!SE || !SE.s.length ? [0, 1, 2, 3] : SE.s), GG = new Set(!SE || !SE.g.length ? [0, 1, 2] : SE.g);
-  const inSc = x => SS.has(x.s) && GG.has(x.g);
+  const TT = SE && SE.t && SE.t.length ? new Set(SE.t) : null, STF = TT ? await staffList(H, env) : null;          /* معلمو المشرف: إن حُدّدوا قُصر النطاق عليهم */
+  const inSc = x => SS.has(x.s) && GG.has(x.g) && (!TT || TT.has(ownerOf(H, x, STF).aid));
   const mayMeet = async m => adm || (staff && !!aid && (ownerOf(H, m, await staffList(H, env)).aid === aid || (!!SE && !!SE.p.edit && inSc(m))));
   const mayRoomAtt = async r => (await mayRoom(r)) || (!adm && staff && !!aid && !!SE && !!SE.p.att && inSc(r));    /* مشرف تحضير: حضور فصول نطاقه فقط */
   const mayRoom = async r => adm || (staff && !!aid && (ownerOf(H, r, await staffList(H, env)).aid === aid || (!!SE && !!SE.p.edit && inSc(r))));
   const regs = async () => (await H.sbRows(env, "col", ["intreg"], "id,data")).map(r => ({ sid: r.id.split("/").pop(), ...(r.data || {}) })).filter(r => (r.subs || []).length).map(r => ({ sid: r.sid, name: r.name || "", sec: r.sec || "", g: r.g, subs: r.subs, first: r.first, at: r.at, imp: r.imp ? 1 : 0, ntAdd: r.ntAdd || 0, ntFin: r.ntFin || "", ov: r.ov && typeof r.ov === "object" ? r.ov : {}, plan: daemPlan(r, C.dsched) }));
 
+  const cmR = async () => { const R = await regs(); return adm ? R : R.filter(r => GG.has(r.g) && (r.subs || []).some(x => SS.has(x))); };          /* المشرف يرى طلاب نطاقه فقط */
+  const cmOk = adm || (sup && !!P.comm);
   const lk = x => H.nName(x).replace(/(^| )ال(?=\S)/g, "$1"), SN = ["الرياضيات", "العلوم", "اللغة العربية"], DN = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء"], td0 = riyadh(now);
   /* إشعار أولياء الأمور عبر مركز إشعارات المنصة نفسه (يُرسل مرة واحدة لكل مفتاح). الجماعي: رسالة واحدة لعدة أسر. الفردي: لكل طالب نصّه. لا يُنشأ هنا أي سجل جديد للطلاب. */
   const famKeysOf = async sids => { const ids = [...new Set(sids)].slice(0, 800); if (!ids.length) return []; const rows = await H.sbRows(env, "id", ids.map(i => "students/" + i), "id,data"), out = []; for (const r of rows) { const d = r.data || {}; if (d.phone && d.status !== "deleted") out.push({ sid: r.id.split("/").pop(), name: d.name || "", rk: await famKey(d.phone) }); } return out; };
@@ -200,7 +204,7 @@ async function handleINT(req, env, p, H) {
   const ntfEach = async (sids, mk, ms) => { const ok = [], no = [], fresh = [], t0 = Date.now(); try { const K = await famKeysOf(sids), has = new Set(K.map(k => k.sid)); sids.forEach(i => { if (!has.has(i)) no.push(i); });
     for (const k of K) { if (ms && Date.now() - t0 > ms) break; const m = mk(k); if (!m) { no.push(k.sid); continue; } const x = await notifyUsers(env, { key: m.key, title: m.title, body: m.body, url: "#int", kind: "info", by: "انطلاقة" }, { keys: [k.rk] }); if (x && (x.n || x.dup)) { ok.push(k.sid); if (x.n) fresh.push(k.sid); } else no.push(k.sid); } } catch (e) {} return { ok, no, fresh }; };
   const planTxt = (plan, sc) => plan.map((s, d) => s >= 0 ? DN[d] + ": " + SN[s] + (((sc[d] || []).find(x => x.s === s)) ? " " + (sc[d].find(x => x.s === s).from) + "–" + (sc[d].find(x => x.s === s).to) : "") : "").filter(Boolean).join(" • ");
-  const addMsg = (x, k) => ({ key: "intadd:" + x.sid + ":" + x.subs.join(""), title: "🚀 انطلاقة داعم: ترشيح ابنك للدعم الأكاديمي", body: "رُشّح " + (k.name || x.name) + " للدعم الأكاديمي في " + x.subs.map(v => SN[v]).join(" و") + ". جدول حصصه: " + (planTxt(x.plan, C.dsched) || "يُعلن لاحقًا") + ". افتح «انطلاقة» للتفاصيل." });
+  const addMsg = (x, k) => ({ key: "intadd:" + x.sid + ":" + x.subs.join(""), title: "🚀 انطلاقة داعم: ترشيح ابنك للدعم الأكاديمي", body: "رُشّح " + (k.name || x.name) + " للدعم الأكاديمي في " + x.subs.map(v => SN[v]).join(" و") + ". جدول حصصه: " + (planTxt(x.plan, C.dsched) || "يُعلن لاحقًا") + ". افتح «انطلاقة» للتفاصيل. " + C.sign.t + ": " + C.sign.n });
   const mergeRegs = async (ents) => { const out = []; for (let i = 0; i < ents.length; i += 60) { const ch = ents.slice(i, i + 60), rows = await H.sbRows(env, "id", ch.map(e => "intreg/" + e[0]), "id,data"), mp = new Map(rows.map(r => [r.id.split("/").pop(), r.data || {}])); for (const [sid, fn] of ch) out.push({ id: "intreg/" + sid, col: "intreg", data: fn(mp.get(sid) || {}), updated_at: at }); } if (out.length) await H.upsert(env, out); };
   const SEND_CAP = 10;                                   /* دفعة صغيرة لكل طلب: كل إشعار يقرأ ويكتب عدة سجلات، فالدفعات الكبيرة تتجاوز حدود Cloudflare. الواجهة تكرر الطلب حتى ينتهي */
   const sendAdds = async list => { const L = list.slice(0, SEND_CAP), by = new Map(L.map(x => [x.sid, x])), r = await ntfEach(L.map(x => x.sid), k => addMsg(by.get(k.sid), k), 15000);
@@ -220,7 +224,7 @@ async function handleINT(req, env, p, H) {
     if (staff) {
       const S = aid ? await staffList(H, env) : [], mine = x => !!aid && ownerOf(H, x, S).aid === aid;
       const M = C.meets.filter(mine), D = C.rooms.filter(mine), out = { ...base, role: "teacher", name, meets: M.map(m => pub(m, true)), rooms: D.map(({ k, g, s, t, room }) => ({ k, g, s, t, room })) };
-      if (sup) { out.sup = true; out.perms = P; if (P.att) out.attRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); out.scope = { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length) }; out.all = P.meet || P.edit || P.dash ? C.meets.filter(inSc).map(m => pub(m, !!P.edit)) : []; if (P.edit) out.allRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); }
+      if (sup) { out.sup = true; out.perms = P; if (P.att) out.attRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); out.scope = { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length), tn: TT ? [...TT].map(i => (STF.find(x => x.aid === i) || {}).name).filter(Boolean) : [] }; out.all = P.meet || P.edit || P.dash ? C.meets.filter(inSc).map(m => pub(m, !!P.edit)) : []; if (P.edit) out.allRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); if (P.comm) { out.regs = await cmR(); out.crooms = C.rooms.map(({ g, s, t, room }) => ({ g, s, t, room })); } }
       if (D.length) { const R = await regs(); out.lists = D.map(r => ({ k: r.k, days: DAEM.days.map((_, d) => R.filter(q => q.g === r.g && q.plan[d] === r.s).map(q => ({ name: q.name, sec: q.sec })).sort((a, c) => a.name.localeCompare(c.name, "ar"))) })); }
       return json(out);
     }
@@ -390,7 +394,7 @@ async function handleINT(req, env, p, H) {
     for (const x of A) { const q = keyOf(x.id); am.set(q.k + "|" + q.sid, x); }
     return json({ at: now, meets: C.meets.filter(inSc).sort((a, c) => (a.date + a.h) < (c.date + c.h) ? -1 : 1).map(m => { const R = R0.filter(x => x.g === m.g).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")), en = [], no = [], o = ownerOf(H, m, S), t = o.aid ? tj.get(m.k + "_" + o.aid) : null;
       for (const x of R) { const a = am.get(m.k + "|" + x.sid) || {}; if (a.at) en.push([x.sid, x.name, x.sec, a.at, a.p === 1 ? 1 : a.p === 0 ? 0 : null]); else no.push([x.sid, x.name, x.sec, a.p === 1 ? 1 : a.p === 0 ? 0 : null]); }
-      return { k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), tacct: o.aid ? 1 : 0, tat: t ? t.at : "", en, no }; }) });
+      return { k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), tacct: o.aid ? 1 : 0, tat: t ? t.at : "", link: m.url ? 1 : 0, en, no }; }) });
   }
 
   /* ===== التقارير (الإدارة والمشرفون: للقراءة) ===== */
@@ -428,6 +432,43 @@ async function handleINT(req, env, p, H) {
     return json({ at: now, td, perms: P, multi, bySG, nTeach, weekSess: C.dsched.flat().length, dqN, hard: P.daem || P.dash ? hard : [], scope: { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length) }, roster: nG, part: part.size, daemReg: RG.length, daemRate: dt ? Math.round(dp / dt * 1000) / 10 : null, daemLate: dl, daemSess: dt, meet: P.meet || P.dash ? meet : [], meetRate: rate, subj: P.daem || P.dash ? subj : [], plan: { n: planP.length, avg: avg(planP.map(x => x.p)), by: [0, 1, 2].map(g => avg(planP.filter(x => x.g === g).map(x => x.p))) }, use: avg(RS.filter(x => x.use).map(x => x.use)), useN: RS.filter(x => x.use).length, follow: P.follow ? follow.slice(0, 300) : [], followN: P.follow ? follow.length : 0, tasks: P.dash ? tasks : [] });
   }
 
+  /* ===== التواصل مع أولياء الأمور (الإدارة، أو مشرف منحته الإدارة صلاحية «التواصل» ضمن نطاقه فقط) =====
+     بيانات التواصل تُقرأ من سجل الطالب الأصلي ولا يُنسخ منها شيء. سجل كل عملية إرسال يُحفظ في intcomm/<الطالب> (آخر 40).
+     الحالة: sent = تأكد الإرسال فعليًا (إشعار المنصة: الخادم نفسه يؤكد • واتساب/بريد: تأكيد الموظف بعد عودته) • opened = فُتح التطبيق وبانتظار التأكيد • failed = لم يتم. */
+  const cmLog = async (sid, mut) => { const id = "intcomm/" + sid, old = (await H.getDoc(env, id)) || {}, nl = mut((Array.isArray(old.log) ? old.log : []).map(x => ({ ...x }))).slice(-40); await H.upsert(env, [{ id, col: "intcomm", data: { ...old, log: nl }, updated_at: new Date().toISOString() }]); return nl; };
+  const cmBy = (u.tok && u.tok.n) || "الإدارة";
+  if (/^\/api\/int\/comm(send|log)?$/.test(p) && !cmOk) return bad("forbidden", 403);
+  if (p === "/api/int/comm") {
+    const R = await cmR(), one = String(b.sid || ""), ids = (one ? R.filter(r => r.sid === one) : R).map(r => r.sid), st = new Map();
+    for (let i = 0; i < ids.length; i += 150) for (const r of await H.sbRows(env, "id", ids.slice(i, i + 150).map(s => "students/" + s), "id,data")) st.set(r.id.split("/").pop(), r.data || {});
+    const lg = new Map((await byCol(H, env, "intcomm")).map(x => [x.id, Array.isArray(x.log) ? x.log : []])), items = {};
+    for (const sid of ids) { const d = st.get(sid) || {}, L = lg.get(sid) || []; items[sid] = { guardian: String(d.guardian || ""), phone: String(d.phone || ""), phone2: String(d.phone2 || ""), email: String(d.email || ""), log: one ? L : L.map(x => { const o = { ...x }; delete o.tx; return o; }) }; }
+    return json({ ok: true, items });
+  }
+  if (p === "/api/int/commsend") {
+    const items = (Array.isArray(b.items) ? b.items : [{ sid: b.sid, tx: b.tx }]).slice(0, 3).map(x => ({ sid: String((x && x.sid) || ""), tx: String((x && x.tx) || "").trim().slice(0, 1500) })).filter(x => x.sid && x.tx);
+    if (!items.length) return bad("empty", 400);
+    const rs = new Set((await cmR()).map(r => r.sid)), res = [];
+    for (const it of items) {
+      if (!rs.has(it.sid)) { res.push({ sid: it.sid, st: "failed", why: "notreg" }); continue; }
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), r = await ntfEach([it.sid], () => ({ key: "intcm:" + it.sid + ":" + id, title: "📩 مدارس الأندلس: انطلاقة داعم", body: it.tx })), okd = r.ok.length === 1;
+      await cmLog(it.sid, L => [...L, { id, at: new Date().toISOString(), by: cmBy, ch: "push", st: okd ? "sent" : "failed", why: okd ? "" : (r.no.length ? "nocontact" : "none"), to: "إشعار المنصة", tx: it.tx }]);
+      res.push({ sid: it.sid, st: okd ? "sent" : "failed", why: okd ? "" : (r.no.length ? "nocontact" : "none"), id });
+    }
+    return json({ ok: true, res });
+  }
+  if (p === "/api/int/commlog") {
+    const sid = String(b.sid || ""); if (!(await cmR()).some(r => r.sid === sid)) return bad("not found", 404);
+    if (b.id) {
+      if (!["sent", "failed"].includes(b.st)) return bad("st", 400);
+      let hit = false; await cmLog(sid, L => L.map(x => { if (x.id === String(b.id) && x.st === "opened") { hit = true; return { ...x, st: b.st, cat: new Date().toISOString(), cby: cmBy }; } return x; }));
+      return hit ? json({ ok: true }) : bad("not found", 404);
+    }
+    if (!["wa", "mail"].includes(b.ch)) return bad("ch", 400);
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), tx = String(b.tx || "").trim().slice(0, 1500); if (!tx) return bad("empty", 400);
+    await cmLog(sid, L => [...L, { id, at: new Date().toISOString(), by: cmBy, ch: b.ch, st: "opened", to: String(b.to || "").slice(0, 120), tx }]);
+    return json({ ok: true, id });
+  }
   if (!adm) return bad("forbidden", 403);           /* ما بعد هذا السطر للإدارة فقط */
   const teacher = async x => { const S = await staffList(H, env), tid = clean(x.tid, 80); const hit = tid && S.find(s => s.aid === tid); return tid ? (hit ? { t: clean(hit.name, 80), tid } : null) : clean(x.t, 80) ? { t: clean(x.t, 80), tid: "" } : null; };
 
@@ -570,42 +611,6 @@ async function handleINT(req, env, p, H) {
     return json({ ok: true, plan, notified: nt });
   }
 
-  /* ===== التواصل مع أولياء الأمور (الإدارة فقط) =====
-     بيانات التواصل تُقرأ من سجل الطالب الأصلي ولا يُنسخ منها شيء. سجل كل عملية إرسال يُحفظ في intcomm/<الطالب> (آخر 40).
-     الحالة: sent = تأكد الإرسال فعليًا (إشعار المنصة: الخادم نفسه يؤكد • واتساب/بريد: تأكيد الموظف بعد عودته) • opened = فُتح التطبيق وبانتظار التأكيد • failed = لم يتم. */
-  const cmLog = async (sid, mut) => { const id = "intcomm/" + sid, old = (await H.getDoc(env, id)) || {}, nl = mut((Array.isArray(old.log) ? old.log : []).map(x => ({ ...x }))).slice(-40); await H.upsert(env, [{ id, col: "intcomm", data: { ...old, log: nl }, updated_at: new Date().toISOString() }]); return nl; };
-  const cmBy = (u.tok && u.tok.n) || "الإدارة";
-  if (p === "/api/int/comm") {
-    const R = await regs(), one = String(b.sid || ""), ids = (one ? R.filter(r => r.sid === one) : R).map(r => r.sid), st = new Map();
-    for (let i = 0; i < ids.length; i += 150) for (const r of await H.sbRows(env, "id", ids.slice(i, i + 150).map(s => "students/" + s), "id,data")) st.set(r.id.split("/").pop(), r.data || {});
-    const lg = new Map((await byCol(H, env, "intcomm")).map(x => [x.id, Array.isArray(x.log) ? x.log : []])), items = {};
-    for (const sid of ids) { const d = st.get(sid) || {}, L = lg.get(sid) || []; items[sid] = { guardian: String(d.guardian || ""), phone: String(d.phone || ""), phone2: String(d.phone2 || ""), email: String(d.email || ""), log: one ? L : L.map(x => { const o = { ...x }; delete o.tx; return o; }) }; }
-    return json({ ok: true, items });
-  }
-  if (p === "/api/int/commsend") {
-    const items = (Array.isArray(b.items) ? b.items : [{ sid: b.sid, tx: b.tx }]).slice(0, 3).map(x => ({ sid: String((x && x.sid) || ""), tx: String((x && x.tx) || "").trim().slice(0, 1500) })).filter(x => x.sid && x.tx);
-    if (!items.length) return bad("empty", 400);
-    const rs = new Set((await regs()).map(r => r.sid)), res = [];
-    for (const it of items) {
-      if (!rs.has(it.sid)) { res.push({ sid: it.sid, st: "failed", why: "notreg" }); continue; }
-      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), r = await ntfEach([it.sid], () => ({ key: "intcm:" + it.sid + ":" + id, title: "📩 مدارس الأندلس: انطلاقة داعم", body: it.tx })), okd = r.ok.length === 1;
-      await cmLog(it.sid, L => [...L, { id, at: new Date().toISOString(), by: cmBy, ch: "push", st: okd ? "sent" : "failed", why: okd ? "" : (r.no.length ? "nocontact" : "none"), to: "إشعار المنصة", tx: it.tx }]);
-      res.push({ sid: it.sid, st: okd ? "sent" : "failed", why: okd ? "" : (r.no.length ? "nocontact" : "none"), id });
-    }
-    return json({ ok: true, res });
-  }
-  if (p === "/api/int/commlog") {
-    const sid = String(b.sid || ""); if (!(await regs()).some(r => r.sid === sid)) return bad("not found", 404);
-    if (b.id) {
-      if (!["sent", "failed"].includes(b.st)) return bad("st", 400);
-      let hit = false; await cmLog(sid, L => L.map(x => { if (x.id === String(b.id) && x.st === "opened") { hit = true; return { ...x, st: b.st, cat: new Date().toISOString(), cby: cmBy }; } return x; }));
-      return hit ? json({ ok: true }) : bad("not found", 404);
-    }
-    if (!["wa", "mail"].includes(b.ch)) return bad("ch", 400);
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), tx = String(b.tx || "").trim().slice(0, 1500); if (!tx) return bad("empty", 400);
-    await cmLog(sid, L => [...L, { id, at: new Date().toISOString(), by: cmBy, ch: b.ch, st: "opened", to: String(b.to || "").slice(0, 120), tx }]);
-    return json({ ok: true, id });
-  }
   if (p === "/api/int/notify") try {                /* إرسال إشعارات معلّقة لأولياء الأمور: «إضافة للدعم» أو «تقرير الختام» (بضغطة الإدارة فقط) */
     const R = await regs(); if (b.kind === "add") return json({ ok: true, ...(await sendAdds(R.filter(x => x.imp && !x.ntAdd))) });
     if (b.kind === "final") { const L = R.filter(x => x.ntFin !== td0).slice(0, SEND_CAP), by = new Map(L.map(x => [x.sid, x])), DM = new Map((await byCol(H, env, "intdm")).map(x => [x.id, x]));
@@ -623,15 +628,17 @@ async function handleINT(req, env, p, H) {
     for (const k of ["regFrom", "regTo"]) if (k in b) { const v = String(b[k] || "").trim(); if (v && !dv(v)) return bad("regdate", 400); L.push([[k], v]); if (k === "regFrom") rf = v; else rt = v; }
     if (rf && rt && Date.parse(rf + ":00+03:00") >= Date.parse(rt + ":00+03:00")) return bad("regorder", 400);
     if ("regMsg" in b) L.push([["regMsg"], clean(b.regMsg, 300)]);
+    if (b.sign && typeof b.sign === "object") { const keep = "img" in b.sign ? signImg(b.sign.img) : signImg(C.sign && C.sign.img); L.push([["sign"], { t: clean(b.sign.t, 40), n: clean(b.sign.n, 60), img: keep }]); }
     return L.length ? save(L) : bad("empty", 400); }
   if (p === "/api/int/sups") {                      /* ربط المشرفين بحسابات المنصة وتحديد نطاقهم وصلاحياتهم (الإدارة فقط) */
     const S = await staffList(H, env), id = clean(b.aid, 80), hit = S.find(x => x.aid === id); if (!hit || !sidOk(id)) return bad("staff", 400);
+    const tset = new Set(S.map(x => x.aid)), TL = [...new Set((Array.isArray(b.t) ? b.t : []).map(x => clean(x, 80)).filter(x => tset.has(x) && sidOk(x)))].slice(0, 300);
     if (b.del === true) return save([[["sups", id], { off: 1 }]]);
     const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort();
-    const PK = ["dash", "follow", "daem", "meet", "edit", "exp", "att"], pp = Object.fromEntries(PK.map(k => [k, !!(b.p || {})[k]]));
+    const PK = ["dash", "follow", "daem", "meet", "edit", "exp", "att", "comm"], pp = Object.fromEntries(PK.map(k => [k, !!(b.p || {})[k]]));
     if (pp.edit) pp.meet = true;
     if (!Object.values(pp).some(Boolean)) return bad("perms", 400);
-    return save([[["sups", id], { s: L(b.s, 3), g: L(b.g, 2), p: pp, n: hit.name, role: clean(b.role, 30), by: name, at }]]);
+    return save([[["sups", id], { s: L(b.s, 3), g: L(b.g, 2), t: TL, p: pp, n: hit.name, role: clean(b.role, 30), by: name, at }]]);
   }
   return bad("not found", 404);
 }
