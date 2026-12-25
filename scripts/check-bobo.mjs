@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 const checks = [
   ["index.html", ["بوبو", "aiOwner", "aiVoice", "aiBob"]],
-  ["worker.js", ["بوبو", "asstDaily", "asstintro", "assttea", "asstprob", "asstwp", "asstwpclose", "viewerCanRead", "لا تخرج لأحد"]],
+  ["worker.js", ["بوبو", "asstDaily", "asstintro", "assttea", "asstprob", "asstprobCur", "asstwp", "asstwpclose", "viewerCanRead", "لا تخرج لأحد"]],
 ];
 
 let failed = false;
