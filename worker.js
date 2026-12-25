@@ -83,11 +83,15 @@ function teamsUrl(v) {
 /* الإعدادات الفعلية = القيم المعتمدة أعلاه + ما عدّلته الإدارة */
 function intState(doc) {
   const c = doc || {}, exams = [0, 1, 2].map(g => EXAMS.map((d, s) => { const v = ((c.exams || {})[g] || {})[s]; return isDate(v) ? v : d; }));
-  const meets = [];
+  const meetsAll = [];
   for (let s = 0; s < 4; s++) for (let g = 0; g < 3; g++) {
     const o = (c.meets || {})[s + "_" + g] || {};
-    meets.push({ k: s + "_" + g, s, g, t: o.t || MEET_T[s][g], tid: o.tid || "", date: isDate(o.date) ? o.date : addD(exams[g][s], -1), h: Number.isInteger(o.h) ? o.h : HOUR, url: o.url || "" });
+    meetsAll.push({ k: s + "_" + g, s, g, t: o.t || MEET_T[s][g], tid: o.tid || "", date: isDate(o.date) ? o.date : addD(exams[g][s], -1), h: Number.isInteger(o.h) ? o.h : HOUR, url: o.url || "" });
   }
+  /* «أنا مستعد» للاختبارات المركزية فقط: اللغة الإنجليزية خارجه افتراضيًا، والإدارة تحذف أي لقاء أو تعيده. الحذف إخفاء فقط، وبياناته تبقى. */
+  const OFFS = c.meetOff && typeof c.meetOff === "object" ? new Set(Object.keys(c.meetOff).filter(k => c.meetOff[k] === true)) : new Set(["3_0", "3_1", "3_2"]);
+  const meets = meetsAll.filter(m => !OFFS.has(m.k)), meetsOff = meetsAll.filter(m => OFFS.has(m.k));
+  const exOn = [0, 1, 2].map(g => [0, 1, 2, 3].map(s => !OFFS.has(s + "_" + g)));
   const rooms = [];
   for (let g = 0; g < 3; g++) for (let s = 0; s < 3; s++) { const o = (c.rooms || {})[g + "_" + s] || {}; rooms.push({ k: g + "_" + s, g, s, t: o.t || MEET_T[s][g], tid: o.tid || "", room: o.room || "G" + (g + 1) + "-" + (s + 1), cap: Number.isInteger(o.cap) && o.cap >= 0 && o.cap <= 200 ? o.cap : 0 }); }
   const skills = [0, 1, 2].map(s => [...new Set((Array.isArray((c.skills || {})[s]) ? c.skills[s] : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40));
@@ -97,7 +101,7 @@ function intState(doc) {
   for (const [id, o] of Object.entries(c.sups || {})) { if (!o || o.off || !sidOk(id)) continue; const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort(); sups[id] = { s: L(o.s, 3), g: L(o.g, 2), p: Object.fromEntries(PK.map(k => [k, !!(o.p || {})[k]])), n: clean(o.n, 80), role: clean(o.role, 30), t: [...new Set((Array.isArray(o.t) ? o.t : []).map(x => clean(x, 80)).filter(sidOk))].slice(0, 300) }; }
   const ftabs = Object.fromEntries(["home", "plan", "meet", "reg", "file"].map(k => [k, (c.ftabs || {})[k] !== false])); if (!Object.values(ftabs).some(Boolean)) ftabs.home = true;
   const dtv = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !isNaN(Date.parse(v + ":00+03:00")) ? v : "";
-  return { active: c.active !== false, regOpen: c.regOpen !== false, regFrom: dtv(c.regFrom), regTo: dtv(c.regTo), regMsg: clean(c.regMsg, 300), sign: { t: clean(c.sign && c.sign.t, 40) || "مدير المدرسة", n: clean(c.sign && c.sign.n, 60) || "أ. داود العلواني", img: signImg(c.sign && c.sign.img) }, ftabs, exams, meets, rooms, skills, skillsG, skillsGS, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
+  return { active: c.active !== false, regOpen: c.regOpen !== false, regFrom: dtv(c.regFrom), regTo: dtv(c.regTo), regMsg: clean(c.regMsg, 300), sign: { t: clean(c.sign && c.sign.t, 40) || "مدير المدرسة", n: clean(c.sign && c.sign.n, 60) || "أ. داود العلواني", img: signImg(c.sign && c.sign.img) }, ftabs, exams, meets, meetsOff, exOn, rooms, skills, skillsG, skillsGS, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
 }
 const meetState = (m, now) => { const a = startMs(m); return now >= a + LEN * 6e4 ? "done" : !m.url ? "miss" : now >= a - EARLY * 6e4 ? "live" : "soon"; };
 
@@ -162,7 +166,7 @@ async function handleINT(req, env, p, H) {
   const name = String((u.tok && u.tok.n) || "");
   if (!C.active && !adm) return json({ role: "off" });
   const rg = (() => { const lim = Date.parse(DAEM.days[3] + "T" + ((C.dsched[3][0] || {}).from || SF.from) + ":00+03:00"), f = C.regFrom ? Date.parse(C.regFrom + ":00+03:00") : 0, t = C.regTo ? Date.parse(C.regTo + ":00+03:00") : 0, st = !C.regOpen ? "off" : now >= lim ? "end" : f && now < f ? "before" : t && now > t ? "after" : "open"; return { st, open: st === "open" }; })();
-  const base = { now, exams: C.exams, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, skillsG: C.skillsG, skillsGS: C.skillsGS, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", sign: C.sign, regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
+  const base = { now, exams: C.exams.map((r, g) => r.map((d, s) => C.exOn[g][s] ? d : null)), exOn: C.exOn, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, skillsG: C.skillsG, skillsGS: C.skillsGS, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", sign: C.sign, regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
   const save = async list => { const r = await H.patchDoc(env, "intcfg/main", "intcfg", [...list, [["updatedAt"], at]]); if (r.busy) return bad("busy", 409); if (r.tooLarge) return bad("too large", 413); return json({ ok: true }); };
   const pub = (m, url) => ({ k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), ...(url ? { url: m.url } : {}) });
   const kidsOf = async () => {
@@ -221,7 +225,7 @@ async function handleINT(req, env, p, H) {
       const S = await staffList(H, env), A = await H.sbRows(env, "col", ["intatt"], "id"), cnt = {};
       for (const r of A) { const k = r.id.split("/").pop().split("_").slice(0, 2).join("_"); cnt[k] = (cnt[k] || 0) + 1; }
       const own = x => { const o = ownerOf(H, x, S); return { tid: x.tid, acct: o.aid ? 1 : o.n > 1 ? 2 : 0 }; };
-      return json({ ...base, role: "admin", name, active: C.active, regFlag: C.regOpen, regFrom: C.regFrom, regTo: C.regTo, meets: C.meets.map(m => ({ ...pub(m, true), ...own(m), att: cnt[m.k] || 0 })), rooms: C.rooms.map(r => ({ ...r, ...own(r) })), staff: S.map(({ aid, name }) => ({ aid, name })).sort((a, c) => a.name.localeCompare(c.name, "ar")), sups: Object.entries(C.sups).map(([id, o]) => ({ aid: id, ...o, name: (S.find(x => x.aid === id) || {}).name || o.n || id, gone: !S.some(x => x.aid === id) })), regs: await regs(), conflicts: schedConflicts(C, S) });
+      return json({ ...base, role: "admin", name, active: C.active, regFlag: C.regOpen, regFrom: C.regFrom, regTo: C.regTo, meets: C.meets.map(m => ({ ...pub(m, true), ...own(m), att: cnt[m.k] || 0 })), meetsOff: C.meetsOff.map(m => ({ ...pub(m, true), ...own(m) })), rooms: C.rooms.map(r => ({ ...r, ...own(r) })), staff: S.map(({ aid, name }) => ({ aid, name })).sort((a, c) => a.name.localeCompare(c.name, "ar")), sups: Object.entries(C.sups).map(([id, o]) => ({ aid: id, ...o, name: (S.find(x => x.aid === id) || {}).name || o.n || id, gone: !S.some(x => x.aid === id) })), regs: await regs(), conflicts: schedConflicts(C, S) });
     }
     if (staff) {
       const S = aid ? await staffList(H, env) : [], mine = x => !!aid && ownerOf(H, x, S).aid === aid;
@@ -309,13 +313,13 @@ async function handleINT(req, env, p, H) {
   if (p === "/api/int/tick") {                      /* علامة إنجاز مهمة في الخطة اليومية */
     if (!u.fam) return bad("forbidden", 403);
     const kid = await kidOf(b.sid); if (!kid) return bad("forbidden", 403);
-    const [d, t] = String(b.id || "").split(":"); if (!PLAN_IDS.includes(t) || !C.exams[kid.g].some(e => addD(e, -1) === d)) return bad("task", 400);
+    const [d, t] = String(b.id || "").split(":"); if (!PLAN_IDS.includes(t) || !C.exams[kid.g].some((e, i) => C.exOn[kid.g][i] && addD(e, -1) === d)) return bad("task", 400);
     const r = await H.patchDoc(env, "intpl/" + kid.sid, "intpl", [[["done", String(b.id)], b.v ? 1 : 0], [["updatedAt"], at]]); return r.busy ? bad("busy", 409) : json({ ok: true });
   }
   if (p === "/api/int/shift") {                     /* اقتراح «مساعد انطلاقة» بعد موافقة الطالب: تأخير مهام المذاكرة فقط */
     if (!u.fam) return bad("forbidden", 403);
     const kid = await kidOf(b.sid); if (!kid) return bad("forbidden", 403);
-    const day = String(b.day || ""); if (!C.exams[kid.g].some(e => addD(e, -1) === day)) return bad("task", 400);
+    const day = String(b.day || ""); if (!C.exams[kid.g].some((e, i) => C.exOn[kid.g][i] && addD(e, -1) === day)) return bad("task", 400);
     const mv = {}; if (b.mv && typeof b.mv === "object") for (const t of ["st1", "st2", "fin"]) { const v = num(b.mv[t], 600, 1380); if (v != null) mv[t] = v; }
     const r = await H.patchDoc(env, "intpl/" + kid.sid, "intpl", [[["mv", day], Object.keys(mv).length ? mv : {}], [["updatedAt"], at]]); return r.busy ? bad("busy", 409) : json({ ok: true });
   }
@@ -464,7 +468,7 @@ async function handleINT(req, env, p, H) {
       return { s, reg: pp.length, pre: avg(pp.map(({ d }) => (d.pre || {})[s]).filter(v => v != null)), post: avg(pp.map(({ d }) => (d.post || {})[s]).filter(v => v != null)), n: both.length, gain: avg(both.map(({ d }) => d.post[s] - d.pre[s])), up: both.filter(({ d }) => d.post[s] > d.pre[s]).length, need: pp.filter(({ d }) => ((d.need || {})[s] || []).some(k => !((d.done || {})[s] || []).includes(k))).length, treated: pp.reduce((n, { d }) => n + ((d.done || {})[s] || []).length, 0) }; });
     let dp = 0, dt = 0, dl = 0; const absent = new Map();
     for (const x of RG) { const d = dmap.get(x.sid) || {}; for (const k of Object.keys(d.att || {})) { if (!SS.has(x.plan[+k])) continue; dt++; if (d.att[k] === 1 || d.att[k] === 2) { dp++; if (d.att[k] === 2) dl++; } else absent.set(x.sid, (absent.get(x.sid) || 0) + 1); } }
-    const eve = g => C.exams[g].map((e, s) => ({ s, day: addD(e, -1) })).filter(e => SS.has(e.s)), plDone = new Map(PL.map(x => [x.id, x.done || {}]));
+    const eve = g => C.exams[g].map((e, s) => ({ s, day: addD(e, -1) })).filter(e => SS.has(e.s) && C.exOn[g][e.s]), plDone = new Map(PL.map(x => [x.id, x.done || {}]));
     const pct = (sid, g) => { const days = eve(g).filter(e => e.day <= td); if (!days.length) return null; let have = 0, tot = 0; for (const e of days) { const m = C.meets.find(y => y.s === e.s && y.g === g); tot += PLAN_BASE + (m && m.date === e.day ? 1 : 0); for (const id of PLAN_IDS) if ((plDone.get(sid) || {})[e.day + ":" + id]) have++; } return tot ? have / tot * 100 : null; };
     const act = new Set([...PL.filter(x => Object.values(x.done || {}).some(Boolean)).map(x => x.id)]); const planP = [...act].map(sid => ({ sid, g: (nm.get(sid) || {}).g, p: pct(sid, (nm.get(sid) || {}).g) })).filter(x => x.g != null && x.p != null);
     const mk = new Map(); for (const x of A) { const { k, sid } = keyOf(x.id); (mk.get(sid) || mk.set(sid, []).get(sid)).push({ k, ...x }); }
@@ -534,9 +538,17 @@ async function handleINT(req, env, p, H) {
     const same = (ownerOf(H, m, S).aid || H.nName(m.t)) === me;
     return save([[["meets", m.k, "t"], T.t], [["meets", m.k, "tid"], T.tid], [["meets", m.k, "date"], b.date], [["meets", m.k, "h"], h], ...(same ? [] : [[["meets", m.k, "url"], ""]])]);
   }
+  if (p === "/api/int/meetoff") {                   /* حذف لقاء من «أنا مستعد» أو إضافته من جديد (إخفاء فقط، لا تُمسح بياناته) */
+    const k = String(b.k || ""); if (!/^[0-3]_[0-2]$/.test(k)) return bad("not found", 404);
+    const offNow = new Set(C.meetsOff.map(m => m.k)), want = b.off === true;
+    if (offNow.has(k) === want) return json({ ok: true, same: true });
+    const keys = []; for (let s = 0; s < 4; s++) for (let g = 0; g < 3; g++) keys.push(s + "_" + g);
+    return save(keys.map(x => [["meetOff", x], x === k ? want : offNow.has(x)]));
+  }
   if (p === "/api/int/exam") {                      /* تغيير موعد مادة ينقل لقاءها إلى الليلة السابقة */
     const g = int(b.g, 2), s = int(b.s, 3); if (g < 0 || s < 0 || !isDate(b.date)) return bad("date", 400);
-    if (C.exams[g].some((d, i) => i !== s && d === b.date)) return bad("exam-day", 409);
+    if (!C.exOn[g][s]) return bad("off", 409);
+    if (C.exams[g].some((d, i) => i !== s && C.exOn[g][i] && d === b.date)) return bad("exam-day", 409);
     const date = addD(b.date, -1), k = s + "_" + g, m = C.meets.find(x => x.k === k);
     const S = await staffList(H, env), me = ownerOf(H, m, S).aid || H.nName(m.t);
     for (const o of C.meets) { if (o.k === k || o.date !== date || Math.abs(o.h - m.h) >= LEN) continue; if (o.g === g) return bad("clash-grade", 409); if ((ownerOf(H, o, S).aid || H.nName(o.t)) === me) return bad("clash-teacher", 409); }
