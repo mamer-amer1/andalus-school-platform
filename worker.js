@@ -2471,24 +2471,30 @@ async function asstDaily(env) {
   const owner = people[0];
   if (owner.keys.length) {
     const issues = [];
-    const newReq = reqs.filter(x => x.status === "جديد").length;
-    if (newReq) issues.push("📥 " + newReq + " طلب تسجيل جديد بانتظار المعالجة");
-    const famWait = fam.filter(x => { const l = (x.thread || []).slice(-1)[0]; return l && l.from === "fam"; }).length;
-    if (famWait) issues.push("✉️ " + famWait + " رسالة ولي أمر بانتظار الرد");
-    const plnReview = ptasks.filter(x => x.status === "review").length;
-    if (plnReview) issues.push("📝 " + plnReview + " خطة/مهمة بانتظار الاعتماد");
+    /* asstprobCur: count only what Mohamed can act on now, and say where it is.
+       Archived-period plans and long-expired items used to repeat every day
+       with no place to find them, so they are no longer counted. */
+    const curPer = k => ((pcfgPer || {}).cur || {})[k];
+    const inCurPer = x => PLN_KINDS.includes(x.kind) && !!curPer(x.kind) && x.period === curPer(x.kind);
+    const someOf = (arr, f) => arr.slice(0, 3).map(f).join("، ") + (arr.length > 3 ? " وغيرها" : "");
+    const newReq = reqs.filter(x => x.status === "جديد");
+    if (newReq.length) issues.push("📥 " + newReq.length + " طلب تسجيل جديد بانتظار المعالجة (طلبات التسجيل في لوحة الإدارة)");
+    const famWait = fam.map(x => ({ x, l: (x.thread || []).slice(-1)[0] })).filter(({ x, l }) => l && l.from === "fam" && !x.deleted && !x.archived);
+    if (famWait.length) issues.push("✉️ " + famWait.length + " رسالة ولي أمر بانتظار الرد: " + someOf(famWait, ({ x, l }) => (x.name || "ولي أمر") + (l.toName ? " عند أ. " + l.toName : " للإدارة") + (l.at ? " (" + String(l.at).slice(0, 10) + ")" : "")));
+    const plnReview = ptasks.filter(x => x.status === "review" && inCurPer(x));
+    if (plnReview.length) issues.push("📝 " + plnReview.length + " خطة/مهمة بانتظار الاعتماد في الفترة الحالية: " + someOf(plnReview, x => plnTitle(x.kind) + " أ. " + (x.teacher || "") + " (" + x.period + ")"));
     const noCoach = comps.filter(c => c.name && c.published !== false && !String(c.coach || "").trim() && ((inDays(c.regClose) ?? -1) >= 0 || (inDays(c.compDate) ?? -1) >= 0));
-    if (noCoach.length) issues.push("🏆 مسابقات قادمة بلا مسؤول مسجل: " + noCoach.slice(0, 3).map(c => "«" + c.name + "»").join("، ") + (noCoach.length > 3 ? " وغيرها" : ""));
-    const ctlLate = ctasks.filter(t => t.title && t.status !== "done" && (inDays(t.due) ?? 0) < 0 && (inDays(t.due) ?? 0) >= -7).length;
-    if (ctlLate) issues.push("🗂️ " + ctlLate + " مهمة كنترول متأخرة غير مكتملة");
-    const plnLate = ptasks.filter(x => x.title && !["approved", "done", "published", "review"].includes(String(x.status || "")) && (inDays(x.due) ?? 0) < 0 && (inDays(x.due) ?? 0) >= -7).length;
-    if (plnLate) issues.push("🧩 " + plnLate + " مهمة مسندة متأخرة غير مكتملة");
-    const cvLate = visits.filter(v => v.pub && v.status !== "cancelled" && v.status !== "postponed" && inDays(v.date) !== null && inDays(v.date) < 0 && inDays(v.date) >= -3 && !(v.report && ["submitted", "approved"].includes(v.report.state))).length;
-    if (cvLate) issues.push("👁️ " + cvLate + " زيارة صفية مضت بلا تقرير مرفوع");
-    const compPast = comps.filter(c => c.name && c.published !== false && (inDays(c.compDate) ?? 0) < 0);
-    if (compPast.length) issues.push("📅 مسابقات مضى موعدها وما تزال منشورة: " + compPast.slice(0, 3).map(c => "«" + c.name + "»").join("، ") + (compPast.length > 3 ? " وغيرها" : ""));
-    const annPast = anns.filter(a => !a.sealed && (a.status === "pub" || a.published) && a.end && inDays(a.end) !== null && inDays(a.end) < 0).length;
-    if (annPast) issues.push("📣 " + annPast + " إعلان منشور انتهى تاريخه");
+    if (noCoach.length) issues.push("🏆 مسابقات قادمة بلا مسؤول مسجل: " + someOf(noCoach, c => "«" + c.name + "»"));
+    const ctlLate = ctasks.filter(t => t.title && t.status !== "done" && (inDays(t.due) ?? 0) < 0 && (inDays(t.due) ?? 0) >= -7);
+    if (ctlLate.length) issues.push("🗂️ " + ctlLate.length + " مهمة كنترول متأخرة غير مكتملة: " + someOf(ctlLate, t => "«" + String(t.title).slice(0, 50) + "»" + ((t.owners || []).length ? " (" + t.owners.join("، ") + ")" : "") + " استحقت " + String(t.due).slice(0, 10)));
+    const plnLate = ptasks.filter(x => x.title && inCurPer(x) && !["approved", "done", "published", "review"].includes(String(x.status || "")) && (inDays(x.due) ?? 0) < 0 && (inDays(x.due) ?? 0) >= -7);
+    if (plnLate.length) issues.push("🧩 " + plnLate.length + " مهمة مسندة متأخرة غير مكتملة في الفترة الحالية: " + someOf(plnLate, x => "«" + String(x.title).slice(0, 50) + "» أ. " + (x.teacher || "")));
+    const cvLate = visits.filter(v => v.pub && v.status !== "cancelled" && v.status !== "postponed" && inDays(v.date) !== null && inDays(v.date) < 0 && inDays(v.date) >= -3 && !(v.report && ["submitted", "approved"].includes(v.report.state)));
+    if (cvLate.length) issues.push("👁️ " + cvLate.length + " زيارة صفية مضت بلا تقرير مرفوع: " + someOf(cvLate, v => (v.teacher || "") + " (" + String(v.date).slice(0, 10) + ")"));
+    const compPast = comps.filter(c => c.name && c.published !== false && (inDays(c.compDate) ?? 0) < 0 && (inDays(c.compDate) ?? 0) >= -14);
+    if (compPast.length) issues.push("📅 مسابقات مضى موعدها وما تزال منشورة: " + someOf(compPast, c => "«" + c.name + "» (" + String(c.compDate).slice(0, 10) + ")"));
+    const annPast = anns.filter(a => !a.sealed && (a.status === "pub" || a.published) && a.end && inDays(a.end) !== null && inDays(a.end) < 0 && inDays(a.end) >= -7);
+    if (annPast.length) issues.push("📣 " + annPast.length + " إعلان منشور انتهى تاريخه حديثًا: " + someOf(annPast, a => "«" + String(a.title || "إعلان").slice(0, 50) + "» انتهى " + String(a.end).slice(0, 10) + " (الإعلانات والتعاميم)"));
     if (issues.length) {
       const shown = issues.slice(0, 6);
       /* a copy for the read-only «متابع» account(s), so بوبو sees the same report without the owner's session */
