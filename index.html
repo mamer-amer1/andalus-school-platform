@@ -11113,7 +11113,7 @@ body.lang-en{direction:ltr}body.lang-en .login-card,body.lang-en .ubar,body.lang
   document.head.appendChild(st); })();
 function langPick(){ try{ return localStorage.getItem("siteLang")==="en"?"en":"ar"; }catch(e){ return "ar"; } }
 function langOn0(){ return langPick()==="en"; }
-const LANG_V="2";
+const LANG_V="3";
 /* dates and numbers: the platform formats them in Arabic (ar-SA…); in English the same calls use en-GB with the same options/calendar */
 (function(){ if(langPick()!=="en") return; const fix=l=>{ const one=x=>typeof x==="string"&&/^ar\b/i.test(x)?x.replace(/^ar(-[A-Za-z]{2})?/i,"en-GB"):x; return Array.isArray(l)?l.map(one):one(l); };
   const D=Date.prototype; ["toLocaleDateString","toLocaleTimeString","toLocaleString"].forEach(m=>{ const o=D[m]; D[m]=function(l,opt){ return o.call(this,fix(l),opt); }; });
