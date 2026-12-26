@@ -219,7 +219,8 @@ A.achievements = mk => {
 /* ---------- lazy libraries ---------- */
 const libs = {};
 A.lib = (key, url, test) => libs[key] || (libs[key] = new Promise((res, rej) => { if (test()) return res(test()); const s = document.createElement('script'); s.src = url; s.onload = () => test() ? res(test()) : rej(new Error('lib')); s.onerror = () => { delete libs[key]; rej(new Error('تعذّر تحميل المكتبة')); }; document.head.appendChild(s); }));
-A.XLSX = () => A.lib('xlsx', 'lib/xlsx.js', () => window.XLSX);
+/* SheetJS 0.20.3 (fixes the known flaws of 0.18.5 when opening a crafted Excel file); the bundled copy is only a fallback */
+A.XLSX = () => A.lib('xlsx', 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', () => window.XLSX).catch(() => A.lib('xlsxLocal', 'lib/xlsx.js', () => window.XLSX));
 A.jsPDF = () => A.lib('jspdf', 'lib/jspdf.js', () => window.jspdf && window.jspdf.jsPDF);
 A.QR = () => A.lib('qr', 'lib/qrcode.js', () => window.qrcode);
 A.JSQR = () => A.lib('jsqr', 'lib/jsqr.js', () => window.jsQR);

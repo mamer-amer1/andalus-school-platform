@@ -1611,7 +1611,8 @@ async function handleWrite(req, env, ctx) {
     return json({ ok: true, at: res.at });
   }
   const data = b.data;
-  if (data === undefined || JSON.stringify(data).length > 2_000_000) return bad("too large");
+  if (data === undefined || JSON.stringify(data).length > (u.level >= LV.interact ? 2_000_000 : u.fam ? 1_000_000 : 500_000)) return bad("too large");
+  if (u.level < LV.interact && !(await getDoc(env, id).catch(() => null)) && await visitorLimited(env, req, u, "newdoc", 300, 36e5)) return bad("too_many", 429);
   /* a family writing its own message thread may only ADD its own messages: it can never change, remove
      or invent a reply from the school (replies go through /api/fammsg/reply) */
   if (segs(id)[0] === "cvisit" && data && data.pub && data.status !== "cancelled" && !data.force) {
@@ -1731,6 +1732,28 @@ async function handleAcct(req, env) {
   const pid = "a_" + (await sha256hex("pid|" + intlPhone(b.phone || ""))).slice(0, 24);
   const token = await makeToken(env, { r, n: name, id: pid, aid, ...(ss ? { ss: 1 } : {}), exp: Date.now() + 30 * 864e5 });
   return json({ token, role: r, name });
+}
+
+/* a signed-in teacher asks to change their own sign-in code. The current code is checked HERE, on the server
+   (it used to be checked in the administration's browser, which let anyone test guesses through change requests).
+   3 wrong current codes stop changes for 15 minutes, like the sign-in itself. A correct request is stored as
+   acctreq/srv_<account> (an id no visitor can write), and the administration's page applies it as before,
+   so the sign-in list is rebuilt with the new code at the same moment. */
+async function handleAcctCode(req, env) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  const t = u.tok || {}; const aid = String(t.aid || "");
+  if (!["staff", "sup", "viewer"].includes(t.r) || !/^[A-Za-z0-9_\-]{1,80}$/.test(aid)) return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({}));
+  const old = normDigits(b.old || "").replace(/\D/g, ""), neu = normDigits(b.neu || "").replace(/\D/g, "");
+  if (!/^\d{4,10}$/.test(neu)) return bad("new code", 400);
+  const ak = await authKeys(req, "chg|" + aid); if (await authBlocked(env, ak)) return bad("too many", 429);
+  const id = "accts/" + aid, a = await getDoc(env, id);
+  if (!a || a.status !== "active") return bad("account", 403);
+  if (a.canChange === false) return bad("not allowed", 403);
+  if (!old || !sameSecret(old, normDigits(a.code || "").trim())) { await authFailed(env, ak); return bad("old code", 401); }
+  const at = new Date().toISOString();
+  await upsert(env, [{ id: "acctreq/srv_" + aid, col: "acctreq", data: { kind: "change", srv: true, acct: aid, phone: String(a.phone || ""), neu, at }, updated_at: at }]);
+  return json({ ok: true });
 }
 
 /* ---------- families: a parent / student signs in with the school's records (phone + student ID or account code) ---------- */
@@ -4155,12 +4178,19 @@ async function cvDaily(env) {
 const CH = "chess/t/";
 function chessNorm(v) { let d = String(v || "").replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g, ""); if (d.startsWith("00966")) d = d.slice(5); if (d.startsWith("966")) d = d.slice(3); if (d.length === 9 && d[0] === "5") d = "0" + d; return d; }
 const chessRid = n => { const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return [...crypto.getRandomValues(new Uint8Array(n))].map(x => c[x % c.length]).join(""); };
+
+/* visitors (not staff): a stored count per internet address, so nobody can fill the platform's storage */
+async function visitorLimited(env, req, u, kind, max, win) {
+  if (u.level >= LV.interact) return false;
+  try { return await scLimit(env, "vl_" + kind + "_" + await scHash(req.headers.get("cf-connecting-ip") || "x"), max, win, true); } catch (e) { return false; }
+}
 async function handleChessRegister(req, env) {
   const u = await who(req, env); if (u.viewer) return bad("forbidden", 403);   /* متابع للقراءة فقط */
   const b = await req.json().catch(() => null);
   if (!b) return bad("bad body");
   const S = (await getDoc(env, CH + "settings/main")) || {};
   if (S.regOpen === false) return bad("closed", 403);
+  if (await visitorLimited(env, req, u, "chreg", 20, 36e5)) return bad("too_many", 429);   /* 20 registrations an hour from one address */
   const TYPES = { student: "1", father: "2", mother: "3" };
   const name = String(b.name || "").replace(/\s+/g, " ").trim().slice(0, 80), type = String(b.type || ""), phone = chessNorm(b.phone);
   if (name.length < 3) return bad("name");
@@ -4218,6 +4248,7 @@ async function handleExtProof(req, env) {
   const b = await req.json().catch(() => null); if (!b) return bad("bad body");
   const m = /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ""));
   if (!m) return bad("type"); if (m[2].length > 4200000) return bad("size", 413);
+  if (await visitorLimited(env, req, u, "xproof", 20, 36e5)) return bad("too_many", 429);   /* 20 files an hour from one address */
   const id = "xp" + [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, "0")).join("");
   await putAsset(env, id, m[1], m[2]);
   return json({ id, url: "/_blob/" + id });
@@ -6264,6 +6295,7 @@ export default {
         if (p === "/api/login") return await handleLogin(req, env);
         if (p === "/api/import") return await handleImport(req, env);
         if (p === "/api/acct") return await handleAcct(req, env);
+        if (p === "/api/acct/code") return await handleAcctCode(req, env);
         if (p === "/api/people") return await handlePeople(req, env);
         if (p === "/api/fam") return await handleFam(req, env);
         if (p === "/api/fammsg/reply") return await handleFamReply(req, env, ctx);
