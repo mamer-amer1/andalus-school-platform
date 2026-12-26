@@ -5310,6 +5310,10 @@ async function scAdmin(req, env, b, W, can, now) { const op = String(b.op || "li
     for (let i = 0; i < rows.length; i += 200) await upsert(env, rows.slice(i, i + 200)); await ctlLog(env, W, "بطاقة الطالب", `إنشاء ${rows.length} بطاقة`); return json({ ok: true, n: rows.length }); }
   if (op === "dl") { const ids = (Array.isArray(b.sids) ? b.sids : []).map(String).slice(0, 3000); const rows = ids.map(id => byS.get(id)).filter(Boolean).map(c => ({ id: "ctlcard/" + c.sid, col: "ctlcard", data: { ...c, adl: (c.adl || 0) + 1, adlAt: now, updatedAt: now }, updated_at: now }));
     for (let i = 0; i < rows.length; i += 200) await upsert(env, rows.slice(i, i + 200)); return json({ ok: true, n: rows.length }); }
+  /* every card at once (e.g. after the codes leaked): new QR code and private link for each card already made; the old ones stop working */
+  if (op === "reissueAll") { if (!can("students", 3)) return bad("forbidden", 403); const rows = [];
+    for (const s of X.studs) { const c = byS.get(s.id); if (!c || !c.tok) continue; rows.push({ id: "ctlcard/" + s.id, col: "ctlcard", data: { ...c, tok: scTok(24), ek: scTok(20), ver: (c.ver || 1) + 1, issuedAt: now, updatedAt: now }, updated_at: now }); }
+    for (let i = 0; i < rows.length; i += 200) await upsert(env, rows.slice(i, i + 200)); await ctlLog(env, W, "بطاقة الطالب", `إعادة إصدار كل البطاقات (${rows.length} بطاقة)`); return json({ ok: true, n: rows.length }); }
   const s = stu(b.sid); if (!s) return bad("student", 404); const c = byS.get(s.id) || { sid: s.id };
   if (op === "reissue") { Object.assign(c, { tok: scTok(24), ek: scTok(20), ver: (c.ver || (c.tok ? 1 : 0)) + 1, issuedAt: now }); await put(s.id, c); await ctlLog(env, W, "بطاقة الطالب", `إعادة إصدار بطاقة ${s.name}`); return json({ ok: true, card: c }); }
   if (op === "edit") { const o = b.ov || {}; const ov = {}; for (const k of ["name", "grade", "cls", "com", "hall", "floor"]) { const v = ctlS(o[k], k === "name" ? 100 : 40); if (v) ov[k] = v; } c.ov = Object.keys(ov).length ? ov : null; if (!c.tok) Object.assign(c, { tok: scTok(24), ek: scTok(20), ver: 1, issuedAt: now });
