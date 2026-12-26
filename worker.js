@@ -911,14 +911,14 @@ const VIEWER_READ = [
   "ctlcfg", "ctlsched", "ctlcom", "ctlroute", "ctlcor", "ctltask", "ctllog", "ctlobs",
   "ctlenv", "ctlarc", "ctlhall", "ctldv", "ctlmeta", "ctlduty", "ctlcors", "ctlundo", "ctl_del",
   /* requests and messages awaiting reply, notification log */
-  "requests", "registrations", "acctreq", "fammsg", "pmsg", "pmcfg", "commap", "outbox", "ntflog", "ntfsrc",
+  "acctreq", "fammsg", "pmsg", "pmcfg", "commap", "outbox", "ntflog", "ntfsrc",
   /* grade-book / GA structure and plans (student rows excluded) */
   "gbcfg", "gbplan", "gbex", "gbhon", "gbarch", "gblog", "gbopen", "gbrem", "gbtn",
   "gacfg", "gat", "gap", "gaplan", "gar",
   /* chess public/operational state (private, finance, members, roles, backups denied below) */
   "chess"
 ];
-const VIEWER_DENY = ["secure", "students", "stubak", "stubakmeta", "accts", "accbak", "accbakmeta",
+const VIEWER_DENY = ["secure", "students", "requests", "registrations", "stubak", "stubakmeta", "accts", "accbak", "accbakmeta",
   "wpsec", "rwpsec", "ctlstu", "ctlusr", "ctlatt", "gastu", "gaent", "gaprog", "rlatt", "practice", "qzp",
   "gbb", "gbd", "gbpre", "gbbak", "intqcfg", "intqt", "intqreg", "uprof", "here", "famdir", "srv"];
 function viewerCanRead(path) {
@@ -1662,20 +1662,28 @@ async function handleWrite(req, env, ctx) {
   return json({ ok: true });
 }
 
+
+/* حماية الدخول من التخمين: عدّاد محاولات فاشلة محفوظ في قاعدة البيانات (يعمل عبر كل خوادم Cloudflare،
+   لا في ذاكرة خادم واحد). لكل عنوان IP ولكل هدف (رقم جوال أو رقم هوية) حدّ مستقل خلال 15 دقيقة. */
+const AUTH_WIN = 15 * 60e3, AUTH_IP_MAX = 40, AUTH_TGT_MAX = 8;
+async function authKeys(req, tgt) { const ip = req.headers.get("cf-connecting-ip") || "x"; return { ipk: "au_ip_" + await scHash(ip), tk: tgt ? "au_t_" + await scHash(String(tgt)) : "" }; }
+async function authBlocked(env, k) { try { if (await scLimit(env, k.ipk, AUTH_IP_MAX, AUTH_WIN, false)) return true; if (k.tk && await scLimit(env, k.tk, AUTH_TGT_MAX, AUTH_WIN, false)) return true; } catch (e) { } return false; }
+async function authFailed(env, k) { try { await scLimit(env, k.ipk, AUTH_IP_MAX, AUTH_WIN, true); if (k.tk) await scLimit(env, k.tk, AUTH_TGT_MAX, AUTH_WIN, true); } catch (e) { } }
 async function handleLogin(req, env) {
   const b = await req.json().catch(() => ({}));
   const pw = normDigits(b.password || "").trim();
   await new Promise(r => setTimeout(r, 400));             // slows down password guessing
+  const ak = await authKeys(req, "login"); if (await authBlocked(env, ak)) return bad("too many", 429);
   if (env.ADMIN_PASSWORD && sameSecret(pw, env.ADMIN_PASSWORD)) {
     const auth = await getDoc(env, "secure/auth");
     const users = auth && auth.kind === "phone" && Array.isArray(auth.users) ? auth.users : [];
     let hash = null, name = "إدارة المدرسة";
     if (users.length) {
       const ph = intlPhone(b.phone || "");
-      if (!/^9665\d{8}$/.test(ph)) return bad("phone", 401);
+      if (!/^9665\d{8}$/.test(ph)) { await authFailed(env, ak); return bad("phone", 401); }
       hash = await sha256hex("ph:" + ph + "|" + ph);
       const hit = users.find(x => x.hash === hash);
-      if (!hit) return bad("phone", 401);
+      if (!hit) { await authFailed(env, ak); return bad("phone", 401); }
       name = hit.name || name;
     }
     const token = await makeToken(env, { r: "admin", n: name, id: hash ? "adm_" + hash.slice(0, 20) : "adm_root", exp: Date.now() + 7 * 864e5 });
@@ -1685,6 +1693,7 @@ async function handleLogin(req, env) {
     const token = await makeToken(env, { r: "staff", n: "staff", exp: Date.now() + 30 * 864e5 });
     return json({ token, role: "staff", name: "المعلمون" });
   }
+  await authFailed(env, ak);
   return bad("password", 401);
 }
 
@@ -1697,6 +1706,7 @@ async function handleAcct(req, env) {
   await new Promise(r => setTimeout(r, 300));
   const code = normDigits(b.code || "").replace(/\s/g, "");
   if (!code) return bad("code", 401);
+  const ak = await authKeys(req, "acct|" + intlPhone(b.phone || "")); if (await authBlocked(env, ak)) return bad("too many", 429);
   let ok = false, name = "", lead = false, aid = "", ss = false, viewer = false;
   {
     const ph = intlPhone(b.phone || "");
@@ -1711,7 +1721,7 @@ async function handleAcct(req, env) {
       [normDigits(a.code || "").trim()].some(c => c && (c === code || (intlPhone(code) === ph && c === local))));
     if (hit) { ok = true; name = hit.name || ""; lead = LEAD_ROLES.includes(hit.role) || LEAD_ROLES.includes(hit.rk); ss = hit.role === "subjsup"; viewer = hit.role === "viewer"; }
   }
-  if (!ok) return bad("not staff", 401);
+  if (!ok) { await authFailed(env, ak); return bad("not staff", 401); }
   const r = viewer ? "viewer" : lead ? "sup" : "staff";
   const pid = "a_" + (await sha256hex("pid|" + intlPhone(b.phone || ""))).slice(0, 24);
   const token = await makeToken(env, { r, n: name, id: pid, aid, ...(ss ? { ss: 1 } : {}), exp: Date.now() + 30 * 864e5 });
@@ -1947,9 +1957,10 @@ async function handleFam(req, env) {
   await new Promise(r => setTimeout(r, 300 + Math.min(tries, 10) * 200));
   if (tries >= 12) return bad("too many", 429);
   const nid = normDigits(b.nid || "").replace(/\D/g, "");
-  if (!nidOk(nid)) { famThrottle(ip, true); return bad("use nid", 401); }     // phone + code is no longer accepted for families
+  const ak = await authKeys(req, ""); if (await authBlocked(env, ak)) return bad("too many", 429);
+  if (!nidOk(nid)) { famThrottle(ip, true); await authFailed(env, ak); return bad("use nid", 401); }     // phone + code is no longer accepted for families
   const hit = await famByNid(env, nid);
-  if (!hit || !hit.fam.sids.length) { famThrottle(ip, true); return bad("not found", 401); }
+  if (!hit || !hit.fam.sids.length) { famThrottle(ip, true); await authFailed(env, ak); return bad("not found", 401); }
   const fam = hit.fam;
   const id = "f_" + (await sha256hex(hit.ph ? "fam|" + hit.ph : "fam|nid|" + nid)).slice(0, 24);   // same id as before for families with a phone (keeps their notifications and messages)
   const token = await makeToken(env, { r: "fam", n: fam.kids.map(k => k.name.split(/\s+/)[0]).join(" و"), id, sids: fam.sids, secs: fam.secs, exp: Date.now() + 30 * 864e5 });
@@ -2774,6 +2785,11 @@ async function handleAI(req, env, ctx2) {
   if (!claude && !env.AI) return bad("noai", 503);
   const key = (u.tok && u.tok.id) || u.uid || "anon"; const now = Date.now(); const L = (aiRate.get(key) || []).filter(x => now - x < 36e5);
   const cap = +(env.AI_HOURLY || (claude ? 40 : 20)); if (L.length >= cap) return bad("rate", 429); L.push(now); aiRate.set(key, L);
+  /* the in-memory count above lives in one Cloudflare server only, and x-uid is chosen by the browser:
+     a stored hourly count per signed-in account, or per internet address for visitors, stops anyone running up the AI bill */
+  { const ip = req.headers.get("cf-connecting-ip") || "x", signed = !!(u.tok && u.tok.id);
+    const sk = signed ? "ai_u_" + await scHash(String(u.tok.id)) : "ai_ip_" + await scHash(ip);
+    if (await scLimit(env, sk, cap, 36e5, true).catch(() => false)) return bad("rate", 429); }
   const q = String(b.q || "").slice(0, 6000).trim(); if (!q && !b.image) return bad("empty");
   const hist = (Array.isArray(b.history) ? b.history : []).slice(claude ? -20 : -10).map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, claude ? 8000 : 2500) })).filter(m => m.content);
   /* the conversation must alternate user/assistant and start with the user */
@@ -3993,7 +4009,7 @@ async function handleCV(req, env, ctx, p) {
     const sg = { ...(v.sign || {}) }; if (!sg.seenAt) sg.seenAt = now;
     if (p === "/api/cv/sign") {
       const name = String(b.name || "").trim().slice(0, 120); const img = String(b.img || ""); if (!name && !img) return bad("sign");
-      if (img && (!/^data:image\/png;base64,/.test(img) || img.length > 90000)) return bad("img");
+      if (img && (!/^data:image\/png;base64,[A-Za-z0-9+\/]+={0,2}$/.test(img) || img.length > 90000)) return bad("img");
       Object.assign(sg, { name, img, comment: String(b.comment || "").slice(0, 1500), at: now, state: "signed", ack: true });
       note = { title: "✍️ وقّع المعلم على تقرير الزيارة", body: `${v.teacher} • ${v.date}`, to: { roles: ["adm"] } };
     }
@@ -4240,14 +4256,20 @@ async function handleUpload(req, env) {
 async function handleBlob(req, env, ctx, id) {
   if (!/^[a-zA-Z0-9_-]{6,80}$/.test(id)) return new Response("not found", { status: 404 });
   const cache = caches.default;
-  const key = new Request(new URL("/_blob/" + id, req.url).toString());
+  const key = new Request(new URL("/_blob/" + id + "?h=2", req.url).toString());   /* h=2: copies cached before the safety headers are not reused */
   const hit = await cache.match(key);
   if (hit) return hit;
   const r = await sb(env, `/rest/v1/app_assets?select=type,b64&id=eq.${encodeURIComponent(id)}`);
   const rows = r.ok ? await r.json() : [];
   if (!rows[0]) return new Response("not found", { status: 404 });
   const bytes = Uint8Array.from(atob(rows[0].b64), c => c.charCodeAt(0));
-  const res = new Response(bytes, { headers: { "content-type": rows[0].type, "cache-control": "public, max-age=31536000, immutable" } });
+  const ctype = String(rows[0].type || "application/octet-stream");
+  /* only pictures, sound, video and PDF are shown in the browser; anything else (an HTML or SVG file, for example)
+     is downloaded, and nothing served here may run scripts on the platform's address */
+  const inline = /^(image\/(png|jpe?g|webp|gif|heic)|audio\/[\w.+-]+|video\/[\w.+-]+|application\/pdf)(;|$)/i.test(ctype);
+  const res = new Response(bytes, { headers: { "content-type": ctype, "cache-control": "public, max-age=31536000, immutable",
+    "x-content-type-options": "nosniff", ...(/^application\/pdf/i.test(ctype) ? {} : { "content-security-policy": "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox" }),
+    ...(inline ? {} : { "content-disposition": "attachment" }) } });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }
@@ -6128,6 +6150,8 @@ async function handleQN(req, env, ctx, p) {
 /* ---------- the signed-in person's own profile (top bar): photo + the few fields they may change themselves.
    Name, role, phone and linked children always come from the school's records and cannot be changed here. ---------- */
 RULES.push(["uprof", "admin", "admin"]);
+/* بطاقات الطلاب: رموز البطاقة السرية وعدّادات المحاولات لا تُقرأ ولا تُكتب إلا من الخادم (عبر /api/card و /api/ctl) */
+RULES.push(["ctlcard", "admin", "admin"], ["cardrl", "admin", "admin"]);
 const PROF_ROLE = { teacher: "معلم", supervisor: "مشرف تربوي", principal: "مدير المدرسة", deputy: "وكيل المدرسة", admin: "إداري", coordinator: "منسق", staff: "موظف", subjsup: "مشرف تخصصي" };
 /* =====================================================================================================
    «المتواجدون الآن»: each signed-in staff page says «I am here» every minute while it is open (here/<feed id>);

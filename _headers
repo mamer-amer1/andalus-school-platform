@@ -1,0 +1,6 @@
+# رؤوس أمان لكل صفحات المنصة الثابتة (تقرؤها Cloudflare من مجلد dist)
+/*
+  X-Frame-Options: SAMEORIGIN
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
