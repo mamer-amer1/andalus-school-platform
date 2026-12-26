@@ -955,7 +955,11 @@ async function subSupOf(env, u) {
   return u.subsup;
 }
 function ownFeed(path, u) { const s = segs(path); return s.length === 2 && !!(u.tok && u.tok.id) && s[1] === u.tok.id; }
+/* أرقام التواصل (صفحة التواصل، روابط مجموعات واتساب، ودليل الأسر بجوالات المعلمين) لا تظهر لأي زائر من خارج المنصة:
+   تُقرأ فقط لمن سجّل الدخول (ولي أمر أو معلم أو إدارة). طلب الأستاذ محمد، 26 ديسمبر 2026. */
+const SIGNED_ONLY = ["contacts", "groups", "famdir"];
 function canRead(path, u) {
+  if (SIGNED_ONLY.includes(top(path)) && u.level < LV.interact && !u.fam) return false;
   if (u.viewer && viewerCanRead(path)) return true;   /* متابع: فحص شامل للقراءة فقط */
   if (u.uxCols && u.uxCols.size && u.level < LV.admin && u.uxCols.has(top(path))) return false;   /* closed by the administration for this audience / user */
   const pv = privateUserPath(path, u.uid); if (pv) return pv === "own";

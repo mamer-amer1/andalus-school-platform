@@ -4098,6 +4098,9 @@ document.addEventListener("click",e=>{ const b=e.target.closest("[data-copy]"); 
 
 /* ---------- public: contact page ---------- */
 function renderContact(){
+  if(!(window.andalusAuth&&window.andalusAuth().role)){ $("#app").innerHTML=`<div class="stack"><div class="herocard" style="padding:clamp(22px,3.5vw,36px)"><div class="eyebrow" data-t="contactEyebrow"></div><h2 data-t="contactTitle"></h2><p data-t="contactText" style="margin-bottom:0"></p></div>
+    <section class="panel stack" style="gap:12px;text-align:center;align-items:center"><p style="margin:0">أرقام التواصل ومجموعات واتساب تظهر لأولياء الأمور والمعلمين بعد تسجيل الدخول.</p><a class="btn primary" href="#login" id="ctLogin">تسجيل الدخول ←</a></section></div>`;
+    $("#ctLogin")?.addEventListener("click",()=>{ try{ sessionStorage.setItem("afterLogin","#contact"); }catch(e){} }); applyTexts($("#app")); return; }
   const contacts=S.contacts.filter(c=>c.published!==false).sort((a,b)=>(a.order??99)-(b.order??99));
   const groups=S.groups.filter(g=>g.published!==false).sort((a,b)=>(a.order??99)-(b.order??99));
   const tpls=S.pubTpl||[];
@@ -9478,7 +9481,7 @@ function renderAcctLogin(){
       <label class="f">رمز الدخول<input class="in num" id="acCode" dir="ltr" type="password" inputmode="numeric" maxlength="10" autocomplete="current-password" placeholder="••••••"></label>
       <label class="check" style="font-weight:400"><input type="checkbox" id="acRem"> تذكرني على هذا الجهاز</label>
       <button class="btn primary" type="submit" id="acGo">دخول</button><div id="acMsg" role="alert"></div>
-      <p class="small muted" style="margin:0"><a href="#" id="acForgot">نسيت رمز الدخول؟</a> • لا تستطيع الدخول؟ <a href="#contact">تواصل مع إدارة المراكز التنافسية</a></p>
+      <p class="small muted" style="margin:0"><a href="#" id="acForgot">نسيت رمز الدخول؟ اطلب رمزًا جديدًا من الإدارة</a></p>
     </form><div class="small muted" style="padding:0 28px 18px;text-align:center">مدير المنصة؟ <a href="#admin">دخول الإدارة</a></div></div>${appInstallCard()}</div>`; appBindInstall();
   const show=t=>{ tab=t; try{ localStorage.setItem("lgTab",t); }catch(e){} $("#famForm").hidden=t!=="fam"; $("#acForm").hidden=t!=="staff"; document.querySelectorAll("[data-lt]").forEach(b=>{ const on=b.dataset.lt===t; b.classList.toggle("primary",on); b.setAttribute("aria-selected",on); }); setTimeout(()=>(t==="fam"?$("#fmNid"):$("#acPhone"))?.focus(),30); };
   document.querySelectorAll("[data-lt]").forEach(b=>b.onclick=()=>show(b.dataset.lt)); show(tab);
@@ -9523,9 +9526,8 @@ function acctForgot(ph){ const m=document.createElement("div"); m.className="mod
   document.body.append(m); const close=()=>m.remove(); m.querySelector("[data-x]").onclick=close;
   m.querySelector("#fgGo").onclick=async()=>{ const p=normDigits(m.querySelector("#fgP").value).replace(/\s|-/g,""); const M=m.querySelector("#fgM"); if(!/^(\+?9665|05|5)\d{8}$/.test(p)){ M.innerHTML='<div class="note bad">اكتب رقم الجوال بصيغة 05xxxxxxxx.</div>'; return; }
     let saved=false; if(S.db&&S.uid){ try{ await S.db.doc("acctreq/"+S.uid).set({kind:"forgot",phone:p,at:new Date().toISOString()}); saved=true; }catch(e){} }
-    const adm=S.site.whatsapp; const txt=`السلام عليكم، أطلب استعادة رمز الدخول إلى منصة المرحلة المتوسطة للجوال: ${p}`;
-    M.innerHTML=saved?`<div class="note ok">وصل طلبك للإدارة، وسيُرسل لك الرمز عبر واتساب على رقمك المسجّل.</div>${adm?`<a class="btn wa sm" target="_blank" rel="noopener" href="${esc(waLink(adm,txt))}">تذكير الإدارة عبر واتساب</a>`:""}`
-      :(adm?`<div class="note info">اضغط لإرسال الطلب للإدارة عبر واتساب:</div><a class="btn wa" target="_blank" rel="noopener" href="${esc(waLink(adm,txt))}">إرسال طلب الاستعادة</a>`:'<div class="note warn">تواصل مع إدارة المراكز التنافسية لاستعادة الرمز.</div>'); }; }
+    M.innerHTML=saved?`<div class="note ok">وصل طلبك للإدارة. بعد موافقتها يصلك رمز جديد عبر واتساب على رقمك المسجّل فقط.</div>`
+      :'<div class="note warn">تعذّر إرسال الطلب الآن. أعد المحاولة بعد قليل.</div>'; }; }
 function acctChangeCode(){ const P=(S.session&&S.session.profiles)||[]; const a=(P.find(x=>x.acct)||{}).acct; if(!a) return;
   const m=document.createElement("div"); m.className="modal"; m.setAttribute("role","dialog"); m.setAttribute("aria-modal","true");
   m.innerHTML=`<div class="box" style="max-width:460px"><div class="mh"><h3>🔑 تغيير رمز الدخول</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack" style="gap:10px">
@@ -12135,7 +12137,7 @@ async function famTT(){ if(S.famTT) return S.famTT; try{ const sn=await S.db.col
 function famKids(){ const F=window.platFamily?window.platFamily():null; return F?F.kids:[]; }
 function famPersonCard(d,ex){ const ph=d.phone; return `<article class="fm-card" data-fdp="${esc(d.id||"")}"><span class="av" style="background:${(FD.find(x=>x[0]===d.dept)||FD[5])[3]}">${monogram(d.name)}</span><div class="fm-info"><b>${esc(d.name)}</b><span class="small muted">${esc(ex||d.title||"")}</span>${d.hours?`<span class="small muted">🕘 ${esc(d.hours)}</span>`:""}${ph?`<span class="small num" dir="ltr">${esc(ph)}</span>`:""}</div>
   <div class="fm-acts">${d.id?`<button class="btn sm primary" data-fmmsg="${esc(d.id)}" title="رسالة عبر المنصة">✉️ رسالة</button>`:""}${ph?`<a class="btn sm wa" target="_blank" rel="noopener" href="${esc(waLink(ph,"السلام عليكم ورحمة الله،\n"))}">واتساب</a><a class="btn sm" href="tel:${esc(normDigits(ph).replace(/[^\d+]/g,""))}" aria-label="اتصال">📞</a>`:""}${d.email?`<a class="btn sm" href="mailto:${esc(d.email)}" aria-label="بريد">✉</a>`:""}</div></article>`; }
-async function renderFamMap(){ const app=$("#app"); const D=famDirItems(); const kids=famKids(); const ki=Math.min(S.fmKid||0,Math.max(0,kids.length-1)); const kid=kids[ki]; const q=(S.fmQ||"").trim(); const dep=S.fmDep||"";
+async function renderFamMap(){ const app=$("#app"); if(!(window.andalusAuth&&window.andalusAuth().role)){ app.innerHTML=`<div class="stack fm" style="gap:16px"><section class="herocard"><div class="eyebrow">مدارس الأندلس الأهلية</div><h2>🗺️ خريطة التواصل</h2></section><section class="panel stack" style="gap:12px;text-align:center;align-items:center"><p style="margin:0">أرقام معلمي ابنك والإدارة تظهر لولي الأمر بعد تسجيل الدخول برقم هوية الطالب.</p><a class="btn primary" href="#login" id="fmLogin">تسجيل الدخول ←</a></section></div>`; $("#fmLogin")?.addEventListener("click",()=>{ try{ sessionStorage.setItem("afterLogin","#cmap"); }catch(e){} }); return; } const D=famDirItems(); const kids=famKids(); const ki=Math.min(S.fmKid||0,Math.max(0,kids.length-1)); const kid=kids[ki]; const q=(S.fmQ||"").trim(); const dep=S.fmDep||"";
   let mine=[]; if(kid&&kid.sec){ const T=(await famTT())[kid.sec]; const seen=new Map(); ((T&&T.days)||[]).flat().forEach(c=>{ if(!c||!c.s||!c.t) return; const k=c.t.trim(); if(!seen.has(k)) seen.set(k,new Set()); seen.get(k).add(c.s); });
     mine=[...seen.entries()].map(([t,subs])=>{ const d=D.find(x=>famMatch(x.name,t))||{name:t,title:"",dept:"tea",id:"t:"+t}; return {...d,ex:"معلم "+[...subs].join("، ")}; }); }
   const byDep=FD.map(f=>[f,D.filter(d=>(d.dept||fdGuess(d.title))===f[0])]).filter(([,L])=>L.length);
