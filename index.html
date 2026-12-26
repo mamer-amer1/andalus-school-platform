@@ -8730,7 +8730,8 @@ const authUsers=()=>(S.auth&&S.auth.kind==="phone"&&Array.isArray(S.auth.users))
 const adminLockOn=()=>!!(S.auth&&((S.auth.kind==="nid"&&S.auth.hash)||(S.auth.kind==="phone"&&authUsers().length)));
 function adminUnlocked(){ if(S.admin&&!S.authLoaded) return false; if(!adminLockOn()) return true; let v=null; try{ v=sessionStorage.getItem("admOK"); }catch(e){ v=S.unlocked||null; }
   if(!v) return false; if(S.auth.kind==="phone"){ const u=authUsers().find(x=>x.hash===v); if(u) S.adminName=u.name; return !!u; } return v===S.auth.hash; }
-const loginLogo=ic=>{ const id=S.site.logoSq||S.site.logo; return id?`<span class="login-logo"><img alt="مدارس الأندلس الأهلية" src="${logoSrc("sq")}"></span>`:`<span class="login-ic" aria-hidden="true">${ic}</span>`; };
+const loginLogo=(ic,emb)=>(emb?'<span class="login-emb"><img alt="شعار مدارس الأندلس الأهلية" src="/chess/emblem.png" width="56" height="56"></span>':"")+loginLogo0(ic);
+const loginLogo0=ic=>{ const id=S.site.logoSq||S.site.logo; return id?`<span class="login-logo"><img alt="مدارس الأندلس الأهلية" src="${logoSrc("sq")}"></span>`:`<span class="login-ic" aria-hidden="true">${ic}</span>`; };
 function renderLogin(){ const byPhone=!S.auth||S.auth.kind!=="nid";
   $("#app").innerHTML=`<div class="regbox" style="max-width:460px"><div class="surface login-card">
   <div class="login-head">${loginLogo("🛡️")}<h2>تسجيل الدخول لبوابة الإدارة</h2><p>${byPhone?"أدخل رقم جوالك المسجّل، ورمز الدخول هو رقم جوالك نفسه.":"أدخل رقم الهوية والرقم السري."}</p></div>
@@ -9352,7 +9353,7 @@ async function famNidTry(nid,rem){ nid=normNid(nid); if(!validNid(nid)) return {
   /* the server decides: the ID must belong to a student registered in the platform */
   let r=window.andalusFamLogin?await window.andalusFamLogin(nid):null;
   /* after 3 wrong tries the server also asks for the last 4 digits of the parent's phone registered at the school */
-  if(r&&!r.ok&&r.err==="ph4"){ const v=normNid(prompt("للتحقق: اكتب آخر 4 أرقام من جوال ولي الأمر المسجّل في المدرسة")||""); if(!/^\d{4}$/.test(v)) return {ok:false,why:"ph4"}; r=await window.andalusFamLogin(nid,v); }
+  if(r&&!r.ok&&r.err==="ph4"){ const v=normNid(prompt(langT("للتحقق: اكتب آخر 4 أرقام من جوال ولي الأمر المسجّل في المدرسة"))||""); if(!/^\d{4}$/.test(v)) return {ok:false,why:"ph4"}; r=await window.andalusFamLogin(nid,v); }
   if(!r||!r.ok) return {ok:false,why:r&&["ph4bad","nophone"].includes(r.err)?r.err:r&&r.status===429?"busy":"nf"};
   found=[...new Map(found.filter(p=>p.role==="student"||p.role==="parent").map(p=>[JSON.stringify((p.students||[]).map(x=>x.name)),p])).values()];
   if(!found.length) found=[{role:"student",phone:"",students:(r.kids||[]).map(k=>({name:k.name,grade:k.grade,cls:k.cls,comps:[]}))}];
@@ -9466,7 +9467,7 @@ function renderAcctLogin(){
   let tab=/^#(wp-teacher|wp-admin|rl-teacher|cv|subs|tp|rev-my|tsk-my|rev-admin|tsk-admin|rev-ss|tsk-ss|ex-|exb)/.test(back0)?"staff":(()=>{ try{ return localStorage.getItem("lgTab")||"fam"; }catch(e){ return "fam"; } })();
   try{ const as=new URLSearchParams(location.search).get("as"); if(as==="staff"||as==="fam") tab=as; }catch(e){}
   $("#app").innerHTML=`<div class="regbox" style="max-width:480px"><div class="surface login-card">
-    <div class="login-head">${loginLogo("🔐")}<h2>الدخول إلى المنصة</h2></div>${S.sessionStale?'<div class="note warn small" style="margin:0 28px">انتهت جلسة دخولك على هذا الجهاز أو تغيّر الحساب المستخدم فيه. سجّل الدخول مرة أخرى.</div>':""}
+    <div class="login-head">${loginLogo("🔐",1)}<h2>الدخول إلى المنصة</h2></div>${S.sessionStale?'<div class="note warn small" style="margin:0 28px">انتهت جلسة دخولك على هذا الجهاز أو تغيّر الحساب المستخدم فيه. سجّل الدخول مرة أخرى.</div>':""}
     <div class="lg-tabs" role="tablist" style="display:flex;gap:6px;padding:0 28px"><button type="button" role="tab" class="btn" data-lt="fam" style="flex:1;white-space:nowrap;padding-inline:8px">ولي أمر / طالب</button><button type="button" role="tab" class="btn" data-lt="staff" style="flex:1;white-space:nowrap;padding-inline:8px">معلم / إدارة</button></div>
     <form class="stack" id="famForm" style="gap:14px;padding:20px 28px 28px" novalidate>
       <p class="small muted" style="margin:0">يدخل ولي الأمر والطالب <b>برقم هوية الطالب فقط</b>، كما هو مسجّل لدى المدرسة.</p>
@@ -10912,7 +10913,7 @@ const SN_SVG={int:'<path d="M5 15c-1.5 1-2 5-2 5s4-.5 5-2M9 12a14 14 0 0 1 11-9 
 function snIcons(){ document.querySelectorAll("#sidenav nav.main a").forEach(a=>{ if(!a.title) a.title=a.textContent.trim(); if(a.querySelector("svg")) return; const k=a.classList.contains("nav-chess")?"chess":a.dataset.nav; [...a.childNodes].forEach(n=>{ if(n.nodeType===3) n.textContent=n.textContent.replace(/^[\s\p{Extended_Pictographic}\uFE0F]+/u,""); }); a.insertAdjacentHTML("afterbegin",`<svg class="ds-ic" viewBox="0 0 24 24" aria-hidden="true">${SN_SVG[k]||SN_SVG.other}</svg>`); }); }
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-sn]");
-  if(t){ if(t.dataset.sn==="toggle"){ if(snMobile()) document.body.classList.toggle("side-open"); else if(document.body.classList.contains("on-admin")) document.body.classList.toggle("adm-open"); else { const off=document.body.classList.toggle("side-off"); try{ localStorage.setItem("snOff",off?"1":"0"); }catch(err){} } } else document.body.classList.remove("side-open"); return; }
+  if(t){ if(document.body.classList.contains("ub-guest")){ document.body.classList.remove("side-open"); return; } if(t.dataset.sn==="toggle"){ if(snMobile()) document.body.classList.toggle("side-open"); else if(document.body.classList.contains("on-admin")) document.body.classList.toggle("adm-open"); else { const off=document.body.classList.toggle("side-off"); try{ localStorage.setItem("snOff",off?"1":"0"); }catch(err){} } } else document.body.classList.remove("side-open"); return; }
   if(e.target.closest("#sidenav nav.main a")) document.body.classList.remove("side-open");
   if(e.target.closest("[data-share-here]")){ document.body.classList.remove("side-open"); shareModal(location.href.split("#")[0]+(location.hash||"#home"),document.title.replace(/\s*[|–-].*$/,"")||"المرحلة المتوسطة"); }
 });
@@ -11072,6 +11073,7 @@ function buildUserBar(){
    <button type="button" class="ub-menu" data-sn="toggle" aria-label="القائمة"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
    <div class="ub-hi"><span id="ubHi"></span> <span aria-hidden="true">👋</span></div>
    <div class="ub-tools"><div class="ub-time"><b id="ubClock"></b><small id="ubDate"></small></div>
+    <button type="button" class="ub-lang" id="ubLang" onclick="langToggle()" lang="${langOn0()?"ar":"en"}" title="${langOn0()?"تغيير اللغة إلى العربية":"Change language to English"}">${langOn0()?"العربية":"English"}</button>
     <button type="button" class="ub-ai" id="ubAI" title="المساعد الذكي — اسأل عن أي شيء في المنصة" onclick="aiOpen()"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2l1.8 5.4L19 9l-5.2 1.6L12 16l-1.8-5.4L5 9l5.2-1.6zM19 14l.9 2.6L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.4zM5 15l.7 1.9L7.5 17l-1.8.6L5 19.5l-.7-1.9L2.5 17l1.8-.1z"/></svg><span>اسأل المساعد</span></button><a class="ub-ic" id="ubBell" href="#ann" title="التنبيهات"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg><i id="ubN" hidden></i></a>
     <div class="ub-me"><button type="button" class="ub-id" id="ubAv" aria-haspopup="menu" aria-expanded="false" aria-label="حسابي"><span class="ub-av" id="ubAvI"></span><span class="ub-nm"><b id="ubNm"></b><small id="ubRole"></small></span><svg class="ub-car" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
      <div class="ub-pop" id="ubPop" role="menu" hidden><div class="ub-ph"><span class="ub-av" id="ubPopAv"></span><div><b id="ubPopName"></b><small id="ubPopRole"></small></div></div>
@@ -11092,11 +11094,152 @@ function buildUserBar(){
   document.getElementById("ubProf").onclick=()=>{ setOpen(false); ubProfile(); }; document.getElementById("ubEdit").onclick=()=>{ setOpen(false); ubProfile(true); }; document.getElementById("ubSet").onclick=()=>{ setOpen(false); ubSettings(); };
   ubRefresh(true); setInterval(()=>{ if(ubTokId()!==(S.ubTid||"")) ubLoadProf(); ubRefresh(false); },2000); ubLoadProf();
 }
+/* ---------- visitors: a clean sign-in page, and a language switch (العربية / English) ----------
+   A visitor (no account signed in on this device) sees no side menu, no assistant, no alerts and no account photo.
+   English covers what a visitor sees (the header, the sign-in pages and their messages). The language follows the visitor's
+   choice on this device; once someone signs in, the platform shows in Arabic. */
+(function(){ const st=document.createElement("style"); st.textContent=`
+body.ub-guest .ub-menu,body.ub-guest #ubAI,body.ub-guest #ubBell,body.ub-guest .ub-me,body.ub-guest #aiDrawer{display:none!important}
+body.ub-guest .shell>.sidenav,body.ub-guest .shell>.sn-back,body.ub-guest .sn-tog{display:none!important}
+body.ub-guest .shell{grid-template-columns:minmax(0,1fr)!important}
+body:not(.ub-guest) .ub-lang{display:none!important}
+.ub-lang{display:inline-flex;align-items:center;border:1px solid var(--line,#e2e8f0);border-radius:999px;padding:6px 14px;background:var(--surface,#fff);font:inherit;font-weight:700;cursor:pointer;color:var(--ds-primary,#17347e);white-space:nowrap}.ub-lang:hover{border-color:var(--ds-primary,#17347e)}
+.login-head>span.login-emb{width:56px;height:56px;border-radius:50%!important;overflow:hidden;background:#fff!important;border:1px solid var(--ds-line,#e2e8f0)!important;box-shadow:0 2px 8px rgba(15,23,42,.08)!important;display:grid;place-items:center;margin:0 auto 2px}
+.login-head>span.login-emb img{width:48px;height:48px;object-fit:contain;display:block}
+body.lang-en{direction:ltr}body.lang-en .login-card,body.lang-en .ubar,body.lang-en .masthead,body.lang-en footer.ft,body.lang-en .modal{direction:ltr;text-align:start}`;
+  document.head.appendChild(st); })();
+function langPick(){ try{ return localStorage.getItem("siteLang")==="en"?"en":"ar"; }catch(e){ return "ar"; } }
+function langOn0(){ return langPick()==="en"&&!ubSigned(); }
+function langToggle(){ try{ localStorage.setItem("siteLang",langPick()==="en"?"ar":"en"); }catch(e){} location.reload(); }
+function langNorm(t){ return String(t==null?"":t).replace(/\s+/g," ").trim(); }
+let LANG_EN=null;
+function langDict(){ if(LANG_EN) return LANG_EN; const D={
+  /* header and bar */
+  "أهلاً بك في المرحلة المتوسطة":"Welcome to the Intermediate Stage",
+  "شعار مدارس الأندلس الأهلية":"Al-Andalus Private Schools logo",
+  "مدارس الأندلس الأهلية":"Al-Andalus Private Schools",
+  /* the sign-in page */
+  "الدخول إلى المنصة":"Sign in to the platform",
+  "ولي أمر / طالب":"Parent / Student",
+  "معلم / إدارة":"Teacher / Staff",
+  "يدخل ولي الأمر والطالب":"Parents and students sign in",
+  "برقم هوية الطالب فقط":"with the student's ID number only",
+  "، كما هو مسجّل لدى المدرسة.":", as registered with the school.",
+  "رقم هوية الطالب":"Student ID number",
+  "10 أرقام":"10 digits",
+  "تذكرني على هذا الجهاز":"Remember me on this device",
+  "دخول":"Sign in",
+  "جارٍ التحقق…":"Checking…",
+  "رقم الهوية غير مسجّل؟":"ID number not registered?",
+  "تواصل مع إدارة المدرسة":"Contact the school administration",
+  "لإضافته.":"to add it.",
+  "مدير المنصة؟":"Platform administrator?",
+  "دخول الإدارة":"Administration sign-in",
+  "للمعلمين والإدارة: رقم الجوال المسجّل ورمز الدخول الذي أرسلته الإدارة.":"For teachers and staff: your registered mobile number and the sign-in code sent by the administration.",
+  "رقم الجوال":"Mobile number",
+  "رمز الدخول":"Sign-in code",
+  "نسيت رمز الدخول؟ اطلب رمزًا جديدًا من الإدارة":"Forgot your code? Request a new one from the administration",
+  "انتهت جلسة دخولك على هذا الجهاز أو تغيّر الحساب المستخدم فيه. سجّل الدخول مرة أخرى.":"Your session on this device has ended, or the account changed. Please sign in again.",
+  "أهلاً بك في المنصة":"Welcome to the platform",
+  /* sign-in messages */
+  "رقم الهوية 10 أرقام ويبدأ بـ 1 أو 2.":"The ID number is 10 digits and starts with 1 or 2.",
+  "اكتب آخر 4 أرقام من جوال ولي الأمر المسجّل في المدرسة لإكمال الدخول.":"Enter the last 4 digits of the parent's mobile number registered with the school to finish signing in.",
+  "للتحقق: اكتب آخر 4 أرقام من جوال ولي الأمر المسجّل في المدرسة":"To verify: enter the last 4 digits of the parent's mobile number registered with the school",
+  "رقم الهوية أو آخر 4 أرقام من الجوال غير صحيح.":"The ID number or the last 4 digits of the mobile number are incorrect.",
+  "لا يوجد جوال مسجّل لهذا الطالب في المدرسة. انتظر 15 دقيقة ثم أعد المحاولة، أو تواصل مع إدارة المدرسة.":"No mobile number is registered for this student. Wait 15 minutes and try again, or contact the school administration.",
+  "محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.":"Too many attempts. Please wait a little and try again.",
+  "رقم الهوية غير مسجّل في المنصة. تأكد من الرقم أو تواصل مع إدارة المدرسة لتسجيله.":"This ID number isn't registered on the platform. Check the number, or contact the school administration to register it.",
+  "تعذّر الاتصال بالمنصة الآن. أعد المحاولة لاحقاً.":"Can't reach the platform right now. Please try again later.",
+  "اكتب رقم الجوال بصيغة 05xxxxxxxx.":"Enter the mobile number as 05xxxxxxxx.",
+  "رمز الدخول أرقام فقط (من 4 إلى 10 أرقام).":"The sign-in code is digits only (4 to 10 digits).",
+  "أولياء الأمور والطلاب يدخلون":"Parents and students sign in",
+  "من تبويب «ولي أمر / طالب».":"from the “Parent / Student” tab.",
+  "لا يوجد اتصال بالإنترنت. أعد المحاولة.":"No internet connection. Please try again.",
+  "تعذّر تأكيد حسابك من الخادم. ربما غيّرت الإدارة رمز الدخول أو أوقفت الحساب – اطلب رمزاً جديداً من «نسيت رمز الدخول؟».":"Your account couldn't be confirmed. The administration may have changed your code or suspended the account. Request a new code from “Forgot your code?”.",
+  "رقم الجوال أو رمز الدخول غير صحيح، أو الحساب موقوف. استخدم «نسيت رمز الدخول؟» لطلب رمز جديد.":"Incorrect mobile number or sign-in code, or the account is suspended. Use “Forgot your code?” to request a new one.",
+  /* forgotten code */
+  "استعادة رمز الدخول":"Recover your sign-in code",
+  "إغلاق":"Close",
+  "اكتب رقم الجوال المسجّل. تصل الطلب للإدارة، وتُرسل لك رمز الدخول عبر واتساب على الرقم المسجّل نفسه فقط.":"Enter your registered mobile number. The request goes to the administration, and your code is sent by WhatsApp to that registered number only.",
+  "إرسال الطلب":"Send request",
+  "وصل طلبك للإدارة. بعد موافقتها يصلك رمز جديد عبر واتساب على رقمك المسجّل فقط.":"Your request reached the administration. Once approved, a new code is sent by WhatsApp to your registered number only.",
+  "تعذّر إرسال الطلب الآن. أعد المحاولة بعد قليل.":"The request couldn't be sent right now. Please try again shortly.",
+  /* the administration's sign-in page */
+  "إيقاف حركة الشعار":"Stop the logo animation",
+  "تشغيل حركة الشعار":"Play the logo animation",
+  "بوابة الإدارة متاحة لمسؤولي المنصة فقط.":"The administration portal is for platform administrators only.",
+  "جارٍ التحقق من الصلاحيات…":"Checking permissions…",
+  "تسجيل الدخول لبوابة الإدارة":"Administration portal sign-in",
+  "أدخل رقم جوالك المسجّل، ورمز الدخول هو رقم جوالك نفسه.":"Enter your registered mobile number; the sign-in code is your mobile number itself.",
+  "أدخل رقم الهوية والرقم السري.":"Enter your ID number and password.",
+  "رقم جوالك":"Your mobile number",
+  "رقم الهوية":"ID number",
+  "الرقم السري":"Password",
+  "رقم الجوال أو رمز الدخول غير صحيح، أو الرقم غير مسجّل في بوابة الإدارة.":"Incorrect mobile number or sign-in code, or the number isn't registered in the administration portal.",
+  "رقم الهوية أو الرقم السري غير صحيح.":"Incorrect ID number or password.",
+  /* installing the app */
+  "تطبيق «المرحلة المتوسطة»":"The “Intermediate Stage” app",
+  "أيقونة على جوالك يدخل منها المعلم والطالب وولي الأمر ومدير المنصة مباشرة":"An icon on your phone for teachers, students, parents and administrators to sign in directly",
+  "تثبيت":"Install",
+  "تثبيت تطبيق «المرحلة المتوسطة»":"Install the “Intermediate Stage” app",
+  "التطبيق هو المنصة نفسها بأيقونة مستقلة، بلا متجر ولا تحديثات يدوية، ويعمل على الجوال والآيباد والكمبيوتر.":"The app is the platform itself with its own icon: no store and no manual updates. It works on phones, iPads and computers.",
+  "افتح المنصة في متصفح":"Open the platform in",
+  "افتح المنصة في":"Open the platform in",
+  "(ليس داخل واتساب أو غيره).":"(not inside WhatsApp or another app).",
+  "اضغط زر":"Tap the",
+  "المشاركة":"Share",
+  "⬆️ أسفل الشاشة.":"button ⬆️ at the bottom of the screen.",
+  "اختر":"Choose",
+  "«إضافة إلى الشاشة الرئيسية»":"“Add to Home Screen”",
+  "ثم":"then",
+  "«إضافة»":"“Add”",
+  "ستظهر أيقونة":"The",
+  "«المرحلة المتوسطة»":"“Intermediate Stage”",
+  "على شاشتك.":"icon will appear on your screen.",
+  "بين تطبيقاتك.":"icon will appear among your apps.",
+  "اضغط القائمة ⋮ أعلى الشاشة.":"Tap the ⋮ menu at the top of the screen.",
+  "«تثبيت التطبيق»":"“Install app”",
+  "أو":"or",
+  "اضغط أيقونة التثبيت ⊕ في شريط العنوان، أو القائمة ←":"Click the install icon ⊕ in the address bar, or the menu →",
+  "«تثبيت المرحلة المتوسطة»":"“Install Intermediate Stage”",
+  "سيفتح التطبيق في نافذة مستقلة وتظهر أيقونته على سطح المكتب.":"The app opens in its own window and its icon appears on the desktop."
+  }; LANG_EN=new Map(Object.entries(D).map(([k,v])=>[langNorm(k),v])); return LANG_EN; }
+/* words of the school's own texts (the administration can edit them), used in the header, the footer and the tab title */
+function langPhrases(){ return [["مدارس الأندلس الأهلية","Al-Andalus Private Schools"],["المراكز التنافسية","Competitive Centers"],["المرحلة المتوسطة","Intermediate Stage"],["حي الزهراء","Al-Zahraa District"],["للتواصل:","Contact:"],["بنين","Boys"],["بنات","Girls"]]; }
+function langTr(s,ph){ const k=langNorm(s); if(!k||!/[\u0600-\u06FF]/.test(k)) return null; const D=langDict(); let v=D.get(k);
+  if(v==null){ const m=k.match(/^([^\p{L}\p{N}«(]+)(.+)$/u); if(m&&D.has(langNorm(m[2]))) v=m[1]+D.get(langNorm(m[2])); }
+  if(v==null&&ph){ let x=k, hit=false; for(const [a,b] of langPhrases()) if(x.includes(a)){ x=x.split(a).join(b); hit=true; } if(hit) v=x; }
+  if(v==null) return null; return s.match(/^\s*/)[0]+v+s.match(/\s*$/)[0]; }
+/* a message the page builds itself (e.g. a prompt): English when the visitor chose English */
+function langT(ar){ try{ if(!langOn0()) return ar; return langDict().get(langNorm(ar))||ar; }catch(e){ return ar; } }
+let langObs=null; const langOrig=new Map(), langAttr=new Map(); let langTitle0=null;
+const LANG_ATTRS=["placeholder","title","aria-label","alt"];
+function langNode(n){ const p=n.parentElement; if(!p||p.closest("script,style,textarea,[contenteditable=true],[data-nolang]")) return; const v=langTr(n.nodeValue,!!p.closest("header.masthead,footer.ft")); if(v!=null&&v!==n.nodeValue){ if(!langOrig.has(n)) langOrig.set(n,n.nodeValue); n.nodeValue=v; } }
+function langEl(el){ if(!el||el.nodeType!==1||el.closest("script,style,[data-nolang]")) return; LANG_ATTRS.forEach(a=>{ const o=el.getAttribute(a); if(!o) return; const v=langTr(o,a==="alt"); if(v!=null&&v!==o){ const m=langAttr.get(el)||{}; if(!(a in m)) m[a]=o; langAttr.set(el,m); el.setAttribute(a,v); } }); }
+function langWalk(root){ if(!root) return; if(root.nodeType===3){ langNode(root); return; } if(root.nodeType!==1&&root.nodeType!==9) return;
+  const tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); const L=[]; while(tw.nextNode()) L.push(tw.currentNode); L.forEach(langNode);
+  if(root.nodeType===1) langEl(root); (root.querySelectorAll?root.querySelectorAll("[placeholder],[title],[aria-label],img[alt]"):[]).forEach(langEl); }
+function langTitleFix(){ const v=langTr(document.title,true); if(v&&v!==document.title){ if(langTitle0==null) langTitle0=document.title; document.title=v; } }
+function langStart(){ document.documentElement.lang="en"; document.documentElement.dir="ltr"; document.body.classList.add("lang-en"); langWalk(document.body); langTitleFix();
+  langObs=new MutationObserver(ms=>{ for(const m of ms){ if(m.type==="childList") m.addedNodes.forEach(langWalk); else if(m.type==="characterData") langNode(m.target); else if(m.type==="attributes") langEl(m.target); } });
+  langObs.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:LANG_ATTRS});
+  const t=document.querySelector("title"); if(t) langObs.observe(t,{subtree:true,childList:true,characterData:true}); }
+function langStop(){ if(langObs){ langObs.disconnect(); langObs=null; } langOrig.forEach((v,n)=>{ if(n.isConnected) n.nodeValue=v; }); langOrig.clear();
+  langAttr.forEach((m,el)=>{ if(el.isConnected) Object.entries(m).forEach(([a,v])=>el.setAttribute(a,v)); }); langAttr.clear(); if(langTitle0!=null){ document.title=langTitle0; langTitle0=null; }
+  document.documentElement.lang="ar"; document.documentElement.dir="rtl"; document.body.classList.remove("lang-en"); }
+/* the switch follows the visitor's choice; it stops (and the page is Arabic again) as soon as someone signs in */
+function langSync(){ const on=langOn0(); if(on&&!langObs) langStart(); else if(!on&&langObs) langStop(); }
 let ubLast="";
+/* signed in = any account on this device (administration, staff, parent/student). Everyone else is a visitor. */
+function ubSigned(){ const au=ubAuth(); return !!(S.admin||(S.session&&(S.session.profiles||[]).length)||ubTokId()||au||(()=>{ try{ return !!(typeof window.platStaff==="function"&&window.platStaff()); }catch(e){ return false; } })()); }
+/* a visitor sees no menu, no assistant, no alerts and no account photo: only the sign-in page and the language switch */
+function ubGuestMark(signed){ const g=!signed; if(document.body.classList.contains("ub-guest")!==g){ document.body.classList.toggle("ub-guest",g); if(g) document.body.classList.remove("side-open"); const d=document.getElementById("aiDrawer"); if(g&&d) d.remove(); }
+  langSync(); }
 function ubRefresh(force){
   const d=new Date(); const ck=document.getElementById("ubClock"); if(!ck) return;
-  ck.textContent=d.toLocaleTimeString("ar-SA-u-nu-latn",{hour:"2-digit",minute:"2-digit"}); document.getElementById("ubDate").textContent=d.toLocaleDateString("ar-SA-u-ca-gregory-nu-latn",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  const nm=ubName(), ph=ubPhoto(), al=ubAlerts(), au=ubAuth(), signed=!!(S.admin||(S.session&&(S.session.profiles||[]).length)||ubTokId()||au||(()=>{ try{ return !!(typeof window.platStaff==="function"&&window.platStaff()); }catch(e){ return false; } })()); const P=S.ubProf||{};
+  const en=langOn0(); ck.textContent=d.toLocaleTimeString(en?"en-GB":"ar-SA-u-nu-latn",{hour:"2-digit",minute:"2-digit"}); document.getElementById("ubDate").textContent=d.toLocaleDateString(en?"en-GB":"ar-SA-u-ca-gregory-nu-latn",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  const nm=ubName(), ph=ubPhoto(), al=ubAlerts(), au=ubAuth(), signed=ubSigned(); const P=S.ubProf||{};
+  ubGuestMark(signed);
   const role=P.role||(S.admin?"مدير المنصة":au?({staff:"منسوب المدرسة",sup:"قيادة مدرسية",fam:"ولي أمر / طالب",admin:"مدير المنصة"}[au.r]||"حسابي"):signed?"حسابي":""); const nick=P.nick||"";
   const sig=[nm,ph,al.n,al.href,signed,role,nick,aiName()].join("|"); if(!force&&sig===ubLast) return; ubLast=sig;
   const aiB=document.getElementById("ubAI"); if(aiB) aiB.title=aiName()+" — اسأل عن أي شيء في المنصة";
@@ -12307,7 +12450,7 @@ function aiLocal(q){ const n=arNorm(q); return AI_PAGES.filter(([,t,k])=>arNorm(
 /* a photo is reduced to 1568 px (what the model reads) before it is sent */
 const aiShrink=f=>new Promise((res,rej)=>{ const im=new Image(), u=URL.createObjectURL(f); im.onload=()=>{ const k=Math.min(1,1568/Math.max(im.width,im.height)); const c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
   c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); const d=c.toDataURL("image/jpeg",.85); res({type:"image/jpeg",data:d.split(",")[1],url:d}); }; im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("img")); }; im.src=u; });
-function aiOpen(seed){ let m=document.getElementById("aiDrawer"); if(m){ m.remove(); return; } S.aiHist=S.aiHist||[];
+function aiOpen(seed){ if(!ubSigned()){ const d=document.getElementById("aiDrawer"); if(d) d.remove(); try{ sessionStorage.setItem("afterLogin",location.hash||"#home"); }catch(e){} location.hash="#login"; return; } let m=document.getElementById("aiDrawer"); if(m){ m.remove(); return; } S.aiHist=S.aiHist||[];
   m=document.createElement("div"); m.id="aiDrawer"; m.className="ai-dr"+(S.aiWide?" wide":""); m.setAttribute("role","dialog"); m.setAttribute("aria-label",aiOwner()?"بوبو، المساعد الذكي":"المساعد الذكي");
   m.innerHTML=`<div class="ai-hd">${aiOwner()?`<img class="ai-ava" src="data:image/jpeg;base64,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" alt="بوبو جالس على الكمبيوتر">`:""}<b>${aiName()}</b><span class="small" id="aiEng">${S.aiEng==="claude"?"يعمل بنموذج Claude":"يجيب وفق صلاحياتك"}</span><button class="btn sm ghost" id="aiVoice" aria-label="تشغيل الرد الصوتي" title="الرد الصوتي">🔇</button><button class="btn sm ghost" id="aiW" aria-label="توسيع النافذة" title="توسيع">⤢</button><button class="btn sm ghost" id="aiX" aria-label="إغلاق">✕</button></div><div class="ai-body" id="aiBody" aria-live="polite"></div>
     <div class="ai-sug" id="aiSugs">${S.aiHist.length?"":(AI_SUG[aiRole()]||[]).map(x=>`<button class="chip sm" data-aisg>${esc(x)}</button>`).join("")}</div>
