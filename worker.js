@@ -1649,12 +1649,21 @@ async function handleWrite(req, env, ctx) {
   if (segs(id)[0] === "cvisit" && data && data.evals && typeof data.evals === "object" && Object.keys(data.evals).length) Object.assign(data, cvUnify(data));
   else if (segs(id)[0] === "cvisit" && data && data.report) data.report = cvCardFix(data.report);
   if (segs(id)[0] === "fammsg" && u.level < LV.admin) {
+    /* only a signed-in parent writes a family message (طلب الأستاذ محمد): who sent it, the children and the phone the school's reply
+       is pushed to are taken from the parent's sign-in on the server, never from what the page sends */
+    if (!u.fam || !(u.tok && u.tok.id)) return bad("login", 403);
     const old = (await getDoc(env, id)) || {}; const ot = Array.isArray(old.thread) ? old.thread : []; const nt = Array.isArray(data && data.thread) ? data.thread : [];
     const seen = new Set(ot.map(m => JSON.stringify(m)));
     const newOnes = nt.filter(m => !seen.has(JSON.stringify(m)));
     if (newOnes.length > 5 || newOnes.some(m => !m || m.from !== "fam" || m.by || m.byPid || String(m.text || "").length > 1500)) return bad("forbidden", 403);
     data.thread = [...ot, ...newOnes.map(m => ({ from: "fam", to: String(m.to || ""), toName: String(m.toName || ""), about: String(m.about || ""), text: String(m.text || ""), at: new Date().toISOString() }))].slice(-200);
     for (const f of ["deleted", "deletedAt", "deletedBy", "hiddenBy"]) { if (newOnes.length || old[f] === undefined) delete data[f]; else data[f] = old[f]; }
+    if (old.fid && old.fid !== u.tok.id) return bad("forbidden", 403);                       /* a thread stays with the family that started it */
+    const fam = await famOf(env, null, null, u.fam.sids || []);
+    const studs = (await sbRows(env, "id", fam.sids.map(x => "students/" + x), "id,data")).map(r => r.data || {});
+    let phone = ""; for (const ph of [old.phone, ...studs.flatMap(s => [s.phone, s.phone2])]) { if (ph && /^9665\d{8}$/.test(intlPhone(ph)) && (await famKey(ph)) === u.tok.id) { phone = intlPhone(ph); break; } }
+    const acct = (await sbRows(env, "col", ["accts"], "id,data")).map(r => r.data || {}).find(a => a.status === "active" && a.name && (a.studentIds || []).some(x => fam.sids.includes(x)) && phone && intlPhone(a.phone) === phone);
+    Object.assign(data, { fid: u.tok.id, phone, kids: fam.kids.map(k => ({ name: k.name, sec: k.sec })), name: (acct && acct.name) || "ولي أمر " + fam.kids.map(k => String(k.name || "").split(/\s+/)[0]).filter(Boolean).join(" و") });
   }
   /* identical content (key order and the "updatedAt" stamp ignored) → nothing is written: the document keeps its version,
      so no open page has to download it again (the database stores objects with its own key order) */
