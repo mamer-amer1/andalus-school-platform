@@ -1664,16 +1664,17 @@ async function handleWrite(req, env, ctx) {
 
 
 /* حماية الدخول من التخمين: عدّاد محاولات فاشلة محفوظ في قاعدة البيانات (يعمل عبر كل خوادم Cloudflare،
-   لا في ذاكرة خادم واحد). لكل عنوان IP ولكل هدف (رقم جوال أو رقم هوية) حدّ مستقل خلال 15 دقيقة. */
-const AUTH_WIN = 15 * 60e3, AUTH_IP_MAX = 40, AUTH_TGT_MAX = 8;
+   لا في ذاكرة خادم واحد). لكل هدف (رقم جوال، أو عنوان الإنترنت لمن لا جوال له) 3 محاولات خاطئة خلال 15 دقيقة، ولكل عنوان IP سقف عام 40. */
+const AUTH_WIN = 15 * 60e3, AUTH_IP_MAX = 40, AUTH_TGT_MAX = 3;   /* 3 محاولات خاطئة ثم إيقاف 15 دقيقة (طلب الأستاذ محمد) */
 async function authKeys(req, tgt) { const ip = req.headers.get("cf-connecting-ip") || "x"; return { ipk: "au_ip_" + await scHash(ip), tk: tgt ? "au_t_" + await scHash(String(tgt)) : "" }; }
-async function authBlocked(env, k) { try { if (await scLimit(env, k.ipk, AUTH_IP_MAX, AUTH_WIN, false)) return true; if (k.tk && await scLimit(env, k.tk, AUTH_TGT_MAX, AUTH_WIN, false)) return true; } catch (e) { } return false; }
-async function authFailed(env, k) { try { await scLimit(env, k.ipk, AUTH_IP_MAX, AUTH_WIN, true); if (k.tk) await scLimit(env, k.tk, AUTH_TGT_MAX, AUTH_WIN, true); } catch (e) { } }
+async function authBlocked(env, k) { try { if (await scLimit(env, k.ipk, AUTH_IP_MAX, AUTH_WIN, false)) return true; if (k.tk && await scLimit(env, k.tk, k.max || AUTH_TGT_MAX, AUTH_WIN, false)) return true; } catch (e) { } return false; }
+async function authFailed(env, k) { try { await scLimit(env, k.ipk, AUTH_IP_MAX, AUTH_WIN, true); if (k.tk) await scLimit(env, k.tk, k.max || AUTH_TGT_MAX, AUTH_WIN, true); } catch (e) { } }
 async function handleLogin(req, env) {
   const b = await req.json().catch(() => ({}));
   const pw = normDigits(b.password || "").trim();
   await new Promise(r => setTimeout(r, 400));             // slows down password guessing
-  const ak = await authKeys(req, "login"); if (await authBlocked(env, ak)) return bad("too many", 429);
+  /* counted per admin phone when one is sent, otherwise per internet address: one person's wrong tries never lock the others out */
+  const lph = intlPhone(b.phone || ""), ak = await authKeys(req, "login|" + (/^9665\d{8}$/.test(lph) ? lph : "ip|" + (req.headers.get("cf-connecting-ip") || "x"))); if (await authBlocked(env, ak)) return bad("too many", 429);
   if (env.ADMIN_PASSWORD && sameSecret(pw, env.ADMIN_PASSWORD)) {
     const auth = await getDoc(env, "secure/auth");
     const users = auth && auth.kind === "phone" && Array.isArray(auth.users) ? auth.users : [];
@@ -1936,18 +1937,21 @@ async function famByNid(env, nid) {
   const [studs, accts] = await Promise.all([sbRows(env, "col", ["students"], "id,data"), sbRows(env, "col", ["accts"], "id,data")]);
   const S = studs.map(r => ({ ...(r.data || {}), id: r.id.split("/").pop() }));
   const s = S.find(x => normDigits(x.nid || "").replace(/\D/g, "") === nid);
-  let ph = "";
+  let ph = ""; const phs = [];
   if (s) {
     ph = intlPhone(s.phone) || intlPhone(s.phone2) || "";
+    phs.push(intlPhone(s.phone), intlPhone(s.phone2));
+    for (const a of accts.map(r => r.data || {})) if (a.status === "active" && (a.studentIds || []).includes(s.id) && intlPhone(a.phone)) phs.push(intlPhone(a.phone));
     if (!ph) { const a = accts.map(r => r.data || {}).find(a => a.status === "active" && (a.studentIds || []).includes(s.id) && intlPhone(a.phone)); if (a) ph = intlPhone(a.phone); }
   } else {
     /* a student known only from a registration request */
     const reqs = await sbRows(env, "col", ["requests"], "id,data").catch(() => []);
     const r = reqs.map(x => x.data || {}).find(x => normDigits(x.nid || "").replace(/\D/g, "") === nid && x.status !== "مرفوض");
-    if (r) ph = intlPhone(r.phone) || "";
+    if (r) { ph = intlPhone(r.phone) || ""; phs.push(ph); }
   }
-  if (ph && /^9665\d{8}$/.test(ph)) { const fam = await famOf(env, ph, nid); if (fam.sids.length) return { fam, ph }; }
-  if (s) return { fam: { sids: [s.id], secs: [secOf(s)].filter(Boolean), kids: [{ id: s.id, name: s.name || "", grade: s.grade || "", cls: s.cls || "", sec: secOf(s) }] }, ph };
+  const last4 = [...new Set(phs.filter(x => /^\d{8,}$/.test(x || "")).map(x => x.slice(-4)))];
+  if (ph && /^9665\d{8}$/.test(ph)) { const fam = await famOf(env, ph, nid); if (fam.sids.length) return { fam, ph, last4 }; }
+  if (s) return { fam: { sids: [s.id], secs: [secOf(s)].filter(Boolean), kids: [{ id: s.id, name: s.name || "", grade: s.grade || "", cls: s.cls || "", sec: secOf(s) }] }, ph, last4 };
   return null;
 }
 async function handleFam(req, env) {
@@ -1957,10 +1961,21 @@ async function handleFam(req, env) {
   await new Promise(r => setTimeout(r, 300 + Math.min(tries, 10) * 200));
   if (tries >= 12) return bad("too many", 429);
   const nid = normDigits(b.nid || "").replace(/\D/g, "");
-  const ak = await authKeys(req, ""); if (await authBlocked(env, ak)) return bad("too many", 429);
-  if (!nidOk(nid)) { famThrottle(ip, true); await authFailed(env, ak); return bad("use nid", 401); }     // phone + code is no longer accepted for families
+  /* طلب الأستاذ محمد: الدخول برقم الهوية وحده كالمعتاد، وبعد 3 محاولات خاطئة من الجهاز نفسه (العنوان نفسه) خلال 15 دقيقة
+     يُطلب معه آخر 4 أرقام من جوال ولي الأمر المسجّل في المدرسة. خطأ هذه الأرقام 3 مرات يوقف الدخول من هذا العنوان 15 دقيقة. */
+  const ak = await authKeys(req, "fam|" + ip), pk = await authKeys(req, "famph|" + ip);
+  if (await authBlocked(env, pk)) return bad("too many", 429);
+  let needPh = false; try { needPh = await scLimit(env, ak.tk, AUTH_TGT_MAX, AUTH_WIN, false); } catch (e) { }
+  if (await authBlocked(env, { ipk: ak.ipk })) return bad("too many", 429);
+  const ph4 = normDigits(b.ph4 || "").replace(/\D/g, "");
+  if (needPh && !/^\d{4}$/.test(ph4)) return bad("ph4", 401);
+  if (!nidOk(nid)) { famThrottle(ip, true); await authFailed(env, needPh ? pk : ak); return bad("use nid", 401); }     // phone + code is no longer accepted for families
   const hit = await famByNid(env, nid);
-  if (!hit || !hit.fam.sids.length) { famThrottle(ip, true); await authFailed(env, ak); return bad("not found", 401); }
+  if (!hit || !hit.fam.sids.length) { famThrottle(ip, true); await authFailed(env, needPh ? pk : ak); return bad(needPh ? "ph4bad" : "not found", 401); }
+  if (needPh) {
+    if (!hit.last4.length) return bad("nophone", 429);                               /* no phone on file: wait out the 15 minutes, or ask the school */
+    if (!hit.last4.includes(ph4)) { famThrottle(ip, true); await authFailed(env, pk); return bad("ph4bad", 401); }
+  }
   const fam = hit.fam;
   const id = "f_" + (await sha256hex(hit.ph ? "fam|" + hit.ph : "fam|nid|" + nid)).slice(0, 24);   // same id as before for families with a phone (keeps their notifications and messages)
   const token = await makeToken(env, { r: "fam", n: fam.kids.map(k => k.name.split(/\s+/)[0]).join(" و"), id, sids: fam.sids, secs: fam.secs, exp: Date.now() + 30 * 864e5 });

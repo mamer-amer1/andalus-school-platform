@@ -430,11 +430,11 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
   window.andalusAuth = () => { if(!TOKEN) return { role:"" }; try{ const p = JSON.parse(decodeURIComponent(escape(atob(TOKEN.split(".")[0].replace(/-/g,"+").replace(/_/g,"/"))))); if(!(p && p.exp > Date.now())) return { role:"", expired:true }; return { role:ROLE, r:p.r, n:p.n || "", ss:p.ss ? 1 : 0 }; }catch(e){ return { role:"" }; } };
   /* parents / students: a family pass from the server, limited to their own children's classes */
   /* families: the student's national ID only (the server finds the student and the family) */
-  window.andalusFamLogin = async (nid) => {
+  window.andalusFamLogin = async (nid, ph4) => {
     if(isAdmin() || ROLE === "staff") return { ok:true, staff:true };
-    try{ const j = await api("/api/fam", { nid: String(nid||"") });
+    try{ const j = await api("/api/fam", ph4 ? { nid: String(nid||""), ph4: String(ph4) } : { nid: String(nid||"") });
       TOKEN = j.token; ROLE = "fam"; LS.set("andalusTok", TOKEN); LS.set("andalusRole", ROLE); LS.set("andalusFam", JSON.stringify(j.kids||[]));
-      notify(); try{ window.dispatchEvent(new Event("andalusfam")); }catch(e){} return { ok:true, kids:j.kids||[] }; }catch(e){ return { ok:false, status:e.status }; } };
+      notify(); try{ window.dispatchEvent(new Event("andalusfam")); }catch(e){} return { ok:true, kids:j.kids||[] }; }catch(e){ return { ok:false, status:e.status, err:e.message }; } };
   window.andalusHasFam = () => (!!TOKEN && (ROLE === "fam" || ROLE === "staff" || ROLE === "admin"));
   window.andalusFamKids = () => { try{ return JSON.parse(LS.get("andalusFam")||"[]"); }catch(e){ return []; } };
   window.andalusDropFam = () => { if(ROLE === "fam"){ TOKEN = ""; ROLE = ""; LS.del("andalusTok"); LS.del("andalusRole"); LS.del("andalusFam"); notify(); } };
@@ -464,7 +464,7 @@ html[data-motion="off"] .al84>.r,html[data-motion="off"] .herocard::after{animat
         location.reload();
       }catch(err){
         msg.textContent = err.message === "phone" ? "رقم الجوال غير مسجّل ضمن مستخدمي بوابة الإدارة." :
-          err.message === "password" ? "كلمة المرور غير صحيحة." : "تعذّر الدخول: " + err.message;
+          err.message === "password" ? "كلمة المرور غير صحيحة." : err.message === "too many" ? "3 محاولات خاطئة: توقف الدخول من هذا الجهاز 15 دقيقة، ثم أعد المحاولة." : "تعذّر الدخول: " + err.message;
       }
     };
     setTimeout(() => ov.querySelector("#anxPh").focus(), 30);
@@ -9347,14 +9347,17 @@ async function famNidTry(nid,rem){ nid=normNid(nid); if(!validNid(nid)) return {
   let found=[], L=null; try{ const d=await S.db.doc("site/logins").get(); L=d.exists?d.data():null;
     if(L&&L.n){ const k=await nidBucket(nid,L.pepper); for(const en of (L.n[k]||[])){ const p=await unseal(nidSecret(nid),en,L.it||PBK_IT); if(p) found.push(p); } } }catch(e){}
   /* the server decides: the ID must belong to a student registered in the platform */
-  const r=window.andalusFamLogin?await window.andalusFamLogin(nid):null; if(!r||!r.ok) return {ok:false,why:r&&r.status===429?"busy":"nf"};
+  let r=window.andalusFamLogin?await window.andalusFamLogin(nid):null;
+  /* after 3 wrong tries the server also asks for the last 4 digits of the parent's phone registered at the school */
+  if(r&&!r.ok&&r.err==="ph4"){ const v=normNid(prompt("للتحقق: اكتب آخر 4 أرقام من جوال ولي الأمر المسجّل في المدرسة")||""); if(!/^\d{4}$/.test(v)) return {ok:false,why:"ph4"}; r=await window.andalusFamLogin(nid,v); }
+  if(!r||!r.ok) return {ok:false,why:r&&["ph4bad","nophone"].includes(r.err)?r.err:r&&r.status===429?"busy":"nf"};
   found=[...new Map(found.filter(p=>p.role==="student"||p.role==="parent").map(p=>[JSON.stringify((p.students||[]).map(x=>x.name)),p])).values()];
   if(!found.length) found=[{role:"student",phone:"",students:(r.kids||[]).map(k=>({name:k.name,grade:k.grade,cls:k.cls,comps:[]}))}];
   S.session={phone:found[0].phone||"",nid,updatedAt:(L&&L.updatedAt)||"",profiles:found}; const raw=JSON.stringify(S.session);
   try{ sessionStorage.setItem("acct",raw); if(rem) localStorage.setItem("acct",raw); else localStorage.removeItem("acct"); sessionStorage.removeItem("useL"); sessionStorage.removeItem("uc"); sessionStorage.removeItem("gaK"); }catch(e){}
   const st=found.find(p=>p.role==="student"); if(st&&st.students&&st.students[0]&&!(S.trainee&&S.trainee.name)){ S.trainee={name:st.students[0].name,grade:st.students[0].grade}; try{ localStorage.setItem("trainee",JSON.stringify(S.trainee)); }catch(e){} }
   return {ok:true}; }
-const famNidMsg=why=>why==="format"?"رقم الهوية 10 أرقام ويبدأ بـ 1 أو 2.":why==="busy"?"محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.":"رقم الهوية غير مسجّل في المنصة. تأكد من الرقم أو تواصل مع إدارة المدرسة لتسجيله.";
+const famNidMsg=why=>why==="format"?"رقم الهوية 10 أرقام ويبدأ بـ 1 أو 2.":why==="ph4"?"اكتب آخر 4 أرقام من جوال ولي الأمر المسجّل في المدرسة لإكمال الدخول.":why==="ph4bad"?"رقم الهوية أو آخر 4 أرقام من الجوال غير صحيح.":why==="nophone"?"لا يوجد جوال مسجّل لهذا الطالب في المدرسة. انتظر 15 دقيقة ثم أعد المحاولة، أو تواصل مع إدارة المدرسة.":why==="busy"?"محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.":"رقم الهوية غير مسجّل في المنصة. تأكد من الرقم أو تواصل مع إدارة المدرسة لتسجيله.";
 async function seal(secret,obj){
   const salt=crypto.getRandomValues(new Uint8Array(16)); const bits=await pbk(secret,salt,PBK_IT);
   const key=await crypto.subtle.importKey("raw",bits.slice(32),"AES-GCM",false,["encrypt"]); const iv=crypto.getRandomValues(new Uint8Array(12));
