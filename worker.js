@@ -911,14 +911,14 @@ const VIEWER_READ = [
   "ctlcfg", "ctlsched", "ctlcom", "ctlroute", "ctlcor", "ctltask", "ctllog", "ctlobs",
   "ctlenv", "ctlarc", "ctlhall", "ctldv", "ctlmeta", "ctlduty", "ctlcors", "ctlundo", "ctl_del",
   /* requests and messages awaiting reply, notification log */
-  "requests", "registrations", "acctreq", "fammsg", "pmsg", "pmcfg", "commap", "outbox", "ntflog", "ntfsrc",
+  "acctreq", "fammsg", "pmsg", "pmcfg", "commap", "outbox", "ntflog", "ntfsrc",
   /* grade-book / GA structure and plans (student rows excluded) */
   "gbcfg", "gbplan", "gbex", "gbhon", "gbarch", "gblog", "gbopen", "gbrem", "gbtn",
   "gacfg", "gat", "gap", "gaplan", "gar",
   /* chess public/operational state (private, finance, members, roles, backups denied below) */
   "chess"
 ];
-const VIEWER_DENY = ["secure", "students", "stubak", "stubakmeta", "accts", "accbak", "accbakmeta",
+const VIEWER_DENY = ["secure", "students", "requests", "registrations", "stubak", "stubakmeta", "accts", "accbak", "accbakmeta",
   "wpsec", "rwpsec", "ctlstu", "ctlusr", "ctlatt", "gastu", "gaent", "gaprog", "rlatt", "practice", "qzp",
   "gbb", "gbd", "gbpre", "gbbak", "intqcfg", "intqt", "intqreg", "uprof", "here", "famdir", "srv"];
 function viewerCanRead(path) {
@@ -955,7 +955,11 @@ async function subSupOf(env, u) {
   return u.subsup;
 }
 function ownFeed(path, u) { const s = segs(path); return s.length === 2 && !!(u.tok && u.tok.id) && s[1] === u.tok.id; }
+/* أرقام التواصل (صفحة التواصل، روابط مجموعات واتساب، ودليل الأسر بجوالات المعلمين) لا تظهر لأي زائر من خارج المنصة:
+   تُقرأ فقط لمن سجّل الدخول (ولي أمر أو معلم أو إدارة). طلب الأستاذ محمد، 26 ديسمبر 2026. */
+const SIGNED_ONLY = ["contacts", "groups", "famdir"];
 function canRead(path, u) {
+  if (SIGNED_ONLY.includes(top(path)) && u.level < LV.interact && !u.fam) return false;
   if (u.viewer && viewerCanRead(path)) return true;   /* متابع: فحص شامل للقراءة فقط */
   if (u.uxCols && u.uxCols.size && u.level < LV.admin && u.uxCols.has(top(path))) return false;   /* closed by the administration for this audience / user */
   const pv = privateUserPath(path, u.uid); if (pv) return pv === "own";
@@ -1607,7 +1611,8 @@ async function handleWrite(req, env, ctx) {
     return json({ ok: true, at: res.at });
   }
   const data = b.data;
-  if (data === undefined || JSON.stringify(data).length > 2_000_000) return bad("too large");
+  if (data === undefined || JSON.stringify(data).length > (u.level >= LV.interact ? 2_000_000 : u.fam ? 1_000_000 : 500_000)) return bad("too large");
+  if (u.level < LV.interact && !(await getDoc(env, id).catch(() => null)) && await visitorLimited(env, req, u, "newdoc", 300, 36e5)) return bad("too_many", 429);
   /* a family writing its own message thread may only ADD its own messages: it can never change, remove
      or invent a reply from the school (replies go through /api/fammsg/reply) */
   if (segs(id)[0] === "cvisit" && data && data.pub && data.status !== "cancelled" && !data.force) {
@@ -1644,12 +1649,21 @@ async function handleWrite(req, env, ctx) {
   if (segs(id)[0] === "cvisit" && data && data.evals && typeof data.evals === "object" && Object.keys(data.evals).length) Object.assign(data, cvUnify(data));
   else if (segs(id)[0] === "cvisit" && data && data.report) data.report = cvCardFix(data.report);
   if (segs(id)[0] === "fammsg" && u.level < LV.admin) {
+    /* only a signed-in parent writes a family message (طلب الأستاذ محمد): who sent it, the children and the phone the school's reply
+       is pushed to are taken from the parent's sign-in on the server, never from what the page sends */
+    if (!u.fam || !(u.tok && u.tok.id)) return bad("login", 403);
     const old = (await getDoc(env, id)) || {}; const ot = Array.isArray(old.thread) ? old.thread : []; const nt = Array.isArray(data && data.thread) ? data.thread : [];
     const seen = new Set(ot.map(m => JSON.stringify(m)));
     const newOnes = nt.filter(m => !seen.has(JSON.stringify(m)));
     if (newOnes.length > 5 || newOnes.some(m => !m || m.from !== "fam" || m.by || m.byPid || String(m.text || "").length > 1500)) return bad("forbidden", 403);
     data.thread = [...ot, ...newOnes.map(m => ({ from: "fam", to: String(m.to || ""), toName: String(m.toName || ""), about: String(m.about || ""), text: String(m.text || ""), at: new Date().toISOString() }))].slice(-200);
     for (const f of ["deleted", "deletedAt", "deletedBy", "hiddenBy"]) { if (newOnes.length || old[f] === undefined) delete data[f]; else data[f] = old[f]; }
+    if (old.fid && old.fid !== u.tok.id) return bad("forbidden", 403);                       /* a thread stays with the family that started it */
+    const fam = await famOf(env, null, null, u.fam.sids || []);
+    const studs = (await sbRows(env, "id", fam.sids.map(x => "students/" + x), "id,data")).map(r => r.data || {});
+    let phone = ""; for (const ph of [old.phone, ...studs.flatMap(s => [s.phone, s.phone2])]) { if (ph && /^9665\d{8}$/.test(intlPhone(ph)) && (await famKey(ph)) === u.tok.id) { phone = intlPhone(ph); break; } }
+    const acct = (await sbRows(env, "col", ["accts"], "id,data")).map(r => r.data || {}).find(a => a.status === "active" && a.name && (a.studentIds || []).some(x => fam.sids.includes(x)) && phone && intlPhone(a.phone) === phone);
+    Object.assign(data, { fid: u.tok.id, phone, kids: fam.kids.map(k => ({ name: k.name, sec: k.sec })), name: (acct && acct.name) || "ولي أمر " + fam.kids.map(k => String(k.name || "").split(/\s+/)[0]).filter(Boolean).join(" و") });
   }
   /* identical content (key order and the "updatedAt" stamp ignored) → nothing is written: the document keeps its version,
      so no open page has to download it again (the database stores objects with its own key order) */
@@ -1662,20 +1676,29 @@ async function handleWrite(req, env, ctx) {
   return json({ ok: true });
 }
 
+
+/* حماية الدخول من التخمين: عدّاد محاولات فاشلة محفوظ في قاعدة البيانات (يعمل عبر كل خوادم Cloudflare،
+   لا في ذاكرة خادم واحد). لكل هدف (رقم جوال، أو عنوان الإنترنت لمن لا جوال له) 3 محاولات خاطئة خلال 15 دقيقة، ولكل عنوان IP سقف عام 40. */
+const AUTH_WIN = 15 * 60e3, AUTH_IP_MAX = 40, AUTH_TGT_MAX = 3;   /* 3 محاولات خاطئة ثم إيقاف 15 دقيقة (طلب الأستاذ محمد) */
+async function authKeys(req, tgt) { const ip = req.headers.get("cf-connecting-ip") || "x"; return { ipk: "au_ip_" + await scHash(ip), tk: tgt ? "au_t_" + await scHash(String(tgt)) : "" }; }
+async function authBlocked(env, k) { try { if (await scLimit(env, k.ipk, AUTH_IP_MAX, AUTH_WIN, false)) return true; if (k.tk && await scLimit(env, k.tk, k.max || AUTH_TGT_MAX, AUTH_WIN, false)) return true; } catch (e) { } return false; }
+async function authFailed(env, k) { try { await scLimit(env, k.ipk, AUTH_IP_MAX, AUTH_WIN, true); if (k.tk) await scLimit(env, k.tk, k.max || AUTH_TGT_MAX, AUTH_WIN, true); } catch (e) { } }
 async function handleLogin(req, env) {
   const b = await req.json().catch(() => ({}));
   const pw = normDigits(b.password || "").trim();
   await new Promise(r => setTimeout(r, 400));             // slows down password guessing
+  /* counted per admin phone when one is sent, otherwise per internet address: one person's wrong tries never lock the others out */
+  const lph = intlPhone(b.phone || ""), ak = await authKeys(req, "login|" + (/^9665\d{8}$/.test(lph) ? lph : "ip|" + (req.headers.get("cf-connecting-ip") || "x"))); if (await authBlocked(env, ak)) return bad("too many", 429);
   if (env.ADMIN_PASSWORD && sameSecret(pw, env.ADMIN_PASSWORD)) {
     const auth = await getDoc(env, "secure/auth");
     const users = auth && auth.kind === "phone" && Array.isArray(auth.users) ? auth.users : [];
     let hash = null, name = "إدارة المدرسة";
     if (users.length) {
       const ph = intlPhone(b.phone || "");
-      if (!/^9665\d{8}$/.test(ph)) return bad("phone", 401);
+      if (!/^9665\d{8}$/.test(ph)) { await authFailed(env, ak); return bad("phone", 401); }
       hash = await sha256hex("ph:" + ph + "|" + ph);
       const hit = users.find(x => x.hash === hash);
-      if (!hit) return bad("phone", 401);
+      if (!hit) { await authFailed(env, ak); return bad("phone", 401); }
       name = hit.name || name;
     }
     const token = await makeToken(env, { r: "admin", n: name, id: hash ? "adm_" + hash.slice(0, 20) : "adm_root", exp: Date.now() + 7 * 864e5 });
@@ -1685,6 +1708,7 @@ async function handleLogin(req, env) {
     const token = await makeToken(env, { r: "staff", n: "staff", exp: Date.now() + 30 * 864e5 });
     return json({ token, role: "staff", name: "المعلمون" });
   }
+  await authFailed(env, ak);
   return bad("password", 401);
 }
 
@@ -1697,6 +1721,7 @@ async function handleAcct(req, env) {
   await new Promise(r => setTimeout(r, 300));
   const code = normDigits(b.code || "").replace(/\s/g, "");
   if (!code) return bad("code", 401);
+  const ak = await authKeys(req, "acct|" + intlPhone(b.phone || "")); if (await authBlocked(env, ak)) return bad("too many", 429);
   let ok = false, name = "", lead = false, aid = "", ss = false, viewer = false;
   {
     const ph = intlPhone(b.phone || "");
@@ -1711,11 +1736,33 @@ async function handleAcct(req, env) {
       [normDigits(a.code || "").trim()].some(c => c && (c === code || (intlPhone(code) === ph && c === local))));
     if (hit) { ok = true; name = hit.name || ""; lead = LEAD_ROLES.includes(hit.role) || LEAD_ROLES.includes(hit.rk); ss = hit.role === "subjsup"; viewer = hit.role === "viewer"; }
   }
-  if (!ok) return bad("not staff", 401);
+  if (!ok) { await authFailed(env, ak); return bad("not staff", 401); }
   const r = viewer ? "viewer" : lead ? "sup" : "staff";
   const pid = "a_" + (await sha256hex("pid|" + intlPhone(b.phone || ""))).slice(0, 24);
   const token = await makeToken(env, { r, n: name, id: pid, aid, ...(ss ? { ss: 1 } : {}), exp: Date.now() + 30 * 864e5 });
   return json({ token, role: r, name });
+}
+
+/* a signed-in teacher asks to change their own sign-in code. The current code is checked HERE, on the server
+   (it used to be checked in the administration's browser, which let anyone test guesses through change requests).
+   3 wrong current codes stop changes for 15 minutes, like the sign-in itself. A correct request is stored as
+   acctreq/srv_<account> (an id no visitor can write), and the administration's page applies it as before,
+   so the sign-in list is rebuilt with the new code at the same moment. */
+async function handleAcctCode(req, env) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  const t = u.tok || {}; const aid = String(t.aid || "");
+  if (!["staff", "sup", "viewer"].includes(t.r) || !/^[A-Za-z0-9_\-]{1,80}$/.test(aid)) return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({}));
+  const old = normDigits(b.old || "").replace(/\D/g, ""), neu = normDigits(b.neu || "").replace(/\D/g, "");
+  if (!/^\d{4,10}$/.test(neu)) return bad("new code", 400);
+  const ak = await authKeys(req, "chg|" + aid); if (await authBlocked(env, ak)) return bad("too many", 429);
+  const id = "accts/" + aid, a = await getDoc(env, id);
+  if (!a || a.status !== "active") return bad("account", 403);
+  if (a.canChange === false) return bad("not allowed", 403);
+  if (!old || !sameSecret(old, normDigits(a.code || "").trim())) { await authFailed(env, ak); return bad("old code", 401); }
+  const at = new Date().toISOString();
+  await upsert(env, [{ id: "acctreq/srv_" + aid, col: "acctreq", data: { kind: "change", srv: true, acct: aid, phone: String(a.phone || ""), neu, at }, updated_at: at }]);
+  return json({ ok: true });
 }
 
 /* ---------- families: a parent / student signs in with the school's records (phone + student ID or account code) ---------- */
@@ -1926,18 +1973,21 @@ async function famByNid(env, nid) {
   const [studs, accts] = await Promise.all([sbRows(env, "col", ["students"], "id,data"), sbRows(env, "col", ["accts"], "id,data")]);
   const S = studs.map(r => ({ ...(r.data || {}), id: r.id.split("/").pop() }));
   const s = S.find(x => normDigits(x.nid || "").replace(/\D/g, "") === nid);
-  let ph = "";
+  let ph = ""; const phs = [];
   if (s) {
     ph = intlPhone(s.phone) || intlPhone(s.phone2) || "";
+    phs.push(intlPhone(s.phone), intlPhone(s.phone2));
+    for (const a of accts.map(r => r.data || {})) if (a.status === "active" && (a.studentIds || []).includes(s.id) && intlPhone(a.phone)) phs.push(intlPhone(a.phone));
     if (!ph) { const a = accts.map(r => r.data || {}).find(a => a.status === "active" && (a.studentIds || []).includes(s.id) && intlPhone(a.phone)); if (a) ph = intlPhone(a.phone); }
   } else {
     /* a student known only from a registration request */
     const reqs = await sbRows(env, "col", ["requests"], "id,data").catch(() => []);
     const r = reqs.map(x => x.data || {}).find(x => normDigits(x.nid || "").replace(/\D/g, "") === nid && x.status !== "مرفوض");
-    if (r) ph = intlPhone(r.phone) || "";
+    if (r) { ph = intlPhone(r.phone) || ""; phs.push(ph); }
   }
-  if (ph && /^9665\d{8}$/.test(ph)) { const fam = await famOf(env, ph, nid); if (fam.sids.length) return { fam, ph }; }
-  if (s) return { fam: { sids: [s.id], secs: [secOf(s)].filter(Boolean), kids: [{ id: s.id, name: s.name || "", grade: s.grade || "", cls: s.cls || "", sec: secOf(s) }] }, ph };
+  const last4 = [...new Set(phs.filter(x => /^\d{8,}$/.test(x || "")).map(x => x.slice(-4)))];
+  if (ph && /^9665\d{8}$/.test(ph)) { const fam = await famOf(env, ph, nid); if (fam.sids.length) return { fam, ph, last4 }; }
+  if (s) return { fam: { sids: [s.id], secs: [secOf(s)].filter(Boolean), kids: [{ id: s.id, name: s.name || "", grade: s.grade || "", cls: s.cls || "", sec: secOf(s) }] }, ph, last4 };
   return null;
 }
 async function handleFam(req, env) {
@@ -1947,9 +1997,21 @@ async function handleFam(req, env) {
   await new Promise(r => setTimeout(r, 300 + Math.min(tries, 10) * 200));
   if (tries >= 12) return bad("too many", 429);
   const nid = normDigits(b.nid || "").replace(/\D/g, "");
-  if (!nidOk(nid)) { famThrottle(ip, true); return bad("use nid", 401); }     // phone + code is no longer accepted for families
+  /* طلب الأستاذ محمد: الدخول برقم الهوية وحده كالمعتاد، وبعد 3 محاولات خاطئة من الجهاز نفسه (العنوان نفسه) خلال 15 دقيقة
+     يُطلب معه آخر 4 أرقام من جوال ولي الأمر المسجّل في المدرسة. خطأ هذه الأرقام 3 مرات يوقف الدخول من هذا العنوان 15 دقيقة. */
+  const ak = await authKeys(req, "fam|" + ip), pk = await authKeys(req, "famph|" + ip);
+  if (await authBlocked(env, pk)) return bad("too many", 429);
+  let needPh = false; try { needPh = await scLimit(env, ak.tk, AUTH_TGT_MAX, AUTH_WIN, false); } catch (e) { }
+  if (await authBlocked(env, { ipk: ak.ipk })) return bad("too many", 429);
+  const ph4 = normDigits(b.ph4 || "").replace(/\D/g, "");
+  if (needPh && !/^\d{4}$/.test(ph4)) return bad("ph4", 401);
+  if (!nidOk(nid)) { famThrottle(ip, true); await authFailed(env, needPh ? pk : ak); return bad("use nid", 401); }     // phone + code is no longer accepted for families
   const hit = await famByNid(env, nid);
-  if (!hit || !hit.fam.sids.length) { famThrottle(ip, true); return bad("not found", 401); }
+  if (!hit || !hit.fam.sids.length) { famThrottle(ip, true); await authFailed(env, needPh ? pk : ak); return bad(needPh ? "ph4bad" : "not found", 401); }
+  if (needPh) {
+    if (!hit.last4.length) return bad("nophone", 429);                               /* no phone on file: wait out the 15 minutes, or ask the school */
+    if (!hit.last4.includes(ph4)) { famThrottle(ip, true); await authFailed(env, pk); return bad("ph4bad", 401); }
+  }
   const fam = hit.fam;
   const id = "f_" + (await sha256hex(hit.ph ? "fam|" + hit.ph : "fam|nid|" + nid)).slice(0, 24);   // same id as before for families with a phone (keeps their notifications and messages)
   const token = await makeToken(env, { r: "fam", n: fam.kids.map(k => k.name.split(/\s+/)[0]).join(" و"), id, sids: fam.sids, secs: fam.secs, exp: Date.now() + 30 * 864e5 });
@@ -2774,6 +2836,11 @@ async function handleAI(req, env, ctx2) {
   if (!claude && !env.AI) return bad("noai", 503);
   const key = (u.tok && u.tok.id) || u.uid || "anon"; const now = Date.now(); const L = (aiRate.get(key) || []).filter(x => now - x < 36e5);
   const cap = +(env.AI_HOURLY || (claude ? 40 : 20)); if (L.length >= cap) return bad("rate", 429); L.push(now); aiRate.set(key, L);
+  /* the in-memory count above lives in one Cloudflare server only, and x-uid is chosen by the browser:
+     a stored hourly count per signed-in account, or per internet address for visitors, stops anyone running up the AI bill */
+  { const ip = req.headers.get("cf-connecting-ip") || "x", signed = !!(u.tok && u.tok.id);
+    const sk = signed ? "ai_u_" + await scHash(String(u.tok.id)) : "ai_ip_" + await scHash(ip);
+    if (await scLimit(env, sk, cap, 36e5, true).catch(() => false)) return bad("rate", 429); }
   const q = String(b.q || "").slice(0, 6000).trim(); if (!q && !b.image) return bad("empty");
   const hist = (Array.isArray(b.history) ? b.history : []).slice(claude ? -20 : -10).map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, claude ? 8000 : 2500) })).filter(m => m.content);
   /* the conversation must alternate user/assistant and start with the user */
@@ -3993,7 +4060,7 @@ async function handleCV(req, env, ctx, p) {
     const sg = { ...(v.sign || {}) }; if (!sg.seenAt) sg.seenAt = now;
     if (p === "/api/cv/sign") {
       const name = String(b.name || "").trim().slice(0, 120); const img = String(b.img || ""); if (!name && !img) return bad("sign");
-      if (img && (!/^data:image\/png;base64,/.test(img) || img.length > 90000)) return bad("img");
+      if (img && (!/^data:image\/png;base64,[A-Za-z0-9+\/]+={0,2}$/.test(img) || img.length > 90000)) return bad("img");
       Object.assign(sg, { name, img, comment: String(b.comment || "").slice(0, 1500), at: now, state: "signed", ack: true });
       note = { title: "✍️ وقّع المعلم على تقرير الزيارة", body: `${v.teacher} • ${v.date}`, to: { roles: ["adm"] } };
     }
@@ -4120,12 +4187,19 @@ async function cvDaily(env) {
 const CH = "chess/t/";
 function chessNorm(v) { let d = String(v || "").replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g, ""); if (d.startsWith("00966")) d = d.slice(5); if (d.startsWith("966")) d = d.slice(3); if (d.length === 9 && d[0] === "5") d = "0" + d; return d; }
 const chessRid = n => { const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return [...crypto.getRandomValues(new Uint8Array(n))].map(x => c[x % c.length]).join(""); };
+
+/* visitors (not staff): a stored count per internet address, so nobody can fill the platform's storage */
+async function visitorLimited(env, req, u, kind, max, win) {
+  if (u.level >= LV.interact) return false;
+  try { return await scLimit(env, "vl_" + kind + "_" + await scHash(req.headers.get("cf-connecting-ip") || "x"), max, win, true); } catch (e) { return false; }
+}
 async function handleChessRegister(req, env) {
   const u = await who(req, env); if (u.viewer) return bad("forbidden", 403);   /* متابع للقراءة فقط */
   const b = await req.json().catch(() => null);
   if (!b) return bad("bad body");
   const S = (await getDoc(env, CH + "settings/main")) || {};
   if (S.regOpen === false) return bad("closed", 403);
+  if (await visitorLimited(env, req, u, "chreg", 20, 36e5)) return bad("too_many", 429);   /* 20 registrations an hour from one address */
   const TYPES = { student: "1", father: "2", mother: "3" };
   const name = String(b.name || "").replace(/\s+/g, " ").trim().slice(0, 80), type = String(b.type || ""), phone = chessNorm(b.phone);
   if (name.length < 3) return bad("name");
@@ -4183,6 +4257,7 @@ async function handleExtProof(req, env) {
   const b = await req.json().catch(() => null); if (!b) return bad("bad body");
   const m = /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ""));
   if (!m) return bad("type"); if (m[2].length > 4200000) return bad("size", 413);
+  if (await visitorLimited(env, req, u, "xproof", 20, 36e5)) return bad("too_many", 429);   /* 20 files an hour from one address */
   const id = "xp" + [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, "0")).join("");
   await putAsset(env, id, m[1], m[2]);
   return json({ id, url: "/_blob/" + id });
@@ -4240,14 +4315,20 @@ async function handleUpload(req, env) {
 async function handleBlob(req, env, ctx, id) {
   if (!/^[a-zA-Z0-9_-]{6,80}$/.test(id)) return new Response("not found", { status: 404 });
   const cache = caches.default;
-  const key = new Request(new URL("/_blob/" + id, req.url).toString());
+  const key = new Request(new URL("/_blob/" + id + "?h=2", req.url).toString());   /* h=2: copies cached before the safety headers are not reused */
   const hit = await cache.match(key);
   if (hit) return hit;
   const r = await sb(env, `/rest/v1/app_assets?select=type,b64&id=eq.${encodeURIComponent(id)}`);
   const rows = r.ok ? await r.json() : [];
   if (!rows[0]) return new Response("not found", { status: 404 });
   const bytes = Uint8Array.from(atob(rows[0].b64), c => c.charCodeAt(0));
-  const res = new Response(bytes, { headers: { "content-type": rows[0].type, "cache-control": "public, max-age=31536000, immutable" } });
+  const ctype = String(rows[0].type || "application/octet-stream");
+  /* only pictures, sound, video and PDF are shown in the browser; anything else (an HTML or SVG file, for example)
+     is downloaded, and nothing served here may run scripts on the platform's address */
+  const inline = /^(image\/(png|jpe?g|webp|gif|heic)|audio\/[\w.+-]+|video\/[\w.+-]+|application\/pdf)(;|$)/i.test(ctype);
+  const res = new Response(bytes, { headers: { "content-type": ctype, "cache-control": "public, max-age=31536000, immutable",
+    "x-content-type-options": "nosniff", ...(/^application\/pdf/i.test(ctype) ? {} : { "content-security-policy": "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox" }),
+    ...(inline ? {} : { "content-disposition": "attachment" }) } });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }
@@ -6128,6 +6209,8 @@ async function handleQN(req, env, ctx, p) {
 /* ---------- the signed-in person's own profile (top bar): photo + the few fields they may change themselves.
    Name, role, phone and linked children always come from the school's records and cannot be changed here. ---------- */
 RULES.push(["uprof", "admin", "admin"]);
+/* بطاقات الطلاب: رموز البطاقة السرية وعدّادات المحاولات لا تُقرأ ولا تُكتب إلا من الخادم (عبر /api/card و /api/ctl) */
+RULES.push(["ctlcard", "admin", "admin"], ["cardrl", "admin", "admin"]);
 const PROF_ROLE = { teacher: "معلم", supervisor: "مشرف تربوي", principal: "مدير المدرسة", deputy: "وكيل المدرسة", admin: "إداري", coordinator: "منسق", staff: "موظف", subjsup: "مشرف تخصصي" };
 /* =====================================================================================================
    «المتواجدون الآن»: each signed-in staff page says «I am here» every minute while it is open (here/<feed id>);
@@ -6221,6 +6304,7 @@ export default {
         if (p === "/api/login") return await handleLogin(req, env);
         if (p === "/api/import") return await handleImport(req, env);
         if (p === "/api/acct") return await handleAcct(req, env);
+        if (p === "/api/acct/code") return await handleAcctCode(req, env);
         if (p === "/api/people") return await handlePeople(req, env);
         if (p === "/api/fam") return await handleFam(req, env);
         if (p === "/api/fammsg/reply") return await handleFamReply(req, env, ctx);
