@@ -46,6 +46,8 @@ const addD = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).to
 const isDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) && !isNaN(Date.parse(d + "T12:00:00Z")) && addD(d, 0) === d;
 const startMs = m => Date.parse(m.date + "T00:00:00+03:00") + m.h * 6e4;                      // توقيت السعودية
 const int = (v, max) => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= max ? n : -1; };
+/* إخفاء درجة مادة عن الطالب وولي الأمر عندما يقرر المعلم ذلك (يراها الطاقم دائمًا) */
+const hideSc = (o, hs) => { const r = { ...(o || {}) }; for (const k of Object.keys(hs || {})) if (hs[k]) delete r[k]; return r; };
 const clean = (s, n) => String(s || "").replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 
 const PLAN_IDS = ["ret", "rest", "st1", "p1", "st2", "p2", "mt", "dn", "fin", "gear", "slp"], PLAN_BASE = 10;   // مهام اليوم السابق للاختبار (mt لقاء المعلم يُحسب إن كان في اليوم نفسه)
@@ -97,11 +99,14 @@ function intState(doc) {
   const skills = [0, 1, 2].map(s => [...new Set((Array.isArray((c.skills || {})[s]) ? c.skills[s] : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40));
   const skillsGS = [0, 1, 2].map(s => [0, 1, 2].map(g => Array.isArray(((c.skillsG || {})[s] || {})[g])));
   const skillsG = [0, 1, 2].map(s => [0, 1, 2].map(g => skillsGS[s][g] ? [...new Set(c.skillsG[s][g].map(x => clean(x, 70)).filter(Boolean))].slice(0, 40) : skills[s]));
+  /* الفصل الدراسي لكل مهارة: skillsT[s][g] = {اسم المهارة: 1|2}؛ الغائب = الفصلان معًا (لا تتغير أي بيانات قائمة) */
+  const skillsT = [0, 1, 2].map(s => [0, 1, 2].map(g => { const o = ((c.skillsT || {})[s] || {})[g], out = {}; if (o && typeof o === "object") for (const k of skillsG[s][g]) if (o[k] === 1 || o[k] === 2) out[k] = o[k]; return out; }));
+  const term = [0, 1, 2].includes(c.term) ? c.term : 0;
   const PK = ["dash", "follow", "daem", "meet", "edit", "exp", "att", "comm"], sups = {};
   for (const [id, o] of Object.entries(c.sups || {})) { if (!o || o.off || !sidOk(id)) continue; const L = (a, mx) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= mx))].sort(); sups[id] = { s: L(o.s, 3), g: L(o.g, 2), p: Object.fromEntries(PK.map(k => [k, !!(o.p || {})[k]])), n: clean(o.n, 80), role: clean(o.role, 30), t: [...new Set((Array.isArray(o.t) ? o.t : []).map(x => clean(x, 80)).filter(sidOk))].slice(0, 300) }; }
   const ftabs = Object.fromEntries(["home", "plan", "meet", "reg", "file"].map(k => [k, (c.ftabs || {})[k] !== false])); if (!Object.values(ftabs).some(Boolean)) ftabs.home = true;
   const dtv = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !isNaN(Date.parse(v + ":00+03:00")) ? v : "";
-  return { active: c.active !== false, regOpen: c.regOpen !== false, regFrom: dtv(c.regFrom), regTo: dtv(c.regTo), regMsg: clean(c.regMsg, 300), sign: { t: clean(c.sign && c.sign.t, 40) || "مدير المدرسة", n: clean(c.sign && c.sign.n, 60) || "أ. داود العلواني", img: signImg(c.sign && c.sign.img) }, ftabs, exams, meets, meetsOff, exOn, rooms, skills, skillsG, skillsGS, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
+  return { active: c.active !== false, regOpen: c.regOpen !== false, regFrom: dtv(c.regFrom), regTo: dtv(c.regTo), regMsg: clean(c.regMsg, 300), sign: { t: clean(c.sign && c.sign.t, 40) || "مدير المدرسة", n: clean(c.sign && c.sign.n, 60) || "أ. داود العلواني", img: signImg(c.sign && c.sign.img) }, ftabs, exams, meets, meetsOff, exOn, rooms, skills, skillsG, skillsGS, skillsT, term, sups, dsched: checkSched(c.dsched) || DSCHED_DEF };
 }
 const meetState = (m, now) => { const a = startMs(m); return now >= a + LEN * 6e4 ? "done" : !m.url ? "miss" : now >= a - EARLY * 6e4 ? "live" : "soon"; };
 
@@ -166,7 +171,7 @@ async function handleINT(req, env, p, H) {
   const name = String((u.tok && u.tok.n) || "");
   if (!C.active && !adm) return json({ role: "off" });
   const rg = (() => { const lim = Date.parse(DAEM.days[3] + "T" + ((C.dsched[3][0] || {}).from || SF.from) + ":00+03:00"), f = C.regFrom ? Date.parse(C.regFrom + ":00+03:00") : 0, t = C.regTo ? Date.parse(C.regTo + ":00+03:00") : 0, st = !C.regOpen ? "off" : now >= lim ? "end" : f && now < f ? "before" : t && now > t ? "after" : "open"; return { st, open: st === "open" }; })();
-  const base = { now, exams: C.exams.map((r, g) => r.map((d, s) => C.exOn[g][s] ? d : null)), exOn: C.exOn, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, skillsG: C.skillsG, skillsGS: C.skillsGS, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", sign: C.sign, regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
+  const base = { now, exams: C.exams.map((r, g) => r.map((d, s) => C.exOn[g][s] ? d : null)), exOn: C.exOn, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, skillsG: C.skillsG, skillsGS: C.skillsGS, skillsT: C.skillsT, term: C.term, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", sign: C.sign, regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
   const save = async list => { const r = await H.patchDoc(env, "intcfg/main", "intcfg", [...list, [["updatedAt"], at]]); if (r.busy) return bad("busy", 409); if (r.tooLarge) return bad("too large", 413); return json({ ok: true }); };
   const pub = (m, url) => ({ k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), ...(url ? { url: m.url } : {}) });
   const kidsOf = async () => {
@@ -183,7 +188,7 @@ async function handleINT(req, env, p, H) {
     for (const m of C.meets) { const d = mp.get("intsm/" + m.k); if (gs.has(m.g) && d && (d.text || (d.links || []).length || (d.quiz || []).length)) sums[m.k] = { text: d.text || "", links: d.links || [], quiz: (d.quiz || []).map(q => ({ q: q.q, o: q.o })), at: d.at }; }
     return { sums, kids: kids.map(k => { const pl = mp.get("intpl/" + k.sid) || {}, dm = mp.get("intdm/" + k.sid) || {}, ms = {};
       for (const m of C.meets.filter(x => x.g === k.g)) { const a = mp.get("intatt/" + m.k + "_" + k.sid) || {}, r = mp.get("intrs/" + m.k + "_" + k.sid) || {}, q = mp.get("intqn/" + m.k + "_" + k.sid) || {}; ms[m.k] = { joined: !!a.at, p: a.p === 1 ? 1 : a.p === 0 ? 0 : null, use: r.use || 0, score: r.score == null ? null : r.score, total: r.total || 0, tries: r.tries || 0, qs: q.qs || [] }; }
-      return { ...k, my: { dq: ((mp.get("intdq/" + k.sid) || {}).qs || []), done: pl.done || {}, mv: pl.mv || {}, dm: { pre: dm.pre || {}, post: dm.post || {}, need: dm.need || {}, done: dm.done || {}, att: dm.att || {}, note: dm.note || "" }, ms } }; }) };
+      return { ...k, my: { dq: ((mp.get("intdq/" + k.sid) || {}).qs || []), done: pl.done || {}, mv: pl.mv || {}, dm: { pre: hideSc(dm.pre, dm.hs), post: hideSc(dm.post, dm.hs), hs: dm.hs || {}, need: dm.need || {}, done: dm.done || {}, att: dm.att || {}, note: dm.note || "" }, ms } }; }) };
   };
   const mergeMany = async (col, ents) => {        /* قراءة المستندات ودمج التعديل ثم حفظها دفعة واحدة، دون مسح حقول لم تُلمس */
     const out = [];
@@ -339,7 +344,7 @@ async function handleINT(req, env, p, H) {
     }
     const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoom(r)) return bad("forbidden", 403);
     const [RG, DM] = await Promise.all([regs(), byCol(H, env, "intdm")]), dm = new Map(DM.map(x => [x.id, x]));
-    const { DQL, HARD } = await dqFor(r, RG), PQd = (await H.getDoc(env, "intpq/" + r.k)) || null, PA = new Map((await byCol(H, env, "intpa")).filter(x => x.id.startsWith(r.k + "_")).map(x => [keyOf(x.id).sid, x])); return json({ r: r.k, cap: r.cap, dq: DQL, hard: HARD, pq: PQd ? pqPub(PQd, true) : null, pqn: PA.size, skills: C.skillsG[r.s][r.g], students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, pa: pqRes(PA.get(x.sid)), days: x.plan.map((s, i) => s === r.s ? i : -1).filter(i => i >= 0), pre: (d.pre || {})[r.s] == null ? null : d.pre[r.s], post: (d.post || {})[r.s] == null ? null : d.post[r.s], need: (d.need || {})[r.s] || [], done: (d.done || {})[r.s] || [], att: d.att || {}, note: d.note || "" }; }) });
+    const { DQL, HARD } = await dqFor(r, RG), PQd = (await H.getDoc(env, "intpq/" + r.k)) || null, PA = new Map((await byCol(H, env, "intpa")).filter(x => x.id.startsWith(r.k + "_")).map(x => [keyOf(x.id).sid, x])); return json({ r: r.k, cap: r.cap, dq: DQL, hard: HARD, pq: PQd ? pqPub(PQd, true) : null, pqn: PA.size, skills: C.skillsG[r.s][r.g], skillsT: C.skillsT[r.s][r.g], term: C.term, students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, pa: pqRes(PA.get(x.sid)), days: x.plan.map((s, i) => s === r.s ? i : -1).filter(i => i >= 0), pre: (d.pre || {})[r.s] == null ? null : d.pre[r.s], post: (d.post || {})[r.s] == null ? null : d.post[r.s], need: (d.need || {})[r.s] || [], done: (d.done || {})[r.s] || [], hs: (d.hs || {})[r.s] ? 1 : 0, att: d.att || {}, note: d.note || "" }; }) });
   }
   /* ===== التقييم القبلي للمهارات في «داعم»: اختبار على المنصة أو رابط أو ملاحظة حضورية ===== */
   if (p === "/api/int/pq") {
@@ -422,8 +427,26 @@ async function handleINT(req, env, p, H) {
     const sk = new Set(C.skillsG[r.s][r.g]), L = v => [...new Set((Array.isArray(v) ? v : []).map(t => clean(t, 70)).filter(t => sk.has(t)))];
     await mergeMany("intdm", [["intdm/" + x.sid, o => { const n = { ...o, name: x.name, sec: x.sec, g: x.g, pre: { ...(o.pre || {}) }, post: { ...(o.post || {}) }, need: { ...(o.need || {}) }, done: { ...(o.done || {}) } };
       for (const f of ["pre", "post"]) if (f in b) { const v = b[f] === null || b[f] === "" ? null : num(b[f], 0, 100); if (b[f] !== null && b[f] !== "" && v == null) continue; if (v == null) delete n[f][r.s]; else n[f][r.s] = v; }
-      if ("need" in b) n.need[r.s] = L(b.need); if ("done" in b) n.done[r.s] = L(b.done); if ("note" in b) n.note = clean(b.note, 200); n.by = name; n.at = at; return n; }]]);
+      if ("need" in b) n.need[r.s] = L(b.need); if ("done" in b) n.done[r.s] = L(b.done); if ("note" in b) n.note = clean(b.note, 200);
+      if ("hs" in b) { n.hs = { ...(o.hs || {}) }; if (b.hs) n.hs[r.s] = 1; else delete n.hs[r.s]; } n.by = name; n.at = at; return n; }]]);
     return json({ ok: true });
+  }
+  if (p === "/api/int/dmbulk") {   /* داعم: تقييم مهارات عدة طلاب دفعة واحدة (الغائب/"" = بلا تغيير) */
+    const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoom(r)) return bad("forbidden", 403);
+    const RG = new Map((await regs()).filter(x => x.g === r.g && x.subs.includes(r.s)).map(x => [x.sid, x]));
+    const sids = [...new Set((Array.isArray(b.sids) ? b.sids : []).map(String))].filter(id => RG.has(id)).slice(0, 400); if (!sids.length) return bad("students", 400);
+    const sk = new Set(C.skillsG[r.s][r.g]), set = {}; for (const [k, v] of Object.entries(b.set && typeof b.set === "object" ? b.set : {})) { const kk = clean(k, 70); if (sk.has(kk) && (v === "n" || v === "d" || v === "-")) set[kk] = v; }
+    const sc = {}; for (const f of ["pre", "post"]) if (b[f] !== undefined && b[f] !== null && b[f] !== "") { const v = num(b[f], 0, 100); if (v == null) return bad(f, 400); sc[f] = v; }
+    const hs = typeof b.hs === "boolean" ? b.hs : null;
+    if (!Object.keys(set).length && !Object.keys(sc).length && hs === null) return bad("empty", 400);
+    await mergeMany("intdm", sids.map(sid => { const x = RG.get(sid); return ["intdm/" + sid, o => { const n = { ...o, name: x.name, sec: x.sec, g: x.g, pre: { ...(o.pre || {}) }, post: { ...(o.post || {}) }, need: { ...(o.need || {}) }, done: { ...(o.done || {}) } };
+      let nd = new Set(Array.isArray(n.need[r.s]) ? n.need[r.s] : []), dn = new Set(Array.isArray(n.done[r.s]) ? n.done[r.s] : []);
+      for (const [k, v] of Object.entries(set)) { if (v === "-") { nd.delete(k); dn.delete(k); } else { nd.add(k); if (v === "d") dn.add(k); else dn.delete(k); } }
+      if (Object.keys(set).length) { n.need[r.s] = [...nd]; n.done[r.s] = [...dn]; }
+      for (const f of ["pre", "post"]) if (f in sc) n[f][r.s] = sc[f];
+      if (hs !== null) { n.hs = { ...(o.hs || {}) }; if (hs) n.hs[r.s] = 1; else delete n.hs[r.s]; }
+      n.by = name; n.at = at; return n; }]; }));
+    return json({ ok: true, n: sids.length });
   }
 
 
@@ -679,7 +702,7 @@ async function handleINT(req, env, p, H) {
   if (p === "/api/int/notify") try {                /* إرسال إشعارات معلّقة لأولياء الأمور: «إضافة للدعم» أو «تقرير الختام» (بضغطة الإدارة فقط) */
     const R = await regs(); if (b.kind === "add") return json({ ok: true, ...(await sendAdds(R.filter(x => x.imp && !x.ntAdd))) });
     if (b.kind === "final") { const L = R.filter(x => x.ntFin !== td0).slice(0, SEND_CAP), by = new Map(L.map(x => [x.sid, x])), DM = new Map((await byCol(H, env, "intdm")).map(x => [x.id, x]));
-      const r = await ntfEach(L.map(x => x.sid), k => { const x = by.get(k.sid), d = DM.get(k.sid) || {}, a = x.plan.map((s, i) => s >= 0 && (d.att || {})[i] != null ? (d.att[i] === 1 ? 1 : 0) : null).filter(v => v != null), parts = x.subs.map(sj => { const pr = (d.pre || {})[sj], po = (d.post || {})[sj]; return pr != null && po != null ? SN[sj] + " " + pr + "→" + po : ""; }).filter(Boolean);
+      const r = await ntfEach(L.map(x => x.sid), k => { const x = by.get(k.sid), d = DM.get(k.sid) || {}, a = x.plan.map((s, i) => s >= 0 && (d.att || {})[i] != null ? (d.att[i] === 1 ? 1 : 0) : null).filter(v => v != null), parts = x.subs.map(sj => { const pr = (d.hs || {})[sj] ? null : (d.pre || {})[sj], po = (d.hs || {})[sj] ? null : (d.post || {})[sj]; return pr != null && po != null ? SN[sj] + " " + pr + "→" + po : ""; }).filter(Boolean);
         return { key: "intfin:" + x.sid + ":" + td0, title: "🏁 تقرير ختام الدعم الأكاديمي", body: (k.name || x.name) + ": حضر " + a.filter(v => v === 1).length + " من " + a.length + " حصص مسجّلة" + (parts.length ? " • " + parts.join(" • ") : "") + ". شكرًا لتعاونكم." }; }, 15000);
       await mergeRegs([...r.ok, ...r.no].map(sid => [sid, o => ({ ...o, ntFin: td0 })]));
       const done = r.ok.length + r.no.length;
@@ -688,8 +711,11 @@ async function handleINT(req, env, p, H) {
   } catch (e) { return json({ error: "ntf", detail: String(e && e.message || e).slice(0, 140) }, 500); }
   if (p === "/api/int/skills") { const s = int(b.s, 2); if (s < 0) return bad("subject", 400); const L = [...new Set((Array.isArray(b.list) ? b.list : []).map(x => clean(x, 70)).filter(Boolean))].slice(0, 40);
     if (b.g === undefined || b.g === null || b.g === "") return save([[["skills", String(s)], L]]);   /* الصيغة القديمة: قائمة المادة لكل الصفوف */
-    const g = int(b.g, 2); if (g < 0) return bad("grade", 400); return save([[["skillsG", String(s), String(g)], L]]); }
+    const g = int(b.g, 2); if (g < 0) return bad("grade", 400);
+    const T = {}, LT = Array.isArray(b.list) ? b.list : [], TT = Array.isArray(b.terms) ? b.terms : []; LT.forEach((x, i) => { const k = clean(x, 70), t = Number(TT[i]); if (k && L.includes(k) && (t === 1 || t === 2) && !(k in T)) T[k] = t; });
+    return save([[["skillsG", String(s), String(g)], L], [["skillsT", String(s), String(g)], T]]); }
   if (p === "/api/int/cfg") { const L = []; for (const k of ["active", "regOpen"]) if (typeof b[k] === "boolean") L.push([[k], b[k]]);
+    if ("term" in b) { const t = int(b.term, 2); if (t < 0) return bad("term", 400); L.push([["term"], t]); }
     if (b.ftabs && typeof b.ftabs === "object") { const o = Object.fromEntries(["home", "plan", "meet", "reg", "file"].map(k => [k, b.ftabs[k] !== false])); if (!Object.values(o).some(Boolean)) return bad("tabs", 400); L.push([["ftabs"], o]); }
     const dv = v => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && !isNaN(Date.parse(v + ":00+03:00")); let rf = C.regFrom, rt = C.regTo;
     for (const k of ["regFrom", "regTo"]) if (k in b) { const v = String(b[k] || "").trim(); if (v && !dv(v)) return bad("regdate", 400); L.push([[k], v]); if (k === "regFrom") rf = v; else rt = v; }
