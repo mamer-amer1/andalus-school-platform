@@ -2829,6 +2829,8 @@ ${ctx}`;
 }
 async function handleAI(req, env, ctx2) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  /* the assistant is for signed-in accounts only: a visitor (no sign-in token) is refused, ping included */
+  if (!u.tok) return bad("login", 403);
   const claudeKey = env.ANTHROPIC_API_KEY || "", claude = !!claudeKey;
   const b = await req.json().catch(() => ({}));
   const wModel = env.AI_MODEL || AI_MODEL;
