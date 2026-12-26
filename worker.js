@@ -1649,6 +1649,7 @@ async function handleWrite(req, env, ctx) {
     const newOnes = nt.filter(m => !seen.has(JSON.stringify(m)));
     if (newOnes.length > 5 || newOnes.some(m => !m || m.from !== "fam" || m.by || m.byPid || String(m.text || "").length > 1500)) return bad("forbidden", 403);
     data.thread = [...ot, ...newOnes.map(m => ({ from: "fam", to: String(m.to || ""), toName: String(m.toName || ""), about: String(m.about || ""), text: String(m.text || ""), at: new Date().toISOString() }))].slice(-200);
+    for (const f of ["deleted", "deletedAt", "deletedBy", "hiddenBy"]) { if (newOnes.length || old[f] === undefined) delete data[f]; else data[f] = old[f]; }
   }
   /* identical content (key order and the "updatedAt" stamp ignored) → nothing is written: the document keeps its version,
      so no open page has to download it again (the database stores objects with its own key order) */
@@ -1750,6 +1751,7 @@ async function famMsgFor(env, u) {
   const ids = await myDirIds(env, u); const name = (u.tok && u.tok.n) || "";
   const rows = await sbRows(env, "col", ["fammsg"], "id,data"); const out = [];
   for (const r of rows) { const d = r.data || {}; const th = Array.isArray(d.thread) ? d.thread : [];
+    if (d.deleted || (Array.isArray(d.hiddenBy) && d.hiddenBy.includes(u.pid))) continue;
     if (!th.some(m => msgToMe(m, ids, name))) continue;
     /* only this teacher's part of the conversation: what was sent to them and what they replied */
     const mine = th.filter(m => msgToMe(m, ids, name) || (m.from === "school" && m.byPid === u.pid));
@@ -1877,6 +1879,26 @@ async function handlePM(req, env, ctx) {
 }
 
 /* replies are appended on the server, so a reply can never overwrite or reveal the rest of a thread */
+/* delete / restore (administration) and hide-for-me (the addressed teacher). Nothing is erased: the record keeps its text, only a flag changes. */
+async function handleFamDel(req, env) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  if (u.level < LV.interact) return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({})); const id = cleanPath("fammsg/" + String(b.id || "").replace(/^fammsg\//, "")); const act = String(b.act || "");
+  if (segs(id).length !== 2 || !["del", "restore", "hide"].includes(act)) return bad("bad");
+  const d = await getDoc(env, id); if (!d) return bad("not found", 404);
+  const now = new Date().toISOString(); const data = { ...d };
+  if (act === "hide") {
+    if (!u.pid) return bad("forbidden", 403);
+    if (u.level < LV.admin) { const ids = await myDirIds(env, u); if (!(Array.isArray(d.thread) ? d.thread : []).some(m => msgToMe(m, ids, (u.tok && u.tok.n) || ""))) return bad("forbidden", 403); }
+    data.hiddenBy = [...new Set([...(Array.isArray(d.hiddenBy) ? d.hiddenBy : []), u.pid])].slice(-50);
+  } else {
+    if (u.level < LV.admin) return bad("forbidden", 403);
+    if (act === "del") { data.deleted = true; data.deletedAt = now; data.deletedBy = (u.tok && u.tok.n) || "الإدارة"; }
+    else { delete data.deleted; delete data.deletedAt; delete data.deletedBy; delete data.hiddenBy; }
+  }
+  await upsert(env, [{ id, col: "fammsg", data, updated_at: now }]);
+  return json({ ok: true });
+}
 async function handleFamReply(req, env, ctx) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   if (u.level < LV.interact) return bad("forbidden", 403);
@@ -2192,7 +2214,8 @@ async function autoNotify(env, id, d, u) {
       const last = d.thread[d.thread.length - 1];
       if (last.from === "school" && d.phone) await notifyUsers(env, { src: id, ev: "msg", doc: d, key: "msg:" + id + ":" + d.thread.length, title: "✉️ رد من المدرسة", body: String(last.text || "").slice(0, 160), url: "#cmap", kind: "msg", exp: addD(today, 30) }, { keys: [await famKey(d.phone)] });
       if (last.from === "fam") { const dir = last.to ? await getDoc(env, "commap/" + last.to).catch(() => null) : null;
-        await notifyUsers(env, { src: id, ev: "msg", doc: d, key: "fmsg:" + id + ":" + d.thread.length, title: "✉️ رسالة من " + (d.name || "ولي أمر"), body: String(last.text || "").slice(0, 160), url: "#cmap-dir", kind: "msg" }, dir && dir.phone ? { phones: [dir.phone] } : last.toName ? { names: [String(last.toName)] } : { roles: ["adm"] }); }
+        await notifyUsers(env, { src: id, ev: "msg", doc: d, key: "fmsg:" + id + ":" + d.thread.length, title: "✉️ رسالة من " + (d.name || "ولي أمر"), body: String(last.text || "").slice(0, 160), url: "#cmap-msg-" + segs(id)[1], kind: "msg" }, dir && dir.phone ? { phones: [dir.phone] } : last.toName ? { names: [String(last.toName)] } : { roles: ["adm"] });
+        if (dir && dir.phone || last.toName) await notifyUsers(env, { src: id, ev: "msg", doc: d, key: "fmsga:" + id + ":" + d.thread.length, title: "✉️ رسالة ولي أمر" + (last.toName ? " إلى أ. " + last.toName : ""), body: (d.name || "ولي أمر") + ": " + String(last.text || "").slice(0, 140), url: "#cmap-msg-" + segs(id)[1], kind: "msg" }, { roles: ["adm"] }).catch(() => {}); }
     }
     if (t === "pln" && PLN_KINDS.includes(d.kind) && d.teacher) {
       const per = d.period || "";
@@ -2547,7 +2570,7 @@ async function asstDaily(env) {
     const newReq = reqs.filter(x => x.status === "جديد");
     if (newReq.length) issues.push("📥 " + newReq.length + " طلب تسجيل جديد بانتظار المعالجة (طلبات التسجيل في لوحة الإدارة)");
     const famWait = fam.map(x => ({ x, l: (x.thread || []).slice(-1)[0] })).filter(({ x, l }) => l && l.from === "fam" && !x.deleted && !x.archived);
-    if (famWait.length) issues.push("✉️ " + famWait.length + " رسالة ولي أمر بانتظار الرد: " + someOf(famWait, ({ x, l }) => (x.name || "ولي أمر") + (l.toName ? " عند أ. " + l.toName : " للإدارة") + (l.at ? " (" + String(l.at).slice(0, 10) + ")" : "")));
+    if (famWait.length) issues.push("✉️ " + famWait.length + " رسالة ولي أمر بانتظار الرد (خريطة التواصل ← رسائل أولياء الأمور، #cmap): " + someOf(famWait, ({ x, l }) => (x.name || "ولي أمر") + (l.toName ? " عند أ. " + l.toName : " للإدارة") + (l.at ? " (" + String(l.at).slice(0, 10) + ")" : "")));
     const plnReview = ptasks.filter(x => x.status === "review" && inCurPer(x));
     if (plnReview.length) issues.push("📝 " + plnReview.length + " خطة/مهمة بانتظار الاعتماد في الفترة الحالية: " + someOf(plnReview, x => plnTitle(x.kind) + " أ. " + (x.teacher || "") + " (" + x.period + ")"));
     const noCoach = comps.filter(c => c.name && c.published !== false && !String(c.coach || "").trim() && ((inDays(c.regClose) ?? -1) >= 0 || (inDays(c.compDate) ?? -1) >= 0));
@@ -6201,6 +6224,7 @@ export default {
         if (p === "/api/people") return await handlePeople(req, env);
         if (p === "/api/fam") return await handleFam(req, env);
         if (p === "/api/fammsg/reply") return await handleFamReply(req, env, ctx);
+        if (p === "/api/fammsg/del") return await handleFamDel(req, env);
         if (p === "/api/chess/register") return await handleChessRegister(req, env);
         if (p === "/api/chess/card") return await handleChessCard(req, env);
         if (p === "/api/extproof") return await handleExtProof(req, env);
