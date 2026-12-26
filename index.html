@@ -11223,12 +11223,18 @@ function langLoadFull(){ if(langFullP) return langFullP; langFullP=fetch("/i18n/
     Object.entries(j.x||{}).forEach(([k,v])=>{ const n=langNorm(k); if(!D.has(n)) D.set(n,v); });
     (j.p||[]).forEach(([k,v])=>{ const parts=langNorm(k).split(/\{(\d+)\}/); let re="^", order=[]; parts.forEach((t,i)=>{ if(i%2){ re+="(.+?)"; order.push(+t); } else re+=t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }); re+="$";
       const lits=parts.filter((t,i)=>!(i%2)&&/[\u0600-\u06FF]/.test(t)); if(!lits.length) return; const w=lits.sort((a,b)=>b.length-a.length)[0].match(/[\u0600-\u06FF]+/)[0];
-      const e={re:new RegExp(re,"u"),order,v}; const L=LANG_PAT.get(w); if(L) L.push(e); else LANG_PAT.set(w,[e]); });
+      const e={re:new RegExp(re,"u"),order,v,lit:(lits.join("").match(/[\u0621-\u064A]/g)||[]).length,n:order.length}; const L=LANG_PAT.get(w); if(L) L.push(e); else LANG_PAT.set(w,[e]); });
     if(langObs) langWalk(document.body); }).catch(()=>{}); return langFullP; }
-function langPatTr(k){ const seen=new Set(); for(const w of k.match(/[\u0600-\u06FF]+/g)||[]){ if(seen.has(w)) continue; seen.add(w); for(const e of LANG_PAT.get(w)||[]){ const m=k.match(e.re); if(m){ return e.v.replace(/\{(\d+)\}/g,(x,i)=>{ const j=e.order.indexOf(+i); const g=j>=0?m[j+1]:""; const t=langDict().get(langNorm(g)); return t!=null?t:g; }); } } } return null; }
+/* a pattern is used only when its own words outweigh the Arabic it would leave untranslated in its blanks (names, titles…),
+   so a short pattern like "{0} من {1}" can't turn an ordinary sentence into mixed English and Arabic */
+function langPatTr(k){ const seen=new Set(), D=langDict(), ar=t=>(String(t).match(/[\u0621-\u064A]/g)||[]).length;
+  for(const w of k.match(/[\u0600-\u06FF]+/g)||[]){ if(seen.has(w)) continue; seen.add(w); for(const e of LANG_PAT.get(w)||[]){ if(e.lit<4) continue; const m=k.match(e.re); if(!m) continue;
+      let cap=0; const g=e.order.map((_,j)=>{ const x=m[j+1]||"", t=D.get(langNorm(x)); if(t==null) cap+=ar(x); return t!=null?t:x; });
+      if(cap>e.lit||(e.n>1&&cap*2>e.lit)) continue;
+      return e.v.replace(/\{(\d+)\}/g,(x,i)=>{ const j=e.order.indexOf(+i); return j>=0?g[j]:""; }); } } return null; }
 function langTr(s,ph){ const k=langNorm(s); if(!k||!/[\u0600-\u06FF]/.test(k)) return null; const D=langDict(); let v=D.get(k);
   if(v==null){ const m=k.match(/^([^\p{L}\p{N}«("“]+)(.+?)([\s\p{Extended_Pictographic}\uFE0F\u200d]*)$/u); if(m){ const c=langNorm(m[2]); if(D.has(c)) v=m[1]+D.get(c)+m[3]; else { const pv=langPatTr(c); if(pv!=null) v=m[1]+pv+m[3]; } } }
-  if(v==null){ const m=k.match(/^(.+?)([\s\p{Extended_Pictographic}\uFE0F\u200d:：]+)$/u); if(m&&D.has(langNorm(m[1]))) v=D.get(langNorm(m[1]))+m[2]; }
+  if(v==null){ const m=k.match(/^(.+?)([\s\p{Extended_Pictographic}\uFE0F\u200d:：.،؛!؟?]+)$/u); if(m&&D.has(langNorm(m[1]))) v=D.get(langNorm(m[1]))+m[2].replace(/،/g,",").replace(/؛/g,";").replace(/؟/g,"?"); }
   if(v==null) v=langPatTr(k);
   if(v==null&&ph){ let x=k, hit=false; for(const [a,b] of langPhrases()) if(x.includes(a)){ x=x.split(a).join(b); hit=true; } if(hit) v=x; }
   if(v==null) return null; return s.match(/^\s*/)[0]+v+s.match(/\s*$/)[0]; }
