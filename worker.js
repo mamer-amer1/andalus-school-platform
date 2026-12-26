@@ -2848,7 +2848,7 @@ async function handleAI(req, env, ctx2) {
   /* the conversation must alternate user/assistant and start with the user */
   const msgs = []; for (const m of hist) { if (!msgs.length && m.role !== "user") continue; if (msgs.length && msgs[msgs.length - 1].role === m.role) msgs[msgs.length - 1].content += "\n\n" + m.content; else msgs.push({ ...m }); }
   if (msgs.length && msgs[msgs.length - 1].role === "user") msgs.pop();
-  const ctx = await aiContext(env, u, claude ? 40000 : 16000); const sys = aiSystem(u, ctx, claude);
+  const ctx = await aiContext(env, u, claude ? 40000 : 16000); const sys = aiSystem(u, ctx, claude) + (b.lang === "en" ? "\n\nThe user is using the platform in English: reply in English (keep names, titles and quotes from the platform as written)." : "");
   /* one optional image (jpeg/png/webp/gif, ≤ 5 MB) with the question */
   const im = b.image && typeof b.image === "object" ? b.image : null;
   if (im) { const mt = String(im.type || ""), data = String(im.data || ""); if (!/^image\/(jpeg|png|webp|gif)$/.test(mt) || !/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 7e6) return bad("image"); }

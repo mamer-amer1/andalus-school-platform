@@ -11096,20 +11096,29 @@ function buildUserBar(){
 }
 /* ---------- visitors: a clean sign-in page, and a language switch (العربية / English) ----------
    A visitor (no account signed in on this device) sees no side menu, no assistant, no alerts and no account photo.
-   English covers what a visitor sees (the header, the sign-in pages and their messages). The language follows the visitor's
-   choice on this device; once someone signs in, the platform shows in Arabic. */
+   The language switch is for everyone and follows the choice made on this device. The sign-in pages' English is built in
+   below; the rest of the platform's English is in /i18n/en.json (exact phrases and {0}-patterns), loaded only when English is on.
+   What people write themselves (names, announcements, messages) stays as written. */
 (function(){ const st=document.createElement("style"); st.textContent=`
 body.ub-guest .ub-menu,body.ub-guest #ubAI,body.ub-guest #ubBell,body.ub-guest .ub-me,body.ub-guest #aiDrawer{display:none!important}
 body.ub-guest .shell>.sidenav,body.ub-guest .shell>.sn-back,body.ub-guest .sn-tog{display:none!important}
 body.ub-guest .shell{grid-template-columns:minmax(0,1fr)!important}
-body:not(.ub-guest) .ub-lang{display:none!important}
+@media (max-width:760px){.ub-lang{padding:6px 10px}}
 .ub-lang{display:inline-flex;align-items:center;border:1px solid var(--line,#e2e8f0);border-radius:999px;padding:6px 14px;background:var(--surface,#fff);font:inherit;font-weight:700;cursor:pointer;color:var(--ds-primary,#17347e);white-space:nowrap}.ub-lang:hover{border-color:var(--ds-primary,#17347e)}
 .login-head>span.login-emb{width:56px;height:56px;border-radius:50%!important;overflow:hidden;background:#fff!important;border:1px solid var(--ds-line,#e2e8f0)!important;box-shadow:0 2px 8px rgba(15,23,42,.08)!important;display:grid;place-items:center;margin:0 auto 2px}
 .login-head>span.login-emb img{width:48px;height:48px;object-fit:contain;display:block}
 body.lang-en{direction:ltr}body.lang-en .login-card,body.lang-en .ubar,body.lang-en .masthead,body.lang-en footer.ft,body.lang-en .modal{direction:ltr;text-align:start}`;
   document.head.appendChild(st); })();
 function langPick(){ try{ return localStorage.getItem("siteLang")==="en"?"en":"ar"; }catch(e){ return "ar"; } }
-function langOn0(){ return langPick()==="en"&&!ubSigned(); }
+function langOn0(){ return langPick()==="en"; }
+const LANG_V="1";
+/* dates and numbers: the platform formats them in Arabic (ar-SA…); in English the same calls use en-GB with the same options/calendar */
+(function(){ if(langPick()!=="en") return; const fix=l=>{ const one=x=>typeof x==="string"&&/^ar\b/i.test(x)?x.replace(/^ar(-[A-Za-z]{2})?/i,"en-GB"):x; return Array.isArray(l)?l.map(one):one(l); };
+  const D=Date.prototype; ["toLocaleDateString","toLocaleTimeString","toLocaleString"].forEach(m=>{ const o=D[m]; D[m]=function(l,opt){ return o.call(this,fix(l),opt); }; });
+  const N=Number.prototype.toLocaleString; Number.prototype.toLocaleString=function(l,opt){ return N.call(this,fix(l),opt); };
+  const DTF=Intl.DateTimeFormat, NF=Intl.NumberFormat;
+  const W1=function(l,o){ return new DTF(fix(l),o); }; W1.prototype=DTF.prototype; W1.supportedLocalesOf=DTF.supportedLocalesOf; Intl.DateTimeFormat=W1;
+  const W2=function(l,o){ return new NF(fix(l),o); }; W2.prototype=NF.prototype; W2.supportedLocalesOf=NF.supportedLocalesOf; Intl.NumberFormat=W2; })();
 function langToggle(){ try{ localStorage.setItem("siteLang",langPick()==="en"?"ar":"en"); }catch(e){} location.reload(); }
 function langNorm(t){ return String(t==null?"":t).replace(/\s+/g," ").trim(); }
 let LANG_EN=null;
@@ -11206,8 +11215,19 @@ function langDict(){ if(LANG_EN) return LANG_EN; const D={
   }; LANG_EN=new Map(Object.entries(D).map(([k,v])=>[langNorm(k),v])); return LANG_EN; }
 /* words of the school's own texts (the administration can edit them), used in the header, the footer and the tab title */
 function langPhrases(){ return [["مدارس الأندلس الأهلية","Al-Andalus Private Schools"],["المراكز التنافسية","Competitive Centers"],["المرحلة المتوسطة","Intermediate Stage"],["حي الزهراء","Al-Zahraa District"],["للتواصل:","Contact:"],["بنين","Boys"],["بنات","Girls"]]; }
+/* the full dictionary: loaded once when English is on, then the page is translated again */
+let LANG_PAT=new Map(), langFullP=null;
+function langLoadFull(){ if(langFullP) return langFullP; langFullP=fetch("/i18n/en.json?v="+LANG_V).then(r=>r.ok?r.json():null).then(j=>{ if(!j) return; const D=langDict();
+    Object.entries(j.x||{}).forEach(([k,v])=>{ const n=langNorm(k); if(!D.has(n)) D.set(n,v); });
+    (j.p||[]).forEach(([k,v])=>{ const parts=langNorm(k).split(/\{(\d+)\}/); let re="^", order=[]; parts.forEach((t,i)=>{ if(i%2){ re+="(.+?)"; order.push(+t); } else re+=t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }); re+="$";
+      const lits=parts.filter((t,i)=>!(i%2)&&/[\u0600-\u06FF]/.test(t)); if(!lits.length) return; const w=lits.sort((a,b)=>b.length-a.length)[0].match(/[\u0600-\u06FF]+/)[0];
+      const e={re:new RegExp(re,"u"),order,v}; const L=LANG_PAT.get(w); if(L) L.push(e); else LANG_PAT.set(w,[e]); });
+    if(langObs) langWalk(document.body); }).catch(()=>{}); return langFullP; }
+function langPatTr(k){ const seen=new Set(); for(const w of k.match(/[\u0600-\u06FF]+/g)||[]){ if(seen.has(w)) continue; seen.add(w); for(const e of LANG_PAT.get(w)||[]){ const m=k.match(e.re); if(m){ return e.v.replace(/\{(\d+)\}/g,(x,i)=>{ const j=e.order.indexOf(+i); const g=j>=0?m[j+1]:""; const t=langDict().get(langNorm(g)); return t!=null?t:g; }); } } } return null; }
 function langTr(s,ph){ const k=langNorm(s); if(!k||!/[\u0600-\u06FF]/.test(k)) return null; const D=langDict(); let v=D.get(k);
-  if(v==null){ const m=k.match(/^([^\p{L}\p{N}«(]+)(.+)$/u); if(m&&D.has(langNorm(m[2]))) v=m[1]+D.get(langNorm(m[2])); }
+  if(v==null){ const m=k.match(/^([^\p{L}\p{N}«("“]+)(.+?)([\s\p{Extended_Pictographic}\uFE0F\u200d]*)$/u); if(m){ const c=langNorm(m[2]); if(D.has(c)) v=m[1]+D.get(c)+m[3]; else { const pv=langPatTr(c); if(pv!=null) v=m[1]+pv+m[3]; } } }
+  if(v==null){ const m=k.match(/^(.+?)([\s\p{Extended_Pictographic}\uFE0F\u200d:：]+)$/u); if(m&&D.has(langNorm(m[1]))) v=D.get(langNorm(m[1]))+m[2]; }
+  if(v==null) v=langPatTr(k);
   if(v==null&&ph){ let x=k, hit=false; for(const [a,b] of langPhrases()) if(x.includes(a)){ x=x.split(a).join(b); hit=true; } if(hit) v=x; }
   if(v==null) return null; return s.match(/^\s*/)[0]+v+s.match(/\s*$/)[0]; }
 /* a message the page builds itself (e.g. a prompt): English when the visitor chose English */
@@ -11220,7 +11240,7 @@ function langWalk(root){ if(!root) return; if(root.nodeType===3){ langNode(root)
   const tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); const L=[]; while(tw.nextNode()) L.push(tw.currentNode); L.forEach(langNode);
   if(root.nodeType===1) langEl(root); (root.querySelectorAll?root.querySelectorAll("[placeholder],[title],[aria-label],img[alt]"):[]).forEach(langEl); }
 function langTitleFix(){ const v=langTr(document.title,true); if(v&&v!==document.title){ if(langTitle0==null) langTitle0=document.title; document.title=v; } }
-function langStart(){ document.documentElement.lang="en"; document.documentElement.dir="ltr"; document.body.classList.add("lang-en"); langWalk(document.body); langTitleFix();
+function langStart(){ langLoadFull(); document.documentElement.lang="en"; document.documentElement.dir="ltr"; document.body.classList.add("lang-en"); langWalk(document.body); langTitleFix();
   langObs=new MutationObserver(ms=>{ for(const m of ms){ if(m.type==="childList") m.addedNodes.forEach(langWalk); else if(m.type==="characterData") langNode(m.target); else if(m.type==="attributes") langEl(m.target); } });
   langObs.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:LANG_ATTRS});
   const t=document.querySelector("title"); if(t) langObs.observe(t,{subtree:true,childList:true,characterData:true}); }
@@ -12481,7 +12501,7 @@ function aiOpen(seed){ if(!ubSigned()){ const d=document.getElementById("aiDrawe
     const hist=S.aiHist.slice(0,-1).map(x=>({role:x.role,content:x.content}));
     body.insertAdjacentHTML("beforeend",'<div class="ai-m assistant ai-live"><span class="ai-dots"><i></i><i></i><i></i></span></div>'); body.scrollTop=body.scrollHeight; const live=body.querySelector(".ai-live");
     ctl=new AbortController(); let txt="";
-    try{ const r=await window.andalusStream("/api/ai",{q,history:hist,stream:true,image:im?{type:im.type,data:im.data}:undefined},t=>{ txt=t; live.innerHTML=aiMd(t); const nb=body.scrollHeight-body.scrollTop-body.clientHeight<120; if(nb) body.scrollTop=body.scrollHeight; },ctl.signal);
+    try{ const r=await window.andalusStream("/api/ai",{q,lang:langOn0()?"en":undefined,history:hist,stream:true,image:im?{type:im.type,data:im.data}:undefined},t=>{ txt=t; live.innerHTML=aiMd(t); const nb=body.scrollHeight-body.scrollTop-body.clientHeight<120; if(nb) body.scrollTop=body.scrollHeight; },ctl.signal);
       if(r.json) txt=r.json.answer||""; if(r.engine==="claude"&&S.aiEng!=="claude"){ S.aiEng="claude"; }
       S.aiHist.push({role:"assistant",content:txt||"لم أتمكن من صياغة إجابة. أعد صياغة السؤال."}); if(aiVoiceOn&&txt) aiSpeak(txt); }
     catch(e){ if(e.name==="AbortError"){ S.aiHist.push({role:"assistant",content:(txt||"")+"\n\n_(أُوقفت الإجابة)_"}); }
