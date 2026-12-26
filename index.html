@@ -11113,7 +11113,7 @@ body.lang-en{direction:ltr}body.lang-en .login-card,body.lang-en .ubar,body.lang
   document.head.appendChild(st); })();
 function langPick(){ try{ return localStorage.getItem("siteLang")==="en"?"en":"ar"; }catch(e){ return "ar"; } }
 function langOn0(){ return langPick()==="en"; }
-const LANG_V="1";
+const LANG_V="2";
 /* dates and numbers: the platform formats them in Arabic (ar-SA…); in English the same calls use en-GB with the same options/calendar */
 (function(){ if(langPick()!=="en") return; const fix=l=>{ const one=x=>typeof x==="string"&&/^ar\b/i.test(x)?x.replace(/^ar(-[A-Za-z]{2})?/i,"en-GB"):x; return Array.isArray(l)?l.map(one):one(l); };
   const D=Date.prototype; ["toLocaleDateString","toLocaleTimeString","toLocaleString"].forEach(m=>{ const o=D[m]; D[m]=function(l,opt){ return o.call(this,fix(l),opt); }; });
@@ -11221,16 +11221,16 @@ function langPhrases(){ return [["مدارس الأندلس الأهلية","Al-
 let LANG_PAT=new Map(), langFullP=null;
 function langLoadFull(){ if(langFullP) return langFullP; langFullP=fetch("/i18n/en.json?v="+LANG_V).then(r=>r.ok?r.json():null).then(j=>{ if(!j) return; const D=langDict();
     Object.entries(j.x||{}).forEach(([k,v])=>{ const n=langNorm(k); if(!D.has(n)) D.set(n,v); });
-    (j.p||[]).forEach(([k,v])=>{ const parts=langNorm(k).split(/\{(\d+)\}/); let re="^", order=[]; parts.forEach((t,i)=>{ if(i%2){ re+="(.+?)"; order.push(+t); } else re+=t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }); re+="$";
+    (j.p||[]).forEach(([k,v,nm])=>{ const parts=langNorm(k).split(/\{(\d+)\}/); let re="^", order=[]; parts.forEach((t,i)=>{ if(i%2){ re+="(.+?)"; order.push(+t); } else re+=t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }); re+="$";
       const lits=parts.filter((t,i)=>!(i%2)&&/[\u0600-\u06FF]/.test(t)); if(!lits.length) return; const w=lits.sort((a,b)=>b.length-a.length)[0].match(/[\u0600-\u06FF]+/)[0];
-      const e={re:new RegExp(re,"u"),order,v,lit:(lits.join("").match(/[\u0621-\u064A]/g)||[]).length,n:order.length}; const L=LANG_PAT.get(w); if(L) L.push(e); else LANG_PAT.set(w,[e]); });
+      const e={re:new RegExp(re,"u"),order,v,lit:(lits.join("").match(/[\u0621-\u064A]/g)||[]).length,n:order.length,nm:!!nm}; const L=LANG_PAT.get(w); if(L) L.push(e); else LANG_PAT.set(w,[e]); });
     if(langObs) langWalk(document.body); }).catch(()=>{}); return langFullP; }
 /* a pattern is used only when its own words outweigh the Arabic it would leave untranslated in its blanks (names, titles…),
    so a short pattern like "{0} من {1}" can't turn an ordinary sentence into mixed English and Arabic */
 function langPatTr(k){ const seen=new Set(), D=langDict(), ar=t=>(String(t).match(/[\u0621-\u064A]/g)||[]).length;
   for(const w of k.match(/[\u0600-\u06FF]+/g)||[]){ if(seen.has(w)) continue; seen.add(w); for(const e of LANG_PAT.get(w)||[]){ if(e.lit<4) continue; const m=k.match(e.re); if(!m) continue;
       let cap=0; const g=e.order.map((_,j)=>{ const x=m[j+1]||"", t=D.get(langNorm(x)); if(t==null) cap+=ar(x); return t!=null?t:x; });
-      if(cap>e.lit||(e.n>1&&cap*2>e.lit)) continue;
+      if(!e.nm&&(cap>e.lit||(e.n>1&&cap*2>e.lit))) continue; if(e.nm&&g.some(x=>x.split(/\s+/).length>5)) continue;
       return e.v.replace(/\{(\d+)\}/g,(x,i)=>{ const j=e.order.indexOf(+i); return j>=0?g[j]:""; }); } } return null; }
 function langTr(s,ph){ const k=langNorm(s); if(!k||!/[\u0600-\u06FF]/.test(k)) return null; const D=langDict(); let v=D.get(k);
   if(v==null){ const m=k.match(/^([^\p{L}\p{N}«("“]+)(.+?)([\s\p{Extended_Pictographic}\uFE0F\u200d]*)$/u); if(m){ const c=langNorm(m[2]); if(D.has(c)) v=m[1]+D.get(c)+m[3]; else { const pv=langPatTr(c); if(pv!=null) v=m[1]+pv+m[3]; } } }
