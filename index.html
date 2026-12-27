@@ -7144,8 +7144,9 @@ function ttViewCls(el){ const ws=ttWs(); const other=ws==="f"?"r":"f"; const N={
   const tools=`<details class="panel small" style="padding:8px 12px"><summary style="cursor:pointer"><b>⧉ أدوات النقل بين الجدولين</b> <span class="muted">(للنسخ مرة واحدة فقط – الجدولان يبقيان مستقلين)</span></summary><div class="row" style="gap:8px;margin-top:8px">
     ${other==="f"||remoteReadyTT()?`<button class="btn sm" id="ttCpIn">⧉ نسخ جداول الفصول من ${N[other]} إلى ${N[ws]}</button>`:""}${ws==="r"?'<button class="btn sm" id="ttRl">📥 جلب من جدول التعليم عن بُعد المنشور (صفحة التعليم عن بُعد)</button>':""}</div>
     <p class="muted" style="margin:6px 0 0">قبل أي نسخ تُحفظ نسخة احتياطية من ${N[ws]} الحالي في «النسخ والأرشيف». مفيد إذا استوردت جدولاً في المكان الخطأ.</p></details>`;
-  el.innerHTML=tools+`<div class="note info small">هنا تُدخل الإدارة جدول كل فصل مرة واحدة (المادة والمعلم لكل حصة)، أو تستورده من ملف. كل الأقسام تستمد منه الإسنادات تلقائياً. التعديلات تُسجَّل في «سجل التعديلات»، ولا تغيّر الدرجات أو الخطط المحفوظة سابقاً.</div><div class="wpx wp-host" style="max-width:100%;overflow:hidden"><div id="ttHost" class="stack" style="min-width:0"></div></div>`;
+  el.innerHTML=tools+ttdClsPanel()+`<div class="note info small">هنا تُدخل الإدارة جدول كل فصل مرة واحدة (المادة والمعلم لكل حصة)، أو تستورده من ملف. كل الأقسام تستمد منه الإسنادات تلقائياً. التعديلات تُسجَّل في «سجل التعديلات»، ولا تغيّر الدرجات أو الخطط المحفوظة سابقاً.</div><div class="wpx wp-host" style="max-width:100%;overflow:hidden"><div id="ttHost" class="stack" style="min-width:0"></div></div>`;
   const h=el.querySelector("#ttHost"); if(window.wpTTHost) window.wpTTHost(h); else h.innerHTML='<div class="empty">جارٍ تحميل محرر الجداول…</div>';
+  ttdClsWire(el);
   el.querySelector("#ttCpIn")?.addEventListener("click",()=>ttCopyFrom(other,ws));
   el.querySelector("#ttRl")?.addEventListener("click",()=>ttFromRl()); }
 const ttColOf=w=>(w==="r"?"r":"")+"wptt";
@@ -7239,10 +7240,10 @@ function ttdNames(X){ const L=[]; const add=n=>{ if(n&&!L.some(x=>sameName(x,n))
   const rank=n=>{ const c=X.C.find(c=>sameName(c.t,n)); if(!c) return 99; const a=arNorm(c.sm||c.s); const i=TTD_SUBJ.findIndex(s=>s[1].test(a)); return i<0?98:i; };
   return L.sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,"ar")); }
 const ttdHead=(title,chips)=>`<img class="td-wm" src="${LOGO_EMB}"><img class="td-lg" src="${LOGO_EMB}"><div class="td-sc">مدارس الأندلس الأهلية - المرحلة المتوسطة</div><div class="td-ti">${esc(title)}</div><div class="td-ch">${chips.map(c=>`<div class="td-chip" style="background:${c.bg};color:${c.fg}"><span>${esc(c.t)}</span>${ttdIco(c.ic,22)}</div>`).join("")}</div>`;
-function ttdBox(x){ if(x.k==="s") return {bg:"#fadfe0",fg:"#a2464e",ic:"i:eye",big:"إشراف",sm:"الدور"}; if(x.k==="n") return {bg:x.bg,fg:x.fg,ic:"i:eye",big:x.n,sm:""}; const s=ttdSubj(x.subj); return {bg:s.bg,fg:s.fg,ic:s.ic,big:x.code||"",sm:x.subj}; }
+function ttdBox(x){ if(x.k==="c"){ const s=ttdSubj(x.subj); return {bg:s.bg,fg:s.fg,ic:s.ic,big:x.subj||"",sm:x.t||"",cls:1}; } if(x.k==="s") return {bg:"#fadfe0",fg:"#a2464e",ic:"i:eye",big:"إشراف",sm:"الدور"}; if(x.k==="n") return {bg:x.bg,fg:x.fg,ic:"i:eye",big:x.n,sm:""}; const s=ttdSubj(x.subj); return {bg:s.bg,fg:s.fg,ic:s.ic,big:x.code||"",sm:x.subj}; }
 function ttdCell(items){ if(!items.length) return '<div class="td-c" style="background:rgba(255,255,255,.55)"></div>';
-  if(items.length===1){ const b=ttdBox(items[0]); const n=b.big.length; const fs=n>11?15:n>7?18:22; return `<div class="td-c" style="background:${ttdA(b.bg,.9)};color:${b.fg}">${ttdIco(b.ic,30)}<div class="td-k" style="font-size:${fs}px">${esc(b.big)}</div>${b.sm?`<div class="td-s">${esc(b.sm)}</div>`:""}</div>`; }
-  return `<div class="td-c td-mc">${items.map(x=>{ const b=ttdBox(x); const tx=x.k==="s"?"إشراف الدور":b.big+(x.k==="l"&&b.sm?" · "+b.sm:""); return `<div class="td-r" style="background:${ttdA(b.bg,.9)};color:${b.fg}"><span>${esc(tx)}</span>${ttdIco(b.ic,17)}</div>`; }).join("")}</div>`; }
+  if(items.length===1){ const b=ttdBox(items[0]); const n=b.big.length; const fs=n>11?15:n>7?18:22; return `<div class="td-c" style="background:${ttdA(b.bg,.9)};color:${b.fg}">${ttdIco(b.ic,30)}<div class="td-k" style="font-size:${fs}px">${esc(b.big)}</div>${b.sm?`<div class="td-s"${b.cls?` style="font-size:${b.sm.length>16?11.5:b.sm.length>12?12.5:14.5}px"`:""}>${esc(b.sm)}</div>`:""}</div>`; }
+  return `<div class="td-c td-mc">${items.map(x=>{ const b=ttdBox(x); const tx=x.k==="s"?"إشراف الدور":b.big+((x.k==="l"||x.k==="c")&&b.sm?" · "+b.sm:""); return `<div class="td-r" style="background:${ttdA(b.bg,.9)};color:${b.fg}"><span>${esc(tx)}</span>${ttdIco(b.ic,17)}</div>`; }).join("")}</div>`; }
 function ttdGrid(X,get){ let h=`<div class="td-g" style="grid-template-columns:118px repeat(${X.P},1fr);grid-template-rows:50px repeat(${X.D},1fr)"><div class="td-h" style="background:#d7dbe9;color:#17317a;font-size:18px;font-weight:800">اليوم</div>`;
   for(let p=0;p<X.P;p++){ const c=TTD_PH[p%TTD_PH.length]; h+=`<div class="td-h" style="background:${c[0]};color:${c[1]}">الحصة <b>${p+1}</b></div>`; }
   for(let d=0;d<X.D;d++){ const c=TTD_DH[d%TTD_DH.length]; h+=`<div class="td-d" style="background:${c[0]};color:${c[1]}">${TT_DAYS[d]}</div>`; for(let p=0;p<X.P;p++) h+=ttdCell(get(d,p)); }
@@ -7254,15 +7255,22 @@ function ttdTeacher(name,X){ const les=X.C.filter(c=>sameName(c.t,name)).map(c=>
   return `<div class="td-pg">${ttdHead(name,chips.slice(0,3))}${ttdGrid(X,(d,p)=>items.filter(i=>i.d===d&&i.p===p))}${ttdFoot(f.join(" | "),X.date)}</div>`; }
 function ttdSupPage(X){ const ppl=[]; X.SP.forEach(x=>{ if(!ppl.some(n=>sameName(n,x.n))) ppl.push(x.n); }); const col=n=>TTD_PP[Math.max(0,ppl.findIndex(x=>sameName(x,n)))%TTD_PP.length];
   return `<div class="td-pg">${ttdHead("جدول إشراف الدور",[{t:"إشراف الدور",bg:"#fadfe0",fg:"#a2464e",ic:"i:eye"}])}${ttdGrid(X,(d,p)=>X.SP.filter(x=>x.d===d&&x.p===p).map(x=>({k:"n",n:x.n,bg:col(x.n)[0],fg:col(x.n)[1]})))}${ttdFoot(X.note||("عدد حصص الإشراف في الأسبوع: "+X.SP.length),X.date)}</div>`; }
+/* ---------- جداول الطلاب (الفصول): نفس شكل جدول المعلم، كل خانة = المادة + المعلم ---------- */
+function ttdSecs(){ return (S.ptt||[]).filter(x=>(x.days||[]).some(r=>(r||[]).some(c=>c&&(c.s||c.t)))).map(x=>({id:x.id,label:String(x.label||x.id),g:GRADES[(+x.grade||0)-1]||"",gn:+x.grade||0,n:+x.sec||0})).sort((a,b)=>a.gn-b.gn||a.n-b.n||a.label.localeCompare(b.label,"ar")); }
+function ttdCtxC(){ const C=ttCells(); let D=4,P=1; C.forEach(c=>{ D=Math.max(D,c.d+1); P=Math.max(P,c.p+1); }); return {C,SP:[],D:Math.min(D,TT_DAYS.length),P,date:ttdDate(),note:""}; }
+function ttdClassMeta(sc,X){ const items=X.C.filter(c=>c.sid===sc.id).map(c=>({k:"c",d:c.d,p:c.p,subj:c.sm||c.s||"",t:c.t})); const subs=new Set(items.map(i=>arNorm(i.subj)).filter(Boolean)), tch=new Set(items.map(i=>arNorm(i.t)).filter(Boolean));
+  const chips=[]; if(sc.g) chips.push({t:sc.g,bg:"#d7ddec",fg:"#17307a",ic:"i:book"}); chips.push({t:items.length+" حصة",bg:"#d4ebf7",fg:"#0a7ea4",ic:"i:calc"});
+  return {items,chips,title:"جدول فصل "+sc.label,foot:"عدد المواد: "+subs.size+" | عدد المعلمين: "+tch.size+" | عدد الحصص في الأسبوع: "+items.length}; }
+function ttdClass(sc,X){ const m=ttdClassMeta(sc,X); return `<div class="td-pg">${ttdHead(m.title,m.chips)}${ttdGrid(X,(d,p)=>m.items.filter(i=>i.d===d&&i.p===p))}${ttdFoot(m.foot,X.date)}</div>`; }
 /* names: قائمة معلمين محددة، أو null لكل المعلمين مع صفحة الإشراف في أولها */
-async function ttdPdf(names,fname){ await ttdSupLoad(ttWs()); const X=ttdCtx(); if(!X.C.length&&!X.SP.length){ toast("لا توجد جداول لتصديرها","bad"); return; }
-  const H=[]; if(!names&&X.SP.length) H.push(ttdSupPage(X)); (names||ttdNames(X)).forEach(n=>H.push(ttdTeacher(n,X)));
+async function ttdPdf(names,fname,cls){ const CL=!!cls; if(!CL) await ttdSupLoad(ttWs()); const X=CL?ttdCtxC():ttdCtx(); if(!X.C.length&&!X.SP.length){ toast("لا توجد جداول لتصديرها","bad"); return; }
+  const H=[]; if(CL) cls.forEach(sc=>H.push(ttdClass(sc,X))); else { if(!names&&X.SP.length) H.push(ttdSupPage(X)); (names||ttdNames(X)).forEach(n=>H.push(ttdTeacher(n,X))); }
   toast("جارٍ تجهيز ملف PDF… ("+H.length+" صفحة)"); const pages=[]; let PW,PH;
   for(const h of H){ const r=await noticePdf(`<div class="nt ttd">${h}</div>`,TTD_CSS,{landscape:true,onePage:true,raw:true}); PW=r.PW; PH=r.PH; pages.push(...r.pages); }
   await ntSave(ntMakePdf(pages,PW,PH),ttdFn(fname)+".pdf"); toast("✓ جاهز: "+H.length+" صفحة"); }
 /* نفس الجداول كملف Excel ملوّن: ألوان الحصص والمواد، أيقونات، شعار الأندلس في ترويسة الطباعة وعلامة مائية خفيفة، A4 أفقي من اليمين لليسار */
 const TTD_EM={"i:calc":"🧮","i:flask":"🧪","i:book":"📖","i:mosque":"🕌","i:globe":"🌍","i:eye":"👁️","i:monitor":"💻","i:palette":"🎨","i:trophy":"🏆","i:life":"📘"};
-async function ttdXlsx(names,fname){ await ttdSupLoad(ttWs()); const X=ttdCtx(); if(!X.C.length&&!X.SP.length){ toast("لا توجد جداول لتصديرها","bad"); return; }
+async function ttdXlsx(names,fname,cls){ const CL=!!cls; if(!CL) await ttdSupLoad(ttWs()); const X=CL?ttdCtxC():ttdCtx(); if(!X.C.length&&!X.SP.length){ toast("لا توجد جداول لتصديرها","bad"); return; }
   const load=async(alpha,max)=>{ try{ const im=new Image(); im.src=LOGO_EMB; await im.decode(); const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)); const cv=document.createElement("canvas"); cv.width=Math.round(im.naturalWidth*k); cv.height=Math.round(im.naturalHeight*k); const x=cv.getContext("2d"); x.globalAlpha=alpha; x.drawImage(im,0,0,cv.width,cv.height); const b=await new Promise(r=>cv.toBlob(r,"image/png")); return {bytes:new Uint8Array(await b.arrayBuffer()),w:cv.width,h:cv.height}; }catch(e){ return null; } };
   const EB=await load(1,170), WM=await load(.13,700);
   const XE=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");
@@ -7281,7 +7289,7 @@ async function ttdXlsx(names,fname){ await ttdSupLoad(ttWs()); const X=ttdCtx();
   const cellOf=(items)=>{ /* → [style, runs|null] */
     if(!items.length) return [xf({bd:1,bg:"#ffffff"}),null];
     if(items.length===1){ const b=ttdBox(items[0]); return [xf({bd:1,bg:b.bg,fg:b.fg}),[run(emo(b.ic),b.fg,16,0),run("\n"+b.big,b.fg,b.big.length>9?12:15,1),...(b.sm?[run("\n"+b.sm,b.fg,10,0)]:[])]]; }
-    return [xf({bd:1,bg:"#ffffff"}),items.flatMap((x,i)=>{ const b=ttdBox(x); const tx=x.k==="s"?"إشراف الدور":b.big+(x.k==="l"&&b.sm?" · "+b.sm:""); return [run((i?"\n":"")+emo(b.ic)+" "+tx,b.fg,11,1)]; })]; };
+    return [xf({bd:1,bg:"#ffffff"}),items.flatMap((x,i)=>{ const b=ttdBox(x); const tx=x.k==="s"?"إشراف الدور":b.big+((x.k==="l"||x.k==="c")&&b.sm?" · "+b.sm:""); return [run((i?"\n":"")+emo(b.ic)+" "+tx,b.fg,11,1)]; })]; };
   const sheet=(o)=>{ const NC=X.P+1, last=col(NC-1); let rows=""; const merges=[];
     rows+=`<row r="1" ht="38" customHeight="1">${cT(0,1,o.title,xf({fg:"#12347a",sz:22,b:1}))}</row>`; merges.push(`A1:${last}1`);
     rows+=`<row r="2" ht="20" customHeight="1">${cT(0,2,"مدارس الأندلس الأهلية - المرحلة المتوسطة",xf({fg:"#4a6694",sz:11}))}</row>`; merges.push(`A2:${last}2`);
@@ -7291,7 +7299,7 @@ async function ttdXlsx(names,fname){ await ttdSupLoad(ttWs()); const X=ttdCtx();
     for(let d=0;d<X.D;d++){ const dc=TTD_DH[d%TTD_DH.length]; let r=cT(0,6+d,TT_DAYS[d],xf({bg:dc[0],fg:dc[1],sz:15,b:1,bd:1})); for(let p=0;p<X.P;p++){ const [s,runs]=cellOf(o.get(d,p)); r+=runs?cR(p+1,6+d,runs,s):cE(p+1,6+d,s); } rows+=`<row r="${6+d}" ht="70" customHeight="1">${r}</row>`; }
     const fr=6+X.D+1; const half=Math.max(1,Math.ceil(NC/2)); rows+=`<row r="${fr}" ht="20" customHeight="1">${cT(0,fr,o.foot,xf({fg:"#334a78",sz:10,h:"right"}))}${cT(half,fr,"تاريخ التحديث: "+X.date,xf({fg:"#334a78",sz:10,h:"left"}))}</row>`; merges.push(`A${fr}:${col(half-1)}${fr}`); if(half<NC) merges.push(`${col(half)}${fr}:${last}${fr}`);
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1" showGridLines="0" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="14" customWidth="1"/><col min="2" max="${NC}" width="21" customWidth="1"/></cols><sheetData>${rows}</sheetData><mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${m}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="1.2" bottom="0.5" header="0.25" footer="0.25"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/><headerFooter><oddHeader>${EB?"&amp;R&amp;G":""}${WM?"&amp;C&amp;G":""}</oddHeader></headerFooter>${EB||WM?'<legacyDrawingHF r:id="rIdV"/>':""}</worksheet>`; };
-  const list=names||ttdNames(X); const SH=[];
+  const list=CL?[]:(names||ttdNames(X)); const SH=[]; if(CL) cls.forEach(sc=>{ const m=ttdClassMeta(sc,X); SH.push({name:sheetName(sc.label),xml:sheet({title:m.title,chips:m.chips,foot:m.foot,get:(d,p)=>m.items.filter(i=>i.d===d&&i.p===p)})}); });
   if(!names&&X.SP.length){ const ppl=[]; X.SP.forEach(x=>{ if(!ppl.some(n=>sameName(n,x.n))) ppl.push(x.n); }); const pc=n=>TTD_PP[Math.max(0,ppl.findIndex(x=>sameName(x,n)))%TTD_PP.length];
     SH.push({name:sheetName("جدول إشراف الدور"),xml:sheet({title:"جدول إشراف الدور",chips:[{t:"إشراف الدور",bg:"#fadfe0",fg:"#a2464e",ic:"i:eye"}],foot:X.note||("عدد حصص الإشراف في الأسبوع: "+X.SP.length),get:(d,p)=>X.SP.filter(x=>x.d===d&&x.p===p).map(x=>({k:"n",n:x.n,bg:pc(x.n)[0],fg:pc(x.n)[1]}))})}); }
   list.forEach(n=>{ const les=X.C.filter(c=>sameName(c.t,n)).map(c=>({k:"l",d:c.d,p:c.p,code:c.label,subj:c.sm||c.s||""})); const sp=X.SP.filter(x=>sameName(x.n,n)).map(x=>({k:"s",d:x.d,p:x.p})); const items=[...les,...sp];
@@ -7322,6 +7330,13 @@ async function ttdSupOpen(el){ const body=el.querySelector("#ttdSupBody"); if(!b
       L.forEach(n=>{ if(C.some(c=>c.d===d&&c.p===p&&sameName(c.t,n))) warn.push(`${n}: عنده حصة في ${TT_DAYS[d]} الحصة ${p+1}`); if(!known.some(k=>sameName(k,n))&&!warn.some(x=>x.startsWith("«"+n+"»"))) warn.push(`«${n}» ليس بين معلمي الجداول`); }); });
     const data={cells,note:body.querySelector("#ttdNote").value.trim(),at:new Date().toISOString(),by:admMe()}; await S.db.doc("ttsup/"+w).set(data); S.ttdSupD=S.ttdSupD||{}; S.ttdSupD[w]=data;
     body.querySelector("#ttdMsg").innerHTML=warn.length?`<span style="color:#b45309">✓ حُفظ — تنبيه: ${warn.slice(0,6).map(esc).join(" • ")}${warn.length>6?` … (+${warn.length-6})`:""}</span>`:"✓ حُفظ"; toast(warn.length?"حُفظ مع تنبيهات":"✓ حُفظ جدول الإشراف"); }); }
+const ttdClsPanel=()=>`<section class="panel ga-filt" id="ttdCls"><label class="f" style="min-width:220px"><span>الفصل (جدول الطلاب)</span><select class="in" id="ttCs"></select></label><button class="btn sm" id="ttCP">📄 PDF لهذا الفصل</button><button class="btn sm" id="ttCPA">📄 PDF لكل الفصول</button><button class="btn sm" id="ttCXP">📗 Excel ملوّن لهذا الفصل</button><button class="btn sm" id="ttCXA">📗 Excel ملوّن لكل الفصول</button><span class="small muted" id="ttCn"></span></section>`;
+function ttdClsWire(el){ const sel=el.querySelector("#ttCs"); if(!sel) return; const fill=()=>{ const L=ttdSecs(), cur=sel.value; sel.innerHTML=L.map(x=>`<option value="${esc(x.id)}">${esc(x.label)}${x.g?" – "+esc(x.g):""}</option>`).join(""); if(cur&&L.some(x=>x.id===cur)) sel.value=cur; el.querySelector("#ttCn").textContent=L.length?L.length+" فصل":"لا توجد جداول فصول بعد"; return L; }; fill(); sel.addEventListener("focus",fill);
+  const one=()=>{ const L=ttdSecs(); return L.filter(x=>x.id===sel.value); }, bt=(id,fn)=>el.querySelector(id)?.addEventListener("click",e=>qnBusy(e.target,fn));
+  bt("#ttCP",()=>{ const L=one(); return L.length?ttdPdf(null,"جدول فصل "+L[0].label,L):toast("اختر فصلاً أولاً","bad"); });
+  bt("#ttCPA",()=>{ const L=ttdSecs(); return L.length?ttdPdf(null,"جداول الفصول",L):toast("لا توجد جداول فصول","bad"); });
+  bt("#ttCXP",()=>{ const L=one(); return L.length?ttdXlsx(null,"جدول فصل "+L[0].label,L):toast("اختر فصلاً أولاً","bad"); });
+  bt("#ttCXA",()=>{ const L=ttdSecs(); return L.length?ttdXlsx(null,"جداول الفصول",L):toast("لا توجد جداول فصول","bad"); }); }
 function ttdWire(el,F){ el.querySelector("#ttTP")?.addEventListener("click",e=>qnBusy(e.target,()=>F.t?ttdPdf([F.t],"جدول "+F.t):toast("اختر معلماً أولاً","bad")));
   el.querySelector("#ttTPA")?.addEventListener("click",e=>qnBusy(e.target,()=>ttdPdf(null,"جداول المعلمين وإشراف الدور")));
   el.querySelector("#ttTXP")?.addEventListener("click",e=>qnBusy(e.target,()=>F.t?ttdXlsx([F.t],"جدول "+F.t):toast("اختر معلماً أولاً","bad")));
@@ -17078,7 +17093,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="251";
+const PLAT_VER="252";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
