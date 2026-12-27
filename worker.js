@@ -110,18 +110,26 @@ function intState(doc) {
 }
 const meetState = (m, now) => { const a = startMs(m); return now >= a + LEN * 6e4 ? "done" : !m.url ? "miss" : now >= a - EARLY * 6e4 ? "live" : "soon"; };
 
-/* جدول الطالب في داعم من جدول الدعم المعتمد: يحضر في كل يوم مادة واحدة من موادّه المتاحة في ذلك اليوم (-1 = لا مادة له).
-   الأيام التي فيها مادة واحدة من مواده تُثبَّت أولاً، ثم تُوزَّع الأيام المتعددة الخيارات على المادة الأقل حضورًا، وعند التساوي «المادة الأهم» ثم التناوب. */
+/* جدول الطالب في داعم من جدول الدعم المعتمد: plan[d] = كل موادّه التي لها حصة في اليوم d، مرتبة بوقت الحصة (قائمة فارغة = لا حصة له).
+   الحصص في اليوم الواحد متتالية لا تتداخل (checkSched)، فيحضر الطالب كل حصص موادّه. تعديل الإدارة اليدوي (ov):
+   -1 = لا حصة له في هذا اليوم، أو رقم مادة = تلك المادة وحدها في ذلك اليوم؛ وما سواه يتبع الجدول. */
 function daemPlan(r, sc) {
-  const S = (r.subs || []).filter(x => x >= 0 && x < 3), n = r.n || 0, first = S.includes(r.first) ? r.first : S[0], cnt = {}; S.forEach(s => { cnt[s] = 0; });
-  const SC = sc || DSCHED_DEF, plan = DAEM.days.map(() => -1), fixed = DAEM.days.map(() => false), ov = r.ov && typeof r.ov === "object" ? r.ov : {};
-  const opts = DAEM.days.map((_, d) => [...new Set((SC[d] || []).map(x => x.s))].filter(s => S.includes(s)));
-  /* تعديل الإدارة اليدوي (ov): -1 = لا حصة في هذا اليوم، أو مادة من موادّه المتاحة في ذلك اليوم؛ وما سواه يُوزَّع تلقائيًا */
-  DAEM.days.forEach((_, d) => { const v = ov[d]; if (v === -1) fixed[d] = true; else if (Number.isInteger(v) && opts[d].includes(v)) { plan[d] = v; cnt[v]++; fixed[d] = true; } });
-  opts.forEach((o, d) => { if (!fixed[d] && o.length === 1) { plan[d] = o[0]; cnt[o[0]]++; } });
-  opts.forEach((o, d) => { if (!fixed[d] && o.length > 1) { const pick = [...o].sort((a, b) => cnt[a] - cnt[b] || (b === first) - (a === first) || ((a + n + d) % 3) - ((b + n + d) % 3))[0]; plan[d] = pick; cnt[pick]++; } });
-  return plan;
+  const S = (r.subs || []).filter(x => x >= 0 && x < 3), SC = sc || DSCHED_DEF, ov = r.ov && typeof r.ov === "object" ? r.ov : {};
+  return DAEM.days.map((_, d) => {
+    const o = [...(SC[d] || [])].sort((a, b) => (hmMin(a.from) || 0) - (hmMin(b.from) || 0)).map(x => x.s).filter((s, i, a) => S.includes(s) && a.indexOf(s) === i), v = ov[d];
+    if (v === -1) return []; if (Number.isInteger(v) && o.includes(v)) return [v]; return o;
+  });
 }
+/* أدوات خطة الطالب: plan[d] قائمة مواد (وتُقبل الصيغة القديمة: رقم مادة واحدة أو -1) */
+const planDays = p => (Array.isArray(p) ? p : []).map(x => Array.isArray(x) ? x : Number.isInteger(x) && x >= 0 ? [x] : []);
+const inPlan = (p, d, s) => (planDays(p)[d] || []).includes(s);
+const sessOf = p => planDays(p).flatMap((L, d) => L.map(s => ({ d, s })));
+/* الحضور لكل حصة بمفتاح «اليوم_المادة». التسجيل القديم بمفتاح اليوم وحده يُحتسب فقط حين يكون للطالب حصة واحدة في ذلك اليوم */
+const ak = (d, s) => d + "_" + s;
+const attGet = (o, p, d, s, f = "att") => { const m = (o || {})[f] || {}; if (m[ak(d, s)] != null) return m[ak(d, s)]; const L = planDays(p)[d] || []; return L.length === 1 && L[0] === s && m[d] != null ? m[d] : undefined; };
+const attNorm = (o, p) => { const R = { att: {}, attAt: {}, attBy: {} }; for (const { d, s } of sessOf(p)) for (const f of ["att", "attAt", "attBy"]) { const v = attGet(o, p, d, s, f); if (v != null) R[f][ak(d, s)] = v; } return R; };
+/* حضور مادة واحدة (فصل المعلم) بمفتاح اليوم، كما تعرضه صفحة المعلم */
+const attRoom = (o, p, s) => { const R = { att: {}, attAt: {}, attBy: {} }; planDays(p).forEach((L, d) => { if (!L.includes(s)) return; for (const f of ["att", "attAt", "attBy"]) { const v = attGet(o, p, d, s, f); if (v != null) R[f][d] = v; } }); return R; };
 
 /* ربط الاسم المختصر في الجدول بحساب المعلم في المنصة */
 const toks = (H, s) => H.nName(s).replace(/(^| )(عبد|ابو|ال) (?=\S)/g, "$1$2").split(" ").filter(Boolean);
@@ -188,7 +196,7 @@ async function handleINT(req, env, p, H) {
     for (const m of C.meets) { const d = mp.get("intsm/" + m.k); if (gs.has(m.g) && d && (d.text || (d.links || []).length || (d.quiz || []).length)) sums[m.k] = { text: d.text || "", links: d.links || [], quiz: (d.quiz || []).map(q => ({ q: q.q, o: q.o })), at: d.at }; }
     return { sums, kids: kids.map(k => { const pl = mp.get("intpl/" + k.sid) || {}, dm = mp.get("intdm/" + k.sid) || {}, ms = {};
       for (const m of C.meets.filter(x => x.g === k.g)) { const a = mp.get("intatt/" + m.k + "_" + k.sid) || {}, r = mp.get("intrs/" + m.k + "_" + k.sid) || {}, q = mp.get("intqn/" + m.k + "_" + k.sid) || {}; ms[m.k] = { joined: !!a.at, p: a.p === 1 ? 1 : a.p === 0 ? 0 : null, use: r.use || 0, score: r.score == null ? null : r.score, total: r.total || 0, tries: r.tries || 0, qs: q.qs || [] }; }
-      return { ...k, my: { dq: ((mp.get("intdq/" + k.sid) || {}).qs || []), done: pl.done || {}, mv: pl.mv || {}, dm: { pre: hideSc(dm.pre, dm.hs), post: hideSc(dm.post, dm.hs), hs: dm.hs || {}, need: dm.need || {}, done: dm.done || {}, att: dm.att || {}, note: dm.note || "" }, ms } }; }) };
+      return { ...k, my: { dq: ((mp.get("intdq/" + k.sid) || {}).qs || []), done: pl.done || {}, mv: pl.mv || {}, dm: { pre: hideSc(dm.pre, dm.hs), post: hideSc(dm.post, dm.hs), hs: dm.hs || {}, need: dm.need || {}, done: dm.done || {}, att: attNorm(dm, k.reg ? k.reg.plan : []).att, note: dm.note || "" }, ms } }; }) };
   };
   const mergeMany = async (col, ents) => {        /* قراءة المستندات ودمج التعديل ثم حفظها دفعة واحدة، دون مسح حقول لم تُلمس */
     const out = [];
@@ -214,7 +222,7 @@ async function handleINT(req, env, p, H) {
   const ntfMany = async (sids, m) => { try { const K = await famKeysOf(sids); if (!K.length) return 0; const x = await notifyUsers(env, { key: m.key, title: m.title, body: m.body, url: "#int", kind: "info", by: "انطلاقة" }, { keys: [...new Set(K.map(k => k.rk))] }); return x && (x.n || x.dup) ? K.length : 0; } catch (e) { return 0; } };
   const ntfEach = async (sids, mk, ms) => { const ok = [], no = [], fresh = [], t0 = Date.now(); try { const K = await famKeysOf(sids), has = new Set(K.map(k => k.sid)); sids.forEach(i => { if (!has.has(i)) no.push(i); });
     for (const k of K) { if (ms && Date.now() - t0 > ms) break; const m = mk(k); if (!m) { no.push(k.sid); continue; } const x = await notifyUsers(env, { key: m.key, title: m.title, body: m.body, url: "#int", kind: "info", by: "انطلاقة" }, { keys: [k.rk] }); if (x && (x.n || x.dup)) { ok.push(k.sid); if (x.n) fresh.push(k.sid); } else no.push(k.sid); } } catch (e) {} return { ok, no, fresh }; };
-  const planTxt = (plan, sc) => plan.map((s, d) => s >= 0 ? DN[d] + ": " + SN[s] + (((sc[d] || []).find(x => x.s === s)) ? " " + (sc[d].find(x => x.s === s).from) + "–" + (sc[d].find(x => x.s === s).to) : "") : "").filter(Boolean).join(" • ");
+  const planTxt = (plan, sc) => sessOf(plan).map(({ d, s }) => { const x = (sc[d] || []).find(y => y.s === s); return DN[d] + ": " + SN[s] + (x ? " " + x.from + "–" + x.to : ""); }).join(" • ");
   const addMsg = (x, k) => ({ key: "intadd:" + x.sid + ":" + x.subs.join(""), title: "🚀 انطلاقة داعم: ترشيح ابنك للدعم الأكاديمي", body: "رُشّح " + (k.name || x.name) + " للدعم الأكاديمي في " + x.subs.map(v => SN[v]).join(" و") + ". جدول حصصه: " + (planTxt(x.plan, C.dsched) || "يُعلن لاحقًا") + ". افتح «انطلاقة» للتفاصيل. " + C.sign.t + ": " + C.sign.n });
   const mergeRegs = async (ents) => { const out = []; for (let i = 0; i < ents.length; i += 60) { const ch = ents.slice(i, i + 60), rows = await H.sbRows(env, "id", ch.map(e => "intreg/" + e[0]), "id,data"), mp = new Map(rows.map(r => [r.id.split("/").pop(), r.data || {}])); for (const [sid, fn] of ch) out.push({ id: "intreg/" + sid, col: "intreg", data: fn(mp.get(sid) || {}), updated_at: at }); } if (out.length) await H.upsert(env, out); };
   const SEND_CAP = 10;                                   /* دفعة صغيرة لكل طلب: كل إشعار يقرأ ويكتب عدة سجلات، فالدفعات الكبيرة تتجاوز حدود Cloudflare. الواجهة تكرر الطلب حتى ينتهي */
@@ -236,7 +244,7 @@ async function handleINT(req, env, p, H) {
       const S = aid ? await staffList(H, env) : [], mine = x => !!aid && ownerOf(H, x, S).aid === aid;
       const M = C.meets.filter(mine), D = C.rooms.filter(mine), out = { ...base, role: "teacher", name, meets: M.map(m => pub(m, true)), rooms: D.map(({ k, g, s, t, room }) => ({ k, g, s, t, room })) };
       if (sup) { out.sup = true; out.perms = P; if (P.att) out.attRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); out.scope = { s: [...SS], g: [...GG], all: !SE || (!SE.s.length && !SE.g.length), tn: TT ? [...TT].map(i => (STF.find(x => x.aid === i) || {}).name).filter(Boolean) : [] }; out.all = P.meet || P.edit || P.dash ? C.meets.filter(inSc).map(m => pub(m, !!P.edit)) : []; if (P.edit) out.allRooms = C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })); if (P.comm) { out.regs = await cmR(); out.crooms = C.rooms.map(({ g, s, t, room }) => ({ g, s, t, room })); } }
-      if (D.length) { const R = await regs(); out.lists = D.map(r => ({ k: r.k, days: DAEM.days.map((_, d) => R.filter(q => q.g === r.g && q.plan[d] === r.s).map(q => ({ name: q.name, sec: q.sec })).sort((a, c) => a.name.localeCompare(c.name, "ar"))) })); }
+      if (D.length) { const R = await regs(); out.lists = D.map(r => ({ k: r.k, days: DAEM.days.map((_, d) => R.filter(q => q.g === r.g && inPlan(q.plan, d, r.s)).map(q => ({ name: q.name, sec: q.sec })).sort((a, c) => a.name.localeCompare(c.name, "ar"))) })); }
       return json(out);
     }
     if (u.fam) { const kids = await kidsOf(), X = await kidExtras(kids); return json({ ...base, role: "fam", kids: X.kids, sums: X.sums, ...famOut(kids) }); }
@@ -344,7 +352,7 @@ async function handleINT(req, env, p, H) {
     }
     const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoom(r)) return bad("forbidden", 403);
     const [RG, DM] = await Promise.all([regs(), byCol(H, env, "intdm")]), dm = new Map(DM.map(x => [x.id, x]));
-    const { DQL, HARD } = await dqFor(r, RG), PQd = (await H.getDoc(env, "intpq/" + r.k)) || null, PA = new Map((await byCol(H, env, "intpa")).filter(x => x.id.startsWith(r.k + "_")).map(x => [keyOf(x.id).sid, x])); return json({ r: r.k, cap: r.cap, dq: DQL, hard: HARD, pq: PQd ? pqPub(PQd, true) : null, pqn: PA.size, skills: C.skillsG[r.s][r.g], skillsT: C.skillsT[r.s][r.g], term: C.term, students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, pa: pqRes(PA.get(x.sid)), days: x.plan.map((s, i) => s === r.s ? i : -1).filter(i => i >= 0), pre: (d.pre || {})[r.s] == null ? null : d.pre[r.s], post: (d.post || {})[r.s] == null ? null : d.post[r.s], need: (d.need || {})[r.s] || [], done: (d.done || {})[r.s] || [], hs: (d.hs || {})[r.s] ? 1 : 0, att: d.att || {}, note: d.note || "" }; }) });
+    const { DQL, HARD } = await dqFor(r, RG), PQd = (await H.getDoc(env, "intpq/" + r.k)) || null, PA = new Map((await byCol(H, env, "intpa")).filter(x => x.id.startsWith(r.k + "_")).map(x => [keyOf(x.id).sid, x])); return json({ r: r.k, cap: r.cap, dq: DQL, hard: HARD, pq: PQd ? pqPub(PQd, true) : null, pqn: PA.size, skills: C.skillsG[r.s][r.g], skillsT: C.skillsT[r.s][r.g], term: C.term, students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, pa: pqRes(PA.get(x.sid)), days: planDays(x.plan).map((L, i) => L.includes(r.s) ? i : -1).filter(i => i >= 0), pre: (d.pre || {})[r.s] == null ? null : d.pre[r.s], post: (d.post || {})[r.s] == null ? null : d.post[r.s], need: (d.need || {})[r.s] || [], done: (d.done || {})[r.s] || [], hs: (d.hs || {})[r.s] ? 1 : 0, att: attRoom(d, x.plan, r.s).att, note: d.note || "" }; }) });
   }
   /* ===== التقييم القبلي للمهارات في «داعم»: اختبار على المنصة أو رابط أو ملاحظة حضورية ===== */
   if (p === "/api/int/pq") {
@@ -418,7 +426,7 @@ async function handleINT(req, env, p, H) {
     const RG = new Map((await regs()).filter(x => x.g === r.g && x.subs.includes(r.s)).map(x => [x.sid, x]));
     if (p.endsWith("att")) {
       const d = num(b.d, 0, 3), marks = b.marks && typeof b.marks === "object" ? b.marks : {}, ents = [], chg = new Set(); if (d == null) return bad("day", 400);
-      for (const sid of Object.keys(marks).slice(0, 400)) { const x = RG.get(sid); if (!x || x.plan[d] !== r.s || (marks[sid] !== 0 && marks[sid] !== 1 && marks[sid] !== 2)) continue; ents.push(["intdm/" + sid, o => { const prev = (o.att || {})[d], same = prev === marks[sid]; if (!same) chg.add(sid); const H0 = Array.isArray(o.attH) ? o.attH : []; return { ...o, name: x.name, sec: x.sec, g: x.g, att: { ...(o.att || {}), [d]: marks[sid] }, attAt: same ? (o.attAt || {}) : { ...(o.attAt || {}), [d]: at }, attBy: same ? (o.attBy || {}) : { ...(o.attBy || {}), [d]: name }, attH: same || prev == null ? H0 : [...H0, { d, f: prev, t: marks[sid], at, by: name }].slice(-30) }; }]); }
+      for (const sid of Object.keys(marks).slice(0, 400)) { const x = RG.get(sid); if (!x || !inPlan(x.plan, d, r.s) || (marks[sid] !== 0 && marks[sid] !== 1 && marks[sid] !== 2)) continue; const K = ak(d, r.s); ents.push(["intdm/" + sid, o => { const prev = attGet(o, x.plan, d, r.s), same = prev === marks[sid]; if (!same) chg.add(sid); const H0 = Array.isArray(o.attH) ? o.attH : []; return { ...o, name: x.name, sec: x.sec, g: x.g, att: { ...(o.att || {}), [K]: marks[sid] }, attAt: same ? (o.attAt || {}) : { ...(o.attAt || {}), [K]: at }, attBy: same ? (o.attBy || {}) : { ...(o.attBy || {}), [K]: name }, attH: same || prev == null ? H0 : [...H0, { d, s: r.s, f: prev, t: marks[sid], at, by: name }].slice(-30) }; }]); }
       await mergeMany("intdm", ents);
       let nt = 0; if (b.notify !== false) { const A = ents.map(e => e[0].split("/").pop()).filter(sid => marks[sid] === 0).slice(0, 30); if (A.length) nt = (await ntfEach(A, k => ({ key: "intabs:" + k.sid + ":" + d + ":" + r.s, title: "⚠️ غياب عن حصة الدعم الأكاديمي", body: "غاب " + (k.name || "ابنك") + " عن حصة دعم " + SN[r.s] + " يوم " + DN[d] + " (" + DAEM.days[d] + "). نأمل متابعة حضوره." }))).fresh.length; }
       return json({ ok: true, n: ents.length, changed: chg.size, notified: nt });
@@ -454,12 +462,12 @@ async function handleINT(req, env, p, H) {
   if (p === "/api/int/dat") {
     const r = C.rooms.find(x => x.k === String(b.r || "")); if (!r) return bad("not found", 404); if (!await mayRoomAtt(r)) return bad("forbidden", 403);
     const [RG, DM] = await Promise.all([regs(), byCol(H, env, "intdm")]), dm = new Map(DM.map(x => [x.id, x]));
-    return json({ r: r.k, students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, days: x.plan.map((s, i) => s === r.s ? i : -1).filter(i => i >= 0), att: d.att || {}, aa: d.attAt || {}, ab: d.attBy || {}, eh: (Array.isArray(d.attH) ? d.attH : []).map(h => [h.d, h.f, h.t, h.at, h.by]) }; }) });
+    return json({ r: r.k, students: RG.filter(x => x.g === r.g && x.subs.includes(r.s)).sort((a, c) => a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; const A = attRoom(d, x.plan, r.s); return { sid: x.sid, name: x.name, sec: x.sec, days: planDays(x.plan).map((L, i) => L.includes(r.s) ? i : -1).filter(i => i >= 0), att: A.att, aa: A.attAt, ab: A.attBy, eh: (Array.isArray(d.attH) ? d.attH : []).filter(h => h.s == null || h.s === r.s).map(h => [h.d, h.f, h.t, h.at, h.by]) }; }) });
   }
   if (p === "/api/int/dattrep") {
     if (!adm && !(sup && (P.att || P.daem))) return bad("forbidden", 403);
     const [RG0, DM] = await Promise.all([regs(), byCol(H, env, "intdm")]), dm = new Map(DM.map(x => [x.id, x]));
-    const rows = RG0.filter(x => GG.has(x.g) && x.subs.some(s => SS.has(s))).sort((a, c) => a.g - c.g || a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}; return { sid: x.sid, name: x.name, sec: x.sec, g: x.g, subs: x.subs.filter(s => SS.has(s)), plan: x.plan.map(s => SS.has(s) ? s : -1), att: d.att || {}, aa: d.attAt || {}, ab: d.attBy || {} }; });
+    const rows = RG0.filter(x => GG.has(x.g) && x.subs.some(s => SS.has(s))).sort((a, c) => a.g - c.g || a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}, A = attNorm(d, x.plan); return { sid: x.sid, name: x.name, sec: x.sec, g: x.g, subs: x.subs.filter(s => SS.has(s)), plan: planDays(x.plan).map(L => L.filter(s => SS.has(s))), att: A.att, aa: A.attAt, ab: A.attBy }; });
     return json({ at: now, days: DAEM.days, sched: C.dsched, rooms: C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })), rows });
   }
   /* ===== دخول «أنا مستعد»: يسجَّل تلقائيًا عند ضغط المعلم رابط لقائه (والطالب في /join) ===== */
@@ -490,7 +498,7 @@ async function handleINT(req, env, p, H) {
     const dmap = new Map(DM.map(x => [x.id, x])), subj = [0, 1, 2].filter(s => SS.has(s)).map(s => { const pp = RG.filter(x => x.subs.includes(s)).map(x => ({ x, d: dmap.get(x.sid) || {} })), both = pp.filter(({ d }) => (d.pre || {})[s] != null && (d.post || {})[s] != null);
       return { s, reg: pp.length, pre: avg(pp.map(({ d }) => (d.pre || {})[s]).filter(v => v != null)), post: avg(pp.map(({ d }) => (d.post || {})[s]).filter(v => v != null)), n: both.length, gain: avg(both.map(({ d }) => d.post[s] - d.pre[s])), up: both.filter(({ d }) => d.post[s] > d.pre[s]).length, need: pp.filter(({ d }) => ((d.need || {})[s] || []).some(k => !((d.done || {})[s] || []).includes(k))).length, treated: pp.reduce((n, { d }) => n + ((d.done || {})[s] || []).length, 0) }; });
     let dp = 0, dt = 0, dl = 0; const absent = new Map();
-    for (const x of RG) { const d = dmap.get(x.sid) || {}; for (const k of Object.keys(d.att || {})) { if (!SS.has(x.plan[+k])) continue; dt++; if (d.att[k] === 1 || d.att[k] === 2) { dp++; if (d.att[k] === 2) dl++; } else absent.set(x.sid, (absent.get(x.sid) || 0) + 1); } }
+    for (const x of RG) { const d = dmap.get(x.sid) || {}; for (const { d: k, s } of sessOf(x.plan)) { if (!SS.has(s)) continue; const v = attGet(d, x.plan, k, s); if (v == null) continue; dt++; if (v === 1 || v === 2) { dp++; if (v === 2) dl++; } else absent.set(x.sid, (absent.get(x.sid) || 0) + 1); } }
     const eve = g => C.exams[g].map((e, s) => ({ s, day: addD(e, -1) })).filter(e => SS.has(e.s) && C.exOn[g][e.s]), plDone = new Map(PL.map(x => [x.id, x.done || {}]));
     const pct = (sid, g) => { const days = eve(g).filter(e => e.day <= td); if (!days.length) return null; let have = 0, tot = 0; for (const e of days) { const m = C.meets.find(y => y.s === e.s && y.g === g); tot += PLAN_BASE + (m && m.date === e.day ? 1 : 0); for (const id of PLAN_IDS) if ((plDone.get(sid) || {})[e.day + ":" + id]) have++; } return tot ? have / tot * 100 : null; };
     const act = new Set([...PL.filter(x => Object.values(x.done || {}).some(Boolean)).map(x => x.id)]); const planP = [...act].map(sid => ({ sid, g: (nm.get(sid) || {}).g, p: pct(sid, (nm.get(sid) || {}).g) })).filter(x => x.g != null && x.p != null);
@@ -504,7 +512,7 @@ async function handleINT(req, env, p, H) {
       if (why.length) follow.push({ sid, name: x.name, sec: x.sec, why }); }
     follow.sort((a, c) => c.why.length - a.why.length || a.sec.localeCompare(c.sec));
     const tasks = []; for (const m of meet) { const near = m.date <= addD(td, 2); if (m.st === "miss" && near) tasks.push({ t: "لقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ") بلا رابط Teams", go: "mt" }); if (!m.acct) tasks.push({ t: "معلم لقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ") غير مرتبط بحساب", go: "mt" }); if (m.st === "done" && !m.marked) tasks.push({ t: "لم يؤكد المعلم حضور لقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ")", go: "mt" }); if (m.st === "done" && !m.sum) tasks.push({ t: "لا ملخص للقاء " + ["الرياضيات", "العلوم", "اللغة العربية", "اللغة الإنجليزية"][m.s] + " (الصف " + (m.g + 1) + ")", go: "mt" }); }
-    for (const r of C.rooms.filter(inSc)) { const own = ownerOf(H, r, S); if (!own.aid) tasks.push({ t: "معلم فصل داعم " + r.room + " غير مرتبط بحساب", go: "da" }); for (let d = 0; d < 4; d++) if (DAEM.days[d] < td) { const st = RG.filter(x => x.g === r.g && x.plan[d] === r.s); if (st.length && !st.some(x => ((dmap.get(x.sid) || {}).att || {})[d] != null)) tasks.push({ t: "لم يُسجَّل حضور فصل " + r.room + " يوم " + DAEM.days[d], go: "da" }); } }
+    for (const r of C.rooms.filter(inSc)) { const own = ownerOf(H, r, S); if (!own.aid) tasks.push({ t: "معلم فصل داعم " + r.room + " غير مرتبط بحساب", go: "da" }); for (let d = 0; d < 4; d++) if (DAEM.days[d] < td) { const st = RG.filter(x => x.g === r.g && inPlan(x.plan, d, r.s)); if (st.length && !st.some(x => attGet(dmap.get(x.sid), x.plan, d, r.s) != null)) tasks.push({ t: "لم يُسجَّل حضور فصل " + r.room + " يوم " + DAEM.days[d], go: "da" }); } }
     if (adm && !C.skillsG.some(row => row.some(l => l.length))) tasks.push({ t: "لم تُضف مهارات «داعم» بعد (تُحدَّد من تبويب داعم)", go: "da" });
     const DQ0 = await byCol(H, env, "intdq"), hm = [new Map(), new Map(), new Map()]; let dqN = 0;
     for (const x of DQ0) { if (!okS.has(x.id)) continue; for (const q of x.qs || []) { if (!SS.has(q.s)) continue; dqN++; if (q.lesson) { const k = lk(q.lesson), e = hm[q.s].get(k) || { lesson: q.lesson, n: 0 }; e.n++; hm[q.s].set(k, e); } } }
@@ -681,7 +689,7 @@ async function handleINT(req, env, p, H) {
     const kid = { sid, name: x.name, sec: x.sec, g: x.g, reg: subs.length ? { subs, first: old.first, plan: daemPlan(old, C.dsched), ov: old.ov || {} } : null };
     const [XK, st, cm, dmd] = await Promise.all([kidExtras([kid]), H.getDoc(env, "students/" + sid), H.getDoc(env, "intcomm/" + sid), H.getDoc(env, "intdm/" + sid)]), sd = st || {}, nid = normDigits(sd.nid || "").replace(/\D/g, "");
     return json({ ok: true, kid: XK.kids[0], meets: C.meets.filter(m => m.g === x.g).sort((a, c) => (a.date + a.h) < (c.date + c.h) ? -1 : 1).map(m => pub(m, false)),
-      aa: (dmd || {}).attAt || {}, ab: (dmd || {}).attBy || {}, eh: Array.isArray((dmd || {}).attH) ? dmd.attH.slice(-10) : [],
+      aa: attNorm(dmd, kid.reg ? kid.reg.plan : []).attAt, ab: attNorm(dmd, kid.reg ? kid.reg.plan : []).attBy, eh: Array.isArray((dmd || {}).attH) ? dmd.attH.slice(-10) : [],
       contact: { idm: nid ? "••••" + nid.slice(-4) : "", guardian: String(sd.guardian || ""), phone: String(sd.phone || ""), email: String(sd.email || "") },
       comm: (Array.isArray((cm || {}).log) ? cm.log : []).slice(-8).map(({ id, at, by, ch, st: ss, cat }) => ({ id, at, by, ch, st: ss, cat })) });
   }
@@ -695,14 +703,14 @@ async function handleINT(req, env, p, H) {
     const nw = { ...old, name: x.name, sec: x.sec, g: x.g, subs, first: subs.includes(old.first) ? old.first : (subs.length ? subs[0] : null), n, ov, by: old.by || "admin", at, ...(!had && subs.length ? { imp: 1, ntAdd: 0 } : {}) };
     await H.upsert(env, [{ id: "intreg/" + x.sid, col: "intreg", data: nw, updated_at: at }]);
     const plan = subs.length ? daemPlan(nw, C.dsched) : [], was = had ? daemPlan(old, C.dsched) : [];
-    let nt = 0; if (b.notify === true && subs.length) { if (!had) nt = (await sendAdds([{ sid: x.sid, name: x.name, subs, plan }])).sent; else if (plan.join() !== was.join()) nt = (await ntfEach([x.sid], k => ({ key: "intmv:" + x.sid + ":" + plan.join("") + ":" + td0, title: "🔔 تعديل جدول دعم ابنك", body: (k.name || x.name) + ": " + (planTxt(plan, C.dsched) || "لا توجد حصص") + "." }))).fresh.length; }
+    let nt = 0; if (b.notify === true && subs.length) { if (!had) nt = (await sendAdds([{ sid: x.sid, name: x.name, subs, plan }])).sent; else if (JSON.stringify(plan) !== JSON.stringify(was)) nt = (await ntfEach([x.sid], k => ({ key: "intmv:" + x.sid + ":" + plan.map(L => L.join("") || "x").join("-") + ":" + td0, title: "🔔 تعديل جدول دعم ابنك", body: (k.name || x.name) + ": " + (planTxt(plan, C.dsched) || "لا توجد حصص") + "." }))).fresh.length; }
     return json({ ok: true, plan, notified: nt });
   }
 
   if (p === "/api/int/notify") try {                /* إرسال إشعارات معلّقة لأولياء الأمور: «إضافة للدعم» أو «تقرير الختام» (بضغطة الإدارة فقط) */
     const R = await regs(); if (b.kind === "add") return json({ ok: true, ...(await sendAdds(R.filter(x => x.imp && !x.ntAdd))) });
     if (b.kind === "final") { const L = R.filter(x => x.ntFin !== td0).slice(0, SEND_CAP), by = new Map(L.map(x => [x.sid, x])), DM = new Map((await byCol(H, env, "intdm")).map(x => [x.id, x]));
-      const r = await ntfEach(L.map(x => x.sid), k => { const x = by.get(k.sid), d = DM.get(k.sid) || {}, a = x.plan.map((s, i) => s >= 0 && (d.att || {})[i] != null ? (d.att[i] === 1 ? 1 : 0) : null).filter(v => v != null), parts = x.subs.map(sj => { const pr = (d.hs || {})[sj] ? null : (d.pre || {})[sj], po = (d.hs || {})[sj] ? null : (d.post || {})[sj]; return pr != null && po != null ? SN[sj] + " " + pr + "→" + po : ""; }).filter(Boolean);
+      const r = await ntfEach(L.map(x => x.sid), k => { const x = by.get(k.sid), d = DM.get(k.sid) || {}, a = sessOf(x.plan).map(({ d: i, s }) => attGet(d, x.plan, i, s)).filter(v => v != null).map(v => v === 1 ? 1 : 0), parts = x.subs.map(sj => { const pr = (d.hs || {})[sj] ? null : (d.pre || {})[sj], po = (d.hs || {})[sj] ? null : (d.post || {})[sj]; return pr != null && po != null ? SN[sj] + " " + pr + "→" + po : ""; }).filter(Boolean);
         return { key: "intfin:" + x.sid + ":" + td0, title: "🏁 تقرير ختام الدعم الأكاديمي", body: (k.name || x.name) + ": حضر " + a.filter(v => v === 1).length + " من " + a.length + " حصص مسجّلة" + (parts.length ? " • " + parts.join(" • ") : "") + ". شكرًا لتعاونكم." }; }, 15000);
       await mergeRegs([...r.ok, ...r.no].map(sid => [sid, o => ({ ...o, ntFin: td0 })]));
       const done = r.ok.length + r.no.length;
