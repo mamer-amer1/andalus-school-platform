@@ -2814,7 +2814,7 @@ async function aiContext(env, u, lim = 14000) {
   add("الإعلانات والتعاميم السارية (رابط: #ann أو #circ)", anns.map(a => `- ${a.title}${a.body ? ": " + String(a.body).replace(/\s+/g, " ").slice(0, 220) : ""}`));
   const cal = (R.calendar || []).filter(e => !e.sealed && e.published !== false && e.start && e.start >= addD(today, -1) && e.start <= addD(today, 60) && annSees(e, roles, secs, grades)).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 25);
   add("مواعيد الأجندة القادمة (رابط: #cal)", cal.map(e => `- ${e.start}${e.end && e.end !== e.start ? " إلى " + e.end : ""}: ${e.title}${e.time ? " الساعة " + e.time : ""}`));
-  add("جداول الاختبارات (رابط: #exams)", (R.exams || []).slice(0, 8).map(x => `- ${x.title || x.name || "جدول"} ${x.from || x.start || ""}`));
+  add("جداول الاختبارات (رابط: #exams)", (R.exams || []).filter(x => role === "admin" || role === "staff" || (x.published !== false && !x.archived && (!(x.grades || []).length || (role === "fam" && (x.grades || []).some(g => grades.includes(gradeNo(g))))))).slice(0, 8).map(x => `- ${x.title || x.name || "جدول"} ${x.from || x.start || ""}`));
   add("صفحات المنصة", ["#wp الخطة الأسبوعية", "#ann الإعلانات", "#circ التعاميم (للمعلمين)", "#cal الأجندة", "#exams جداول الاختبارات", "#cmap خريطة التواصل", "#ntf الإشعارات", "#bell الجدول الزمني للحصص", "#tp بوابة المعلم", "#subs حصص الانتظار", "#rev خطة المراجعة", "#tsk المهام الأدائية", "#login تسجيل الدخول"].map(x => "- " + x));
   return out.join("\n\n").slice(0, lim);
 }
