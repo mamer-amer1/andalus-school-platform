@@ -755,6 +755,7 @@ const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["mem
 /* family contact map: the public directory, and each family's own message thread (staff read and reply) */
 RULES.push(["intqcfg", "admin", "admin"], ["intqt", "admin", "admin"], ["intqreg", "admin", "admin"], ["wpsubcfg/sup", "interact", "admin"], ["ctlcfg", "admin", "admin"], ["ctlsched", "admin", "admin"], ["ctlstu", "admin", "admin"], ["ctlcom", "admin", "admin"], ["ctlroute", "admin", "admin"], ["ctlcor", "admin", "admin"], ["ctltask", "admin", "admin"], ["ctlusr", "admin", "admin"], ["ctllog", "admin", "admin"], ["ctl_del", "admin", "admin"], ["ctlobs", "admin", "admin"], ["ctlatt", "admin", "admin"], ["ctlenv", "admin", "admin"], ["ctlarc", "admin", "admin"], ["ctlhall", "admin", "admin"], ["ctldv", "admin", "admin"], ["ctlmeta", "admin", "admin"], ["ctlduty", "admin", "admin"], ["ctlcors", "admin", "admin"], ["ctlundo", "admin", "admin"], ["here", "admin", "admin"], ["gbex", "admin", "admin"], ["gbex_del", "admin", "admin"], ["gbrem", "admin", "admin"], ["gbtn", "admin", "admin"], ["gbopen", "admin", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
 RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"], ["pmsg", "admin", "admin"], ["pmcfg", "admin", "admin"]);
+RULES.push(["ld", "admin", "admin"]);   /* توزيع الأنصبة (المعلمون والإدارة): للإدارة فقط */
 RULES.push(["ttsup", "admin", "admin"]);   /* جدول إشراف الدور (يُدرج في ملف PDF للجداول): للإدارة فقط */
 RULES.push(["rtpl", "admin", "admin"], ["extreg", "admin", "admin"], ["extreg/{self}", "view", "view"], ["extrev", "view", "admin"]);
 RULES.push(...INT_RULES);   /* انطلاقة: روابط Teams وتسجيل الطلاب لا تُقرأ إلا عبر /api/int */
@@ -839,8 +840,8 @@ async function who(req, env) {
    its API routes answer 403 «closed», and its collections can be neither read nor written by that user.
    RULE FOR EVERY FUTURE ADDITION: a new API route or collection that belongs to a page/service is added to UX_API / UX_COLS
    under that page's registry key (the same key as the page's data-nav in index.html), so the central switch governs it too. */
-const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
-const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"] };
+const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/ld/", "ld"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
+const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"] };
 /* the audiences a mapped key is NEVER open to, whatever the settings (staff-only services refuse parents and visitors) */
 const UX_NEVER = { cv: ["par", "pub"], wpss: ["par", "pub"], ctl: ["par", "pub"], cards: ["par", "pub"] };
 let UX_CFG = null, UX_CFG_AT = 0;
@@ -5363,6 +5364,55 @@ async function scAdminSet(env, b, W, can, now) { if (!can("students", 3)) return
   await ctlLog(env, W, "بطاقة الطالب", b.publish ? "اعتماد تصميم البطاقة وتعميمه" : "حفظ مسودة تصميم البطاقة"); return json({ ok: true }); }
 
 /*SCARD-END*/
+/* ===== توزيع الأنصبة (المعلمون والإدارة) — كل المسارات تحت /api/ld/ — للإدارة فقط (القراءة والكتابة والاعتماد) =====
+   مستند واحد ld/main (المعلمون، المواد، خطط الحصص، الإسناد) + ld/log (سجل العمليات) + ld/snap-N (نسخة عند كل اعتماد).
+   لا يلمس أي قسم آخر ولا بيانات الطلاب. التعارض (فتح القسم في جهازين): نسخة ver — الأقدم يُرفض ويُعاد تحميله. */
+const LD_STAT = ["مستمر", "مستجد", "احتياج", "مشترك"];
+const ldS = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
+const ldN = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x * 100) / 100)) : d; };
+const ldId = v => String(v ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24);
+function ldClean(s) {
+  s = s && typeof s === "object" ? s : {}; const c = s.cfg && typeof s.cfg === "object" ? s.cfg : {};
+  const seen = new Set(); const uniq = a => a.filter(x => x.id && !seen.has(x.id) && seen.add(x.id));
+  const teachers = uniq((Array.isArray(s.teachers) ? s.teachers : []).slice(0, 300).map(t => ({ id: ldId(t && t.id), name: ldS(t && t.name, 80), spec: ldS(t && t.spec, 60), stage: ldS((t && t.stage) || "المتوسطة", 30), status: LD_STAT.includes(t && t.status) ? t.status : "مستمر", target: ldN(t && t.target, 0, 60, 24), note: ldS(t && t.note, 200), off: !!(t && t.off) })).filter(t => t.name));
+  seen.clear(); const subjects = uniq((Array.isArray(s.subjects) ? s.subjects : []).slice(0, 60).map(x => ({ id: ldId(x && x.id), name: ldS(x && x.name, 60), spec: ldS(x && x.spec, 60) })).filter(x => x.name));
+  const sid = new Set(subjects.map(x => x.id)); seen.clear();
+  const plans = uniq((Array.isArray(s.plans) ? s.plans : []).slice(0, 12).map(p => { const o = {}; for (const [k, v] of Object.entries((p && p.p) || {})) if (sid.has(ldId(k))) { const g = {}; for (const gr of ["1", "2", "3"]) g[gr] = ldN(v && v[gr], 0, 40, 0); o[ldId(k)] = g; } return { id: ldId(p && p.id), name: ldS(p && p.name, 60), p: o }; }).filter(p => p.name));
+  const tid = new Set(teachers.map(t => t.id)); seen.clear();
+  const assign = uniq((Array.isArray(s.assign) ? s.assign : []).slice(0, 6000).map(a => ({ id: ldId(a && a.id), t: ldId(a && a.t), sec: /^[1-3]-\d{1,2}$/.test(String((a && a.sec) || "")) ? a.sec : "", subj: ldId(a && a.subj), n: ldN(a && a.n, 0, 40, 0) })).filter(a => a.sec && tid.has(a.t) && sid.has(a.subj) && a.n > 0));
+  const cl = {}; for (const g of ["1", "2", "3"]) cl[g] = Math.round(ldN(c.classes && c.classes[g], 0, 20, 4));
+  const pl = plans.some(p => p.id === c.plan) ? c.plan : (plans[0] ? plans[0].id : "");
+  return { v: 1, status: s.status === "approved" ? "approved" : "draft", cfg: { target: ldN(c.target, 1, 60, 24), classes: cl, plan: pl }, teachers, subjects, plans, assign };
+}
+async function handleLD(req, env, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  if (!(u.tok && u.tok.r === "admin")) return bad("forbidden", 403);
+  const b = await req.json().catch(() => ({})); const now = new Date().toISOString(); const by = ldS(u.tok.n && u.tok.n !== "staff" ? u.tok.n : "الإدارة", 60);
+  const cur = (await getDoc(env, "ld/main").catch(() => null)) || { ...ldClean({}), ver: 0, empty: true };
+  const logDoc = (await getDoc(env, "ld/log").catch(() => null)) || { rows: [] };
+  const put = (id, data) => upsert(env, [{ id: "ld/" + id, col: "ld", data, updated_at: now }]);
+  const note = async act => { const rows = [{ at: now, by, act: ldS(act, 200) }, ...(logDoc.rows || [])].slice(0, 300); await put("log", { rows }); return rows; };
+  if (p === "/api/ld/state") return json({ ok: true, st: cur, log: (logDoc.rows || []).slice(0, 60) });
+  if (p === "/api/ld/save") {
+    if (cur.status === "approved") return json({ error: "locked", st: cur }, 423);
+    if ((b.ver | 0) !== (cur.ver | 0)) return json({ error: "conflict", st: cur }, 409);
+    const st = { ...ldClean(b.st), ver: (cur.ver | 0) + 1, upd: { at: now, by } }; st.status = "draft"; await put("main", st);
+    const rows = b.act ? await note(b.act) : (logDoc.rows || []); return json({ ok: true, st, log: rows.slice(0, 60) });
+  }
+  if (p === "/api/ld/approve") {
+    if ((b.ver | 0) !== (cur.ver | 0)) return json({ error: "conflict", st: cur }, 409);
+    if (cur.empty || !(cur.teachers || []).length) return bad("empty");
+    const st = { ...cur, status: "approved", ver: cur.ver + 1, appr: { at: now, by }, upd: { at: now, by } }; await put("main", st); await put("snap-" + st.ver, { ...st, snapAt: now });
+    const rows = await note("اعتماد التوزيع (نسخة " + st.ver + ")"); return json({ ok: true, st, log: rows.slice(0, 60) });
+  }
+  if (p === "/api/ld/reopen") {
+    if ((b.ver | 0) !== (cur.ver | 0)) return json({ error: "conflict", st: cur }, 409);
+    const st = { ...cur, status: "draft", ver: cur.ver + 1, appr: null, upd: { at: now, by } }; await put("main", st);
+    const rows = await note("إعادة فتح التوزيع للتعديل"); return json({ ok: true, st, log: rows.slice(0, 60) });
+  }
+  return bad("op", 404);
+}
+
 async function handleCTL(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401); const W = await ctlWho(env, u); if (!W) return bad("forbidden", 403);
   const b = await req.json().catch(() => ({})); const can = (sec, lv) => (W.perms[sec] || 0) >= (lv || 1); const deny = () => bad("forbidden", 403); const now = new Date().toISOString();
@@ -6342,6 +6392,7 @@ export default {
         if (p.startsWith("/api/qn/")) return await handleQN(req, env, ctx, p);
         if (p.startsWith("/api/gb/")) return await handleGB(req, env, ctx, p);
     if (p.startsWith("/api/ctl/")) return await handleCTL(req, env, ctx, p);
+    if (p.startsWith("/api/ld/")) return await handleLD(req, env, p);
     if (p === "/api/ntf/sync") { const u = await who(req, env); if (u.badTok || !(u.tok && u.tok.id)) return json({ removed: 0 }); return json(await ntfValidateFeed(env, String(u.tok.id), await ntfCtx(env))); }
         if (p === "/api/login") return await handleLogin(req, env);
         if (p === "/api/import") return await handleImport(req, env);
