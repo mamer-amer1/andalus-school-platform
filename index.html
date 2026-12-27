@@ -7238,7 +7238,7 @@ const TTD_CSS=`.nt.ttd{max-width:none;width:1123px;padding:0;margin:0;font-famil
 .ttd .td-wkg .td-h{border-radius:6px;min-width:0}
 .ttd .wk-n{border-radius:6px;flex-direction:column;gap:0;line-height:1.15;padding:0 3px;font-weight:800;overflow:hidden;min-height:0;white-space:nowrap}
 .ttd .wk-n small{font-size:8.5px;font-weight:500;opacity:.9;white-space:nowrap}
-.ttd .wk-c{border-radius:4px;border:1px solid #d3d9ea;display:flex;align-items:center;justify-content:center;font-weight:800;white-space:nowrap;overflow:hidden;min-width:0;min-height:0;line-height:1}
+.ttd .wk-c{border-radius:4px;border:1px solid #d3d9ea;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700;overflow:hidden;min-width:0;min-height:0;line-height:1.1;padding:0}
 .ttd .wk-lg{position:absolute;left:30px;right:30px;bottom:26px;display:flex;flex-wrap:wrap;gap:5px;justify-content:center;font-size:10.5px;font-weight:500}
 .ttd .wk-lg span{border-radius:6px;padding:2px 8px}`;
 const ttdSubj=n=>{ const a=arNorm(n); const h=TTD_SUBJ.find(x=>x[1].test(a)); return h?{bg:h[2],fg:h[3],ic:h[4]}:{bg:"#e4e8f1",fg:"#2a3f6f",ic:"i:life"}; };
@@ -7270,23 +7270,29 @@ function ttdTeacher(name,X){ const les=X.C.filter(c=>sameName(c.t,name)).map(c=>
 function ttdSupPage(X){ const ppl=[]; X.SP.forEach(x=>{ if(!ppl.some(n=>sameName(n,x.n))) ppl.push(x.n); }); const col=n=>TTD_PP[Math.max(0,ppl.findIndex(x=>sameName(x,n)))%TTD_PP.length];
   return `<div class="td-pg">${ttdHead("جدول إشراف الدور",[{t:"إشراف الدور",bg:"#fadfe0",fg:"#a2464e",ic:"i:eye"}])}${ttdGrid(X,(d,p)=>X.SP.filter(x=>x.d===d&&x.p===p).map(x=>({k:"n",n:x.n,bg:col(x.n)[0],fg:col(x.n)[1]})))}${ttdFoot(X.note||("عدد حصص الإشراف في الأسبوع: "+X.SP.length),X.date)}</div>`; }
 /* ---------- الجدول العام: صفحة واحدة لكل المعلمين أو لكل الفصول (الصفوف = المعلمون/الفصول، الأعمدة = أيام الأسبوع × الحصص) ---------- */
-const TTD_SH={quran:"قرآن",islam:"إسلا",arab:"عربي",math:"ريا",sci:"علوم",eng:"إنج",soc:"اجتم",comp:"حاسب",art:"فنية",pe:"بدن",life:"مها"};
-const ttdShort=n=>{ const a=arNorm(n); const h=TTD_SUBJ.find(x=>x[1].test(a)); return h?TTD_SH[h[0]]:String(n||"").slice(0,4); };
+/* خط الجدول العام: Tajawal (ضيّق وواضح في الخط الصغير)؛ يُضمَّن في الـPDF، وإن تعذّر تحميله يبقى خط المنصة */
+let TTD_FONT=null;
+async function ttdFontCss(){ if(TTD_FONT!==null) return TTD_FONT; TTD_FONT="";
+  try{ const css=await (await fetch("https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800&display=swap")).text(); const out=[];
+    for(const b of css.split("@font-face").slice(1).map(b=>"@font-face"+b.slice(0,b.indexOf("}")+1)).filter(b=>/U\+06|U\+0000/.test(b))){ const m=/url\(([^)]+)\)/.exec(b); if(!m) continue; out.push(b.replace(m[1],'"'+await ntDataURL(m[1].replace(/["']/g,""))+'"')); }
+    TTD_FONT=out.join("\n"); }catch(e){ TTD_FONT=""; }
+  return TTD_FONT; }
+const TTD_WKF='.ttd .td-wk,.ttd .td-wk *{font-family:Tajawal,Cairo,Tahoma,"Segoe UI",Arial,sans-serif}';
+/* يصغّر خط الاسم داخل الخلية بحسب عرضها وارتفاعها حتى يظهر كاملاً (سطر لكل كلمة) */
+function ttdFit(lines,cw,ch,max,cwF){ const L=lines.length||1, W=Math.max(1,...lines.map(x=>x.length)); return Math.max(4.4,Math.min(max,(cw-3)/(W*cwF),(ch-3)/(L*1.12))); }
 function ttdGenRows(kind,X){ if(kind==="t") return ttdNames(X).map(n=>{ const c0=X.C.find(c=>sameName(c.t,n)); const sj=c0?(c0.sm||c0.s||""):""; const st=ttdSubj(sj);
     return {lab:n,sub:sj,bg:st.bg,fg:st.fg,get:(d,p)=>[...X.C.filter(c=>c.d===d&&c.p===p&&sameName(c.t,n)).map(c=>({k:"l",code:c.label,subj:c.sm||c.s||""})),...X.SP.filter(x=>x.d===d&&x.p===p&&sameName(x.n,n)).map(()=>({k:"s"}))]}; });
   return ttdSecs().map(sc=>{ const c=TTD_PH[((sc.gn||1)-1)%TTD_PH.length]; return {lab:sc.label,sub:sc.g,bg:c[0],fg:c[1],get:(d,p)=>X.C.filter(x=>x.sid===sc.id&&x.d===d&&x.p===p).map(x=>({k:"c",subj:x.sm||x.s||"",t:x.t}))}; }); }
-/* نص الخانة المختصر: المعلم → رمز الفصل، الفصل → اختصار المادة */
-const ttdWkTxt=items=>items.map(x=>x.k==="s"?"إشر":x.k==="c"?ttdShort(x.subj):x.code).join("+");
 function ttdWeekPage(kind,X){ const R=ttdGenRows(kind,X), P=X.P, D=X.D, T=kind==="t"?"الجدول العام للمعلمين":"الجدول العام للطلاب (الفصول)";
   const cols=["120px"]; for(let d=0;d<D;d++){ if(d) cols.push("7px"); for(let p=0;p<P;p++) cols.push("1fr"); }
   let h=`<div class="td-wkg" style="grid-template-columns:${cols.join(" ")};grid-template-rows:25px 18px repeat(${R.length},1fr)"><div class="td-h" style="grid-row:span 2;background:#d7dbe9;color:#17317a;font-size:15px;font-weight:800">${kind==="t"?"المعلم":"الفصل"}</div>`;
   for(let d=0;d<D;d++){ const c=TTD_DH[d%TTD_DH.length]; if(d) h+="<i></i>"; h+=`<div class="td-h" style="grid-column:span ${P};background:${c[0]};color:${c[1]};font-size:15px;font-weight:800">${TT_DAYS[d]}</div>`; }
   for(let d=0;d<D;d++){ if(d) h+="<i></i>"; for(let p=0;p<P;p++){ const c=TTD_PH[p%TTD_PH.length]; h+=`<div class="td-h" style="background:${c[0]};color:${c[1]};font-size:11px;font-weight:800">${p+1}</div>`; } }
-  const used=new Map(), dense=R.length>16;
+  const used=new Map(), dense=R.length>16, GW=1063, NCOL=1+D*P+(D-1), cw=(GW-120-7*(D-1)-2*(NCOL-1))/(D*P), rh=((kind==="c"?650:674)-43-2*(R.length+2))/R.length;
   R.forEach(r=>{ h+=`<div class="td-d wk-n" style="background:${r.bg};color:${r.fg}"><span style="font-size:${dense?(r.lab.length>20?8.5:r.lab.length>15?9.5:11):(r.lab.length>15?10.5:r.lab.length>11?12:13.5)}px">${esc(r.lab)}</span>${r.sub&&!dense?`<small>${esc(r.sub)}</small>`:""}</div>`;
-    for(let d=0;d<D;d++){ if(d) h+="<i></i>"; for(let p=0;p<P;p++){ const it=r.get(d,p); if(!it.length){ h+='<div class="wk-c" style="background:rgba(255,255,255,.55)"></div>'; continue; } const b=ttdBox(it[0]); if(it[0].k==="c") used.set(arNorm(it[0].subj),{n:it[0].subj,bg:b.bg,fg:b.fg}); const tx=ttdWkTxt(it); h+=`<div class="wk-c" style="background:${ttdA(b.bg,.92)};color:${b.fg};font-size:${tx.length>5?7:tx.length>3?8.5:9.5}px">${esc(tx)}</div>`; } } });
+    for(let d=0;d<D;d++){ if(d) h+="<i></i>"; for(let p=0;p<P;p++){ const it=r.get(d,p); if(!it.length){ h+='<div class="wk-c" style="background:rgba(255,255,255,.55)"></div>'; continue; } const b=ttdBox(it[0]); if(it[0].k==="c") used.set(arNorm(it[0].subj),{n:it[0].subj,bg:b.bg,fg:b.fg}); const ln=it[0].k==="c"?it.flatMap((x,i)=>[...(i?["/"]:[]),...String(x.subj).split(/\s+/).filter(Boolean)]):it.map(x=>x.k==="s"?"إشراف":x.code); const fs=ttdFit(ln,cw,rh,it[0].k==="c"?8:9.5,it[0].k==="c"?.54:.62); h+=`<div class="wk-c" style="background:${ttdA(b.bg,.92)};color:${b.fg};font-size:${fs.toFixed(1)}px">${ln.map(esc).join("<br>")}</div>`; } } });
   h+="</div>";
-  const lg=kind==="c"&&used.size?`<div class="wk-lg">${[...used.values()].map(u=>`<span style="background:${u.bg};color:${u.fg}"><b>${esc(ttdShort(u.n))}</b> ${esc(u.n)}</span>`).join("")}</div>`:"";
+  const lg=kind==="c"&&used.size?`<div class="wk-lg">${[...used.values()].map(u=>`<span style="background:${u.bg};color:${u.fg}">${esc(u.n)}</span>`).join("")}</div>`:"";
   const cnt=kind==="t"?"عدد المعلمين: "+R.length:"عدد الفصول: "+R.length;
   return `<div class="td-pg td-wk${lg?" wk-hasl":""}">${ttdHead(T,[])}${h}${lg}${ttdFoot(cnt,X.date)}</div>`; }
 /* ---------- جداول الطلاب (الفصول): نفس شكل جدول المعلم، كل خانة = المادة + المعلم ---------- */
@@ -7298,9 +7304,9 @@ function ttdClassMeta(sc,X){ const items=X.C.filter(c=>c.sid===sc.id).map(c=>({k
 function ttdClass(sc,X){ const m=ttdClassMeta(sc,X); return `<div class="td-pg">${ttdHead(m.title,m.chips)}${ttdGrid(X,(d,p)=>m.items.filter(i=>i.d===d&&i.p===p))}${ttdFoot(m.foot,X.date)}</div>`; }
 /* names: قائمة معلمين محددة، أو null لكل المعلمين مع صفحة الإشراف في أولها */
 async function ttdPdf(names,fname,cls,gen){ const CL=!!cls||gen==="c"; if(!CL) await ttdSupLoad(ttWs()); const X=CL?ttdCtxC():ttdCtx(); if(!X.C.length&&!X.SP.length){ toast("لا توجد جداول لتصديرها","bad"); return; }
-  const H=[]; if(gen) H.push(ttdWeekPage(gen,X)); else if(CL) cls.forEach(sc=>H.push(ttdClass(sc,X))); else { if(!names&&X.SP.length) H.push(ttdSupPage(X)); (names||ttdNames(X)).forEach(n=>H.push(ttdTeacher(n,X))); }
+  const FC=gen?await ttdFontCss():""; const H=[]; if(gen) H.push(ttdWeekPage(gen,X)); else if(CL) cls.forEach(sc=>H.push(ttdClass(sc,X))); else { if(!names&&X.SP.length) H.push(ttdSupPage(X)); (names||ttdNames(X)).forEach(n=>H.push(ttdTeacher(n,X))); }
   toast("جارٍ تجهيز ملف PDF… ("+H.length+" صفحة)"); const pages=[]; let PW,PH;
-  for(const h of H){ const r=await noticePdf(`<div class="nt ttd">${h}</div>`,TTD_CSS,{landscape:true,onePage:true,raw:true}); PW=r.PW; PH=r.PH; pages.push(...r.pages); }
+  for(const h of H){ const r=await noticePdf(`<div class="nt ttd">${h}</div>`,TTD_CSS+(FC?"\n"+FC+"\n"+TTD_WKF:""),{landscape:true,onePage:true,raw:true}); PW=r.PW; PH=r.PH; pages.push(...r.pages); }
   await ntSave(ntMakePdf(pages,PW,PH),ttdFn(fname)+".pdf"); toast("✓ جاهز: "+H.length+" صفحة"); }
 /* نفس الجداول كملف Excel ملوّن: ألوان الحصص والمواد، أيقونات، شعار الأندلس في ترويسة الطباعة وعلامة مائية خفيفة، A4 أفقي من اليمين لليسار */
 const TTD_EM={"i:calc":"🧮","i:flask":"🧪","i:book":"📖","i:mosque":"🕌","i:globe":"🌍","i:eye":"👁️","i:monitor":"💻","i:palette":"🎨","i:trophy":"🏆","i:life":"📘"};
@@ -7311,10 +7317,10 @@ async function ttdXlsx(names,fname,cls,gen){ const CL=!!cls||gen==="c"; if(!CL) 
   const col=i=>{ let t=""; i++; while(i){ const m=(i-1)%26; t=String.fromCharCode(65+m)+t; i=Math.floor((i-1)/26); } return t; };
   const hex=c=>"FF"+c.slice(1).toUpperCase();
   const fonts=['<font><sz val="11"/><name val="Arial"/></font>'], fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'], xfs=["<xf/>"]; const fm=new Map(), fl=new Map(), xm=new Map();
-  const fontId=(c,sz,b)=>{ const k=c+"|"+sz+"|"+(b?1:0); if(!fm.has(k)){ fonts.push(`<font>${b?"<b/>":""}<sz val="${sz}"/><color rgb="${hex(c)}"/><name val="Arial"/></font>`); fm.set(k,fonts.length-1); } return fm.get(k); };
+  const fontId=(c,sz,b,fn)=>{ const k=c+"|"+sz+"|"+(b?1:0)+"|"+(fn||""); if(!fm.has(k)){ fonts.push(`<font>${b?"<b/>":""}<sz val="${sz}"/><color rgb="${hex(c)}"/><name val="${fn||"Arial"}"/></font>`); fm.set(k,fonts.length-1); } return fm.get(k); };
   const fillId=c=>{ if(!c) return 0; if(!fl.has(c)){ fills.push(`<fill><patternFill patternType="solid"><fgColor rgb="${hex(c)}"/><bgColor indexed="64"/></patternFill></fill>`); fl.set(c,fills.length-1); } return fl.get(c); };
-  const xf=o=>{ const k=JSON.stringify(o); if(!xm.has(k)){ xfs.push(`<xf fontId="${fontId(o.fg||"#000000",o.sz||11,o.b)}" fillId="${fillId(o.bg)}" borderId="${o.bd?1:0}" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${o.h||"center"}" vertical="center" wrapText="1"/></xf>`); xm.set(k,xfs.length-1); } return xm.get(k); };
-  const run=(t,fg,sz,b)=>`<r><rPr>${b?"<b/>":""}<sz val="${sz}"/><color rgb="${hex(fg)}"/><rFont name="Arial"/></rPr><t xml:space="preserve">${XE(t)}</t></r>`;
+  const xf=o=>{ const k=JSON.stringify(o); if(!xm.has(k)){ xfs.push(`<xf fontId="${fontId(o.fg||"#000000",o.sz||11,o.b,o.fn)}" fillId="${fillId(o.bg)}" borderId="${o.bd?1:0}" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${o.h||"center"}" vertical="center" ${o.sh?'shrinkToFit="1"':'wrapText="1"'}/></xf>`); xm.set(k,xfs.length-1); } return xm.get(k); };
+  const run=(t,fg,sz,b,fn)=>`<r><rPr>${b?"<b/>":""}<sz val="${sz}"/><color rgb="${hex(fg)}"/><rFont name="${fn||"Arial"}"/></rPr><t xml:space="preserve">${XE(t)}</t></r>`;
   const cT=(ci,ri,v,s)=>`<c r="${col(ci)}${ri}" t="inlineStr" s="${s}"><is><t xml:space="preserve">${XE(v)}</t></is></c>`;
   const cR=(ci,ri,runs,s)=>`<c r="${col(ci)}${ri}" t="inlineStr" s="${s}"><is>${runs.join("")}</is></c>`;
   const cE=(ci,ri,s)=>`<c r="${col(ci)}${ri}" s="${s}"/>`;
@@ -7335,18 +7341,18 @@ async function ttdXlsx(names,fname,cls,gen){ const CL=!!cls||gen==="c"; if(!CL) 
     else for(let d=0;d<X.D;d++){ const dc=TTD_DH[d%TTD_DH.length]; let r=cT(0,6+d,TT_DAYS[d],xf({bg:dc[0],fg:dc[1],sz:15,b:1,bd:1})); for(let p=0;p<X.P;p++){ const [s,runs]=cellOf(o.get(d,p)); r+=runs?cR(p+1,6+d,runs,s):cE(p+1,6+d,s); } rows+=`<row r="${6+d}" ht="70" customHeight="1">${r}</row>`; }
     const fr=6+NR+1; const half=Math.max(1,Math.ceil(NC/2)); rows+=`<row r="${fr}" ht="20" customHeight="1">${cT(0,fr,o.foot,xf({fg:"#334a78",sz:10,h:"right"}))}${cT(half,fr,"تاريخ التحديث: "+X.date,xf({fg:"#334a78",sz:10,h:"left"}))}</row>`; merges.push(`A${fr}:${col(half-1)}${fr}`); if(half<NC) merges.push(`${col(half)}${fr}:${last}${fr}`);
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1" showGridLines="0" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="${o.rows?24:14}" customWidth="1"/><col min="2" max="${NC}" width="${o.rows?19:21}" customWidth="1"/></cols><sheetData>${rows}</sheetData><mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${m}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="1.2" bottom="0.5" header="0.25" footer="0.25"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="${o.rows&&NR>12?0:1}"/><headerFooter><oddHeader>${EB?"&amp;R&amp;G":""}${WM?"&amp;C&amp;G":""}</oddHeader></headerFooter>${EB||WM?'<legacyDrawingHF r:id="rIdV"/>':""}</worksheet>`; };
-  const weekSheet=kind=>{ const R=ttdGenRows(kind,X), P=X.P, D=X.D, NC=1+D*P, last=col(NC-1), merges=[], T=kind==="t"?"الجدول العام للمعلمين":"الجدول العام للطلاب (الفصول)"; let rows="";
-    rows+=`<row r="1" ht="30" customHeight="1">${cT(0,1,T,xf({fg:"#12347a",sz:20,b:1}))}</row>`; merges.push(`A1:${last}1`);
-    rows+=`<row r="2" ht="18" customHeight="1">${cT(0,2,"مدارس الأندلس الأهلية - المرحلة المتوسطة",xf({fg:"#4a6694",sz:11}))}</row><row r="3" ht="6" customHeight="1"/>`; merges.push(`A2:${last}2`);
-    let r4=cT(0,4,kind==="t"?"المعلم":"الفصل",xf({bg:"#d7dbe9",fg:"#17317a",sz:12,b:1,bd:1})), r5=cE(0,5,xf({bg:"#d7dbe9",bd:1})); merges.push("A4:A5");
-    for(let d=0;d<D;d++){ const c=TTD_DH[d%TTD_DH.length]; r4+=cT(1+d*P,4,TT_DAYS[d],xf({bg:c[0],fg:c[1],sz:12,b:1,bd:1})); for(let p=1;p<P;p++) r4+=cE(1+d*P+p,4,xf({bg:c[0],bd:1})); merges.push(`${col(1+d*P)}4:${col(d*P+P)}4`);
-      for(let p=0;p<P;p++){ const q=TTD_PH[p%TTD_PH.length]; r5+=cT(1+d*P+p,5,String(p+1),xf({bg:q[0],fg:q[1],sz:10,b:1,bd:1})); } }
+  const weekSheet=kind=>{ const FN="Tahoma", R=ttdGenRows(kind,X), P=X.P, D=X.D, NC=1+D*P, last=col(NC-1), merges=[], T=kind==="t"?"الجدول العام للمعلمين":"الجدول العام للطلاب (الفصول)"; let rows="";
+    rows+=`<row r="1" ht="30" customHeight="1">${cT(0,1,T,xf({fg:"#12347a",sz:20,b:1,fn:FN}))}</row>`; merges.push(`A1:${last}1`);
+    rows+=`<row r="2" ht="18" customHeight="1">${cT(0,2,"مدارس الأندلس الأهلية - المرحلة المتوسطة",xf({fg:"#4a6694",sz:11,fn:FN}))}</row><row r="3" ht="6" customHeight="1"/>`; merges.push(`A2:${last}2`);
+    let r4=cT(0,4,kind==="t"?"المعلم":"الفصل",xf({bg:"#d7dbe9",fg:"#17317a",sz:12,b:1,bd:1,fn:FN})), r5=cE(0,5,xf({bg:"#d7dbe9",bd:1})); merges.push("A4:A5");
+    for(let d=0;d<D;d++){ const c=TTD_DH[d%TTD_DH.length]; r4+=cT(1+d*P,4,TT_DAYS[d],xf({bg:c[0],fg:c[1],sz:12,b:1,bd:1,fn:FN})); for(let p=1;p<P;p++) r4+=cE(1+d*P+p,4,xf({bg:c[0],bd:1})); merges.push(`${col(1+d*P)}4:${col(d*P+P)}4`);
+      for(let p=0;p<P;p++){ const q=TTD_PH[p%TTD_PH.length]; r5+=cT(1+d*P+p,5,String(p+1),xf({bg:q[0],fg:q[1],sz:10,b:1,bd:1,fn:FN})); } }
     rows+=`<row r="4" ht="22" customHeight="1">${r4}</row><row r="5" ht="16" customHeight="1">${r5}</row>`;
-    R.forEach((q,i)=>{ const rr=6+i; let r=cR(0,rr,[run(q.lab,q.fg,q.lab.length>14?9:11,1),...(q.sub?[run("\n"+q.sub,q.fg,8,0)]:[])],xf({bg:q.bg,fg:q.fg,bd:1}));
-      for(let d=0;d<D;d++) for(let p=0;p<P;p++){ const it=q.get(d,p); const ci=1+d*P+p; if(!it.length){ r+=cE(ci,rr,xf({bd:1,bg:"#ffffff"})); continue; } const b=ttdBox(it[0]); const tx=kind==="c"?it.map(x=>x.subj).join(" / "):it.map(x=>x.k==="s"?"إشراف":x.code).join("+"); r+=cT(ci,rr,tx,xf({bg:b.bg,fg:b.fg,sz:kind==="c"?8:9,b:1,bd:1})); }
-      rows+=`<row r="${rr}" ht="${kind==="c"?34:20}" customHeight="1">${r}</row>`; });
-    const fr=6+R.length+1; rows+=`<row r="${fr}" ht="18" customHeight="1">${cT(0,fr,(kind==="t"?"عدد المعلمين: ":"عدد الفصول: ")+R.length+"   |   تاريخ التحديث: "+X.date,xf({fg:"#334a78",sz:10,h:"right"}))}</row>`; merges.push(`A${fr}:${last}${fr}`);
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1" showGridLines="0" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="${NC}" width="${kind==="c"?9:6.5}" customWidth="1"/></cols><sheetData>${rows}</sheetData><mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${m}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="1.1" bottom="0.4" header="0.25" footer="0.25"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/><headerFooter><oddHeader>${EB?"&amp;R&amp;G":""}${WM?"&amp;C&amp;G":""}</oddHeader></headerFooter>${EB||WM?'<legacyDrawingHF r:id="rIdV"/>':""}</worksheet>`; };
+    R.forEach((q,i)=>{ const rr=6+i; let r=cR(0,rr,[run(q.lab,q.fg,q.lab.length>14?9:11,1,FN),...(q.sub?[run("\n"+q.sub,q.fg,8,0,FN)]:[])],xf({bg:q.bg,fg:q.fg,bd:1,fn:FN}));
+      for(let d=0;d<D;d++) for(let p=0;p<P;p++){ const it=q.get(d,p); const ci=1+d*P+p; if(!it.length){ r+=cE(ci,rr,xf({bd:1,bg:"#ffffff"})); continue; } const b=ttdBox(it[0]); const tx=kind==="c"?it.map(x=>x.subj).join(" / "):it.map(x=>x.k==="s"?"إشراف":x.code).join("+"); r+=cT(ci,rr,tx,xf({bg:b.bg,fg:b.fg,sz:kind==="c"?7:9,b:1,bd:1,fn:FN,sh:kind==="t"})); }
+      rows+=`<row r="${rr}" ht="${kind==="c"?38:20}" customHeight="1">${r}</row>`; });
+    const fr=6+R.length+1; rows+=`<row r="${fr}" ht="18" customHeight="1">${cT(0,fr,(kind==="t"?"عدد المعلمين: ":"عدد الفصول: ")+R.length+"   |   تاريخ التحديث: "+X.date,xf({fg:"#334a78",sz:10,h:"right",fn:FN}))}</row>`; merges.push(`A${fr}:${last}${fr}`);
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1" showGridLines="0" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="${NC}" width="${kind==="c"?10.5:6.5}" customWidth="1"/></cols><sheetData>${rows}</sheetData><mergeCells count="${merges.length}">${merges.map(m=>`<mergeCell ref="${m}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="1.1" bottom="0.4" header="0.25" footer="0.25"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/><headerFooter><oddHeader>${EB?"&amp;R&amp;G":""}${WM?"&amp;C&amp;G":""}</oddHeader></headerFooter>${EB||WM?'<legacyDrawingHF r:id="rIdV"/>':""}</worksheet>`; };
   const list=(CL||gen)?[]:(names||ttdNames(X)); const SH=[]; if(gen) SH.push({name:sheetName(gen==="t"?"الجدول العام للمعلمين":"الجدول العام للطلاب"),xml:weekSheet(gen)}); else if(CL&&cls) cls.forEach(sc=>{ const m=ttdClassMeta(sc,X); SH.push({name:sheetName(sc.label),xml:sheet({title:m.title,chips:m.chips,foot:m.foot,get:(d,p)=>m.items.filter(i=>i.d===d&&i.p===p)})}); });
   if(!gen&&!names&&X.SP.length){ const ppl=[]; X.SP.forEach(x=>{ if(!ppl.some(n=>sameName(n,x.n))) ppl.push(x.n); }); const pc=n=>TTD_PP[Math.max(0,ppl.findIndex(x=>sameName(x,n)))%TTD_PP.length];
     SH.push({name:sheetName("جدول إشراف الدور"),xml:sheet({title:"جدول إشراف الدور",chips:[{t:"إشراف الدور",bg:"#fadfe0",fg:"#a2464e",ic:"i:eye"}],foot:X.note||("عدد حصص الإشراف في الأسبوع: "+X.SP.length),get:(d,p)=>X.SP.filter(x=>x.d===d&&x.p===p).map(x=>({k:"n",n:x.n,bg:pc(x.n)[0],fg:pc(x.n)[1]}))})}); }
@@ -17151,7 +17157,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="254";
+const PLAT_VER="255";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
