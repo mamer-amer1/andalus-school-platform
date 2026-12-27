@@ -10941,7 +10941,10 @@ const permUserCfg=()=>{ if(S.uxPrev) return {}; try{ const id=ubTokId(); const u
 function permState(key,aud,cfg){ aud=aud||uxAud(); const e=PERM_REG[key]; const M=permMenu(aud,cfg)[key]||{}; const U=cfg?{}:(permUserCfg()[key]||{}); const lock=(UX_LOCK[aud]||[]).includes(key);
   let base=e?e.a.includes(aud):aud==="adm";                                  /* not registered ⇒ the administration only */
   const grant=!!(M.grant||U.grant||U.show===true); if(grant) base=true;
-  const hidden=!lock&&(M.show===false||U.show===false); const closed=!lock&&!!(M.block||U.block);
+  /* a control supervisor added in «أعمال الكنترول ← المشرفون» sees «أعمال الكنترول» even when his whole portal's menu hides it:
+     the server already opens the section to the added supervisors only. Hiding or closing it for him by name still wins. */
+  const ctlSup=key==="ctl"&&!cfg&&!S.uxPrev&&aud!=="adm"&&!!S.ctlNavOk; if(ctlSup) base=true;
+  const hidden=!lock&&((M.show===false&&!ctlSup)||U.show===false); const closed=!lock&&!!(M.block||U.block);
   return {base,grant,show:base&&!hidden&&!closed,open:base&&!closed,hidden,closed,reg:!!e}; }
 function uxApply(){ try{ permTabs(); const aud=uxAud(); const nav=document.querySelector("nav.main"); if(!nav) return; let i=0; const M=permMenu(aud);
     nav.querySelectorAll("a").forEach(a=>{ const k=uxKey(a); if(!k) return; if(a.dataset.o0==null) a.dataset.o0=String(i++); const l0=uxLbl0(a); const c=M[k]||{};
@@ -16438,8 +16441,11 @@ function ctlUserForm(u,X){ const D=S.ctl; const role0=u?u.role:"examsup";
   m.querySelector("#usOk").onclick=e=>qnBusy(e.target,async()=>{ const s=u?{aid:u.aid}:D.staff.find(x=>x.name===m.querySelector("#usN").value.trim()); if(!s) return toast("اختر حساباً من القائمة","bad");
     const perms={}; P.querySelectorAll("[data-up]").forEach(x=>perms[x.dataset.up]=+x.value); await ctlApi("users",{u:{aid:s.aid,role:m.querySelector("#usR").value,grades:[...m.querySelectorAll("[data-ug]:checked")].map(x=>x.dataset.ug),perms}}); m.remove(); toast("حُفظ المشرف"); await ctlLoad(true); ctlUsers(X); }); }
 /* the menu item appears only for the administration and the control supervisors (the server decides) */
-async function ctlNavCheck(){ const a=document.querySelector('nav.main a[data-nav="ctl"]'); if(!a) return; const k=(window.andalusTokId&&window.andalusTokId())||""; if(!k){ a.hidden=true; S.ctlNavK=""; return; }
-  if(S.ctlNavK===k) return; S.ctlNavK=k; if(S.admin){ a.hidden=false; return; } try{ await ctlApi("me"); a.hidden=false; }catch(e){ a.hidden=true; } }
+async function ctlNavCheck(){ const a=document.querySelector('nav.main a[data-nav="ctl"]'); if(!a) return; const k=(window.andalusTokId&&window.andalusTokId())||""; if(!k){ a.hidden=true; S.ctlNavK=""; S.ctlNavOk=false; return; }
+  /* a «no» is checked again (after 5 seconds when the connection failed, after 2 minutes when the server refused): before, one failed check
+     (a dropped connection, or a teacher added as a supervisor while his page was open) hid the link until the page was reloaded */
+  if(S.ctlNavK===k&&(S.ctlNavOk||Date.now()-(S.ctlNavAt||0)<(S.ctlNavNet?5e3:120e3))) return; S.ctlNavK=k; S.ctlNavAt=Date.now();
+  if(S.admin){ S.ctlNavOk=true; a.hidden=false; return; } try{ await ctlApi("me"); S.ctlNavOk=true; S.ctlNavNet=false; a.hidden=false; }catch(e){ S.ctlNavOk=false; S.ctlNavNet=!(e&&e.status>=400&&e.status<500); a.hidden=true; } }
 setInterval(()=>{ try{ ctlNavCheck(); }catch(e){} },5000);
 
 /* «me» of the follow-up log: cached per signed-in person, retried up to three times */
