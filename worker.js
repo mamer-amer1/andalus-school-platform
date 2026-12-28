@@ -4968,7 +4968,9 @@ function ctlCfgClean(c) { c = c || {}; const grades = (Array.isArray(c.grades) &
     buildings: (Array.isArray(c.buildings) ? c.buildings : []).map(x => ctlS(x, 60)).filter(Boolean).slice(0, 20),
     types: ["نهائي", "فصلي", "مركزي", "قصير"],
     stages: (Array.isArray(c.stages) && c.stages.length ? c.stages : CTL_STAGES.map(([n, r], i) => ({ id: "s" + (i + 1), n, r }))).slice(0, 25).map((s, i) => ({ id: ctlS(s.id || "s" + ctlId(), 20).replace(/[^\w-]/g, "") || "s" + i, n: ctlS(s.n, 60), r: ctlS(s.r, 60), who: (Array.isArray(s.who) ? s.who : String(s.who || "").split(/\n|،|,|\+/)).map(w => ctlS(w, 80).trim()).filter(Boolean).slice(0, 4) })).filter(s => s.n),
-    seatStart: Math.max(1, Math.min(999999, parseInt(c.seatStart, 10) || 1001)), minCom: Math.max(0, Math.min(300, parseInt(c.minCom, 10) || 0)), maxCom: Math.max(0, Math.min(300, parseInt(c.maxCom, 10) || 0)), rules: ctlS(c.rules ?? CTL_RULES, 4000), principal: ctlS(c.principal, 80) }; }
+    seatStart: Math.max(1, Math.min(999999, parseInt(c.seatStart, 10) || 1001)), minCom: Math.max(0, Math.min(300, parseInt(c.minCom, 10) || 0)), maxCom: Math.max(0, Math.min(300, parseInt(c.maxCom, 10) || 0)), rules: ctlS(c.rules ?? CTL_RULES, 4000), principal: ctlS(c.principal, 80),
+    /* correction-committee duties that can be switched off one by one (a missing key = the default: on, except review) */
+    corRoles: Object.fromEntries(["shade", "audit", "review", "match"].filter(r => c.corRoles && typeof c.corRoles[r] === "boolean").map(r => [r, c.corRoles[r]])) }; }
 async function ctlWho(env, u) {
   if (u.badTok || u.fam || !u.tok) return null; const name = String(u.tok.n || "");
   if (u.level >= LV.admin) return { key: "adm", aid: String(u.tok.aid || ""), name: name === "staff" ? "الإدارة" : name || "الإدارة", role: "sys", perms: { ...CTL_DEF.sys }, grades: [], coms: [] };
@@ -5534,18 +5536,37 @@ async function handleCTL(req, env, ctx, p) {
       const out_ = new Set(pool.filter(x => x.outCor).map(x => nName(x.name))); const okP = n => n && !out_.has(nName(n));
       /* per-role exemptions set once in the teachers table: a teacher can be excused from shading, auditing, reviewing or matching only */
       const exRole = Object.fromEntries([["shade", "noShade"], ["audit", "noAudit"], ["review", "noReview"], ["match", "noMatch"]].map(([r, f]) => [r, new Set(pool.filter(x => x[f]).map(x => nName(x.name)))]));
-      const per = { shade: Math.max(0, Math.min(3, parseInt(b.auto.shade ?? 1, 10))), audit: Math.max(0, Math.min(3, parseInt(b.auto.audit ?? 1, 10))), match: Math.max(0, Math.min(4, parseInt(b.auto.match ?? 2, 10))), review: Math.max(0, Math.min(3, parseInt(b.auto.review ?? 0, 10))) }; const headMatch = b.auto.headMatch !== false;
+      const per = { shade: Math.max(0, Math.min(3, parseInt(b.auto.shade ?? 1, 10))), audit: Math.max(0, Math.min(3, parseInt(b.auto.audit ?? 1, 10))), match: Math.max(0, Math.min(4, parseInt(b.auto.match ?? 2, 10))), review: Math.max(0, Math.min(3, parseInt(b.auto.review ?? 0, 10))) }; const cfgC = ctlCfgClean(await getDoc(env, "ctlcfg/main").catch(() => null)); const roleOn = r => { const f = (cfgC.corRoles || {})[r]; return f != null ? !!f : r !== "review"; };
+      ["shade", "audit", "review", "match"].forEach(r => { if (!roleOn(r)) per[r] = 0; });
+      /* one teacher per duty for the whole subject (all grades) unless the admin turns it off; the head joining the matching is then opt-in because heads differ by grade */
+      const same = b.auto.same !== false; const headMatch = same ? b.auto.headMatch === true : b.auto.headMatch !== false;
       const teachersOf = k => { const fromTT = Object.entries(ALL[k] || {}).sort((x, y) => y[1] - x[1]).map(x => x[0]); const fromPool = pool.filter(x => (x.subj || []).some(v => ctlSubjK(v) === k) || ctlSubjK(x.spec) === k).map(x => x.name); return [...new Set([...fromTT, ...fromPool.filter(n => !fromTT.some(t => exSameName(t, n)))])]; };
       const load = new Map(); const day = new Map(); const add = (n, d, w) => { load.set(nName(n), (load.get(nName(n)) || 0) + w); if (!day.has(d)) day.set(d, new Set()); day.get(d).add(nName(n)); };
-      const out = [], miss = [];
-      for (const e of sched) { const id = key(e.subj, e.grade); const prev = cur.find(c => c.id === id); if (prev && prev.manual && !b.auto.all) { out.push({ ...prev, id }); [prev.head, ...R.flatMap(r => prev[r] || [])].filter(Boolean).forEach(n => add(n, e.date, 1)); continue; }
-        const k = ctlSubjK(e.subj); const inG = Object.entries((M[k] || {})[String(e.grade)] || {}).sort((x, y) => y[1] - x[1]).map(x => x[0]).filter(okP); const all = teachersOf(k).filter(okP);
-        const head = inG[0] || all[0] || ""; if (!head) miss.push(e.subj + " – " + e.grade); const team = all.filter(n => !exSameName(n, head)).slice(0, 5);
-        const C = { id, subj: e.subj, grade: String(e.grade), date: e.date, sid: e.id, head, primary: team, auto: true }; const used = new Set([head, ...team].filter(Boolean).map(nName)); if (head) add(head, e.date, 2); team.forEach(n => add(n, e.date, 1));
+      const rc = { shade: new Map(), audit: new Map(), review: new Map(), match: new Map() }; const out = [], miss = [], short = []; const ROLES = ["shade", "audit", "review", "match"];
+      const groups = []; const gi = new Map(); for (const e of sched) { const k = ctlSubjK(e.subj); const gk = same ? k : e.id; if (!gi.has(gk)) { const G = { k, es: [] }; gi.set(gk, G); groups.push(G); } gi.get(gk).es.push(e); }
+      for (const G of groups) { const k = G.k; const all = teachersOf(k).filter(okP); const items = [];
+        /* head + correcting team: exactly as before (this part is not touched) */
+        for (const e of G.es) { const id = key(e.subj, e.grade); const prev = cur.find(c => c.id === id);
+          if (prev && prev.manual && !b.auto.all) { out.push({ ...prev, id }); [prev.head, ...R.flatMap(r => prev[r] || [])].filter(Boolean).forEach(n => add(n, e.date, 1)); items.push({ e, man: prev }); continue; }
+          const inG = Object.entries((M[k] || {})[String(e.grade)] || {}).sort((x, y) => y[1] - x[1]).map(x => x[0]).filter(okP);
+          const head = inG[0] || all[0] || ""; if (!head) miss.push(e.subj + " – " + e.grade); const team = all.filter(n => !exSameName(n, head)).slice(0, 5);
+          const C = { id, subj: e.subj, grade: String(e.grade), date: e.date, sid: e.id, head, primary: team, auto: true }; if (head) add(head, e.date, 2); team.forEach(n => add(n, e.date, 1)); out.push(C); items.push({ e, C }); }
+        const auto = items.filter(x => x.C); if (!auto.length) continue;
+        const dates = [...new Set(G.es.map(e => e.date))];
+        const used = new Set(items.flatMap(x => x.C ? [x.C.head, ...x.C.primary] : [x.man.head, ...(x.man.primary || [])]).filter(Boolean).map(nName));
         const others = pool.map(x => x.name).filter(n => okP(n) && !all.some(t => exSameName(t, n)));
-        const pick = (n, role) => { const L = others.filter(x => !used.has(nName(x)) && !(exRole[role] && exRole[role].has(nName(x)))).sort((x, y) => ((day.get(e.date) || new Set()).has(nName(x)) - (day.get(e.date) || new Set()).has(nName(y))) || (load.get(nName(x)) || 0) - (load.get(nName(y)) || 0) || Math.random() - .5); const r = L.slice(0, n); r.forEach(x => { used.add(nName(x)); add(x, e.date, 1); }); return r; };
-        C.shade = pick(per.shade, "shade"); C.audit = pick(per.audit, "audit"); C.review = pick(per.review, "review"); C.match = headMatch && head && per.match && !exRole.match.has(nName(head)) ? [head, ...pick(per.match - 1, "match")] : pick(per.match, "match"); out.push(C); }
-      if (b.dry) return json({ ok: true, list: out, noHead: miss, noPrimary: miss });
+        /* the least-loaded teacher, not already on the same day, not repeating the same duty he had in another subject */
+        const pick = (n, role) => { if (n <= 0) return []; const cand = others.filter(x => !used.has(nName(x)) && !(exRole[role] && exRole[role].has(nName(x))));
+          const dc = x => dates.reduce((a, d) => a + ((day.get(d) || new Set()).has(nName(x)) ? 1 : 0), 0); const sc = new Map(cand.map(x => [nName(x), [dc(x), (load.get(nName(x)) || 0) + (rc[role].get(nName(x)) || 0) * G.es.length, Math.random()]]));
+          cand.sort((x, y) => { const a = sc.get(nName(x)), c = sc.get(nName(y)); for (let i = 0; i < 3; i++) if (a[i] !== c[i]) return a[i] - c[i]; return 0; });
+          const r = cand.slice(0, n); r.forEach(x => { used.add(nName(x)); rc[role].set(nName(x), (rc[role].get(nName(x)) || 0) + 1); }); if (r.length < n) short.push({ subj: auto[0].C.subj, role, need: n, got: r.length }); return r; };
+        const hmG = headMatch && per.match > 0 && auto.every(x => x.C.head && !exRole.match.has(nName(x.C.head)));
+        const roster = {}; for (const role of ROLES) { const n = role === "match" ? per.match - (hmG ? 1 : 0) : per[role]; const man = same && n > 0 ? items.find(x => x.man && (x.man[role] || []).length) : null;
+          if (man) { roster[role] = [...man.man[role]]; roster[role].forEach(x => used.add(nName(x))); } else roster[role] = pick(n, role); }
+        for (const x of auto) { const C = x.C; C.shade = [...roster.shade]; C.audit = [...roster.audit]; C.review = [...roster.review]; C.match = hmG ? [C.head, ...roster.match] : [...roster.match]; ROLES.forEach(role => roster[role].forEach(n => add(n, x.e.date, 1))); } }
+      const ord = new Map(sched.map((e, i) => [key(e.subj, e.grade), i])); out.sort((x, y) => (ord.get(x.id) ?? 1e9) - (ord.get(y.id) ?? 1e9));
+      const chg = {}; for (const C of out) { if (!C.auto) continue; const prev = cur.find(c => c.id === C.id); if (!prev) { chg[C.id] = ["new"]; continue; } const d = ROLES.filter(r => { const a = (C[r] || []).map(nName).sort().join("|"), c2 = (prev[r] || (r === "match" ? prev.entry : null) || []).map(nName).sort().join("|"); return a !== c2; }); if (d.length) chg[C.id] = d; }
+      if (b.dry) return json({ ok: true, list: out, noHead: miss, noPrimary: miss, short, chg, same, off: ROLES.filter(r => !roleOn(r)) });
       const stale = cur.filter(c => !out.some(o => o.id === c.id) && !c.manual); if (stale.length) await ctlDelMany(env, "ctlcors", stale, W);
       await upsert(env, out.map(c => ({ id: "ctlcors/" + c.id, col: "ctlcors", data: { ...c, id: undefined, by: W.name, at: now, updatedAt: now }, updated_at: now }))); await ctlLog(env, W, "تشكيل لجان التصحيح", `${out.length} لجنة (مادة × صف)`); return json({ ok: true, n: out.length, noHead: miss }); }
     if (b.del) { const id = ctlS(b.del, 80); const c = cur.find(x => x.id === id); if (c) await ctlDelMany(env, "ctlcors", [c], W); return json({ ok: true }); }
