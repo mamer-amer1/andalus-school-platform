@@ -6010,10 +6010,16 @@ async function handleCTL(req, env, ctx, p) {
     if (b.unopen) { if (!can("att", 3)) return deny(); A.openAt = ""; A.openBy = ""; A.closeAt = ""; A.closeBy = ""; act.push("إرجاع إلى «لم تُفتح»"); }
     if (b.open && !A.openAt) { A.openAt = now; A.openBy = W.name; act.push("فتح اللجنة واستلام الأسئلة"); }
     if (Array.isArray(b.abs)) { A.abs = b.abs.filter(x => ids.has(x)); act.push(`الغياب ${A.abs.length}`); }
+    /* the «غياب الطلاب» register writes into this SAME attendance record (no second store): add / remove / annotate one student; a student is absent once per exam session */
+    if (b.absAdd) { const sid = ctlS(b.absAdd.sid, 40); if (!ids.has(sid)) return bad("student", 404); if ((A.abs || []).includes(sid)) return json({ error: "dup" }, 409); A.abs = [...(A.abs || []), sid]; A.late = (A.late || []).filter(x => x !== sid);
+      A.absInfo = { ...(A.absInfo || {}), [sid]: { by: W.name, at: now, subj: ctlS(b.absAdd.subj, 60), reason: ctlS(b.absAdd.reason, 80), note: ctlS(b.absAdd.note, 300) } }; act.push("تسجيل غياب طالب (سجل الغياب)"); }
+    if (b.absDel) { if (!can("att", 3)) return deny(); const sid = ctlS(b.absDel, 40); if (!(A.abs || []).includes(sid)) return bad("notabs", 404); A.abs = A.abs.filter(x => x !== sid); act.push("حذف غياب طالب (سجل الغياب)"); }
+    if (b.absNote) { if (!can("att", 3)) return deny(); const sid = ctlS(b.absNote.sid, 40); if (!(A.abs || []).includes(sid)) return bad("notabs", 404); A.absInfo = { ...(A.absInfo || {}), [sid]: { ...((A.absInfo || {})[sid] || {}), reason: ctlS(b.absNote.reason, 80), note: ctlS(b.absNote.note, 300), editBy: W.name, editAt: now } }; act.push("تعديل بيانات غياب"); }
     if (Array.isArray(b.late)) A.late = b.late.filter(x => ids.has(x) && !A.abs.includes(x));
     if (b.viol) { const v = b.viol; if (v.del) A.viol = (A.viol || []).filter(x => x.id !== v.del); else if (ids.has(v.sid)) { A.viol = [...(A.viol || []), { id: ctlId(), sid: v.sid, type: ctlS(v.type, 60), note: ctlS(v.note, 400), act: ctlS(v.act, 200), by: W.name, at: now }].slice(-50); act.push("مخالفة: " + ctlS(v.type, 60)); } }
     if (b.note !== undefined) A.note = ctlS(b.note, 600); if (b.obs) A.obs = (Array.isArray(b.obs) ? b.obs : []).map(x => ctlS(x, 80)).filter(Boolean).slice(0, 6);
     if (b.close) { if (!A.openAt) { A.openAt = now; A.openBy = W.name; } A.closeAt = now; A.closeBy = W.name; act.push("غلق اللجنة"); }
+    if (A.absInfo) A.absInfo = Object.fromEntries(Object.entries(A.absInfo).filter(([k]) => (A.abs || []).includes(k)));
     A.hist = [...(A.hist || []), ...act.map(a => ({ a, by: W.name, at: now }))].slice(-60);
     await ctlPut(env, "ctlatt", k + "_" + cid, { ...A, key: k, com: cid, date: S1.date, period: S1.period, n: mine.length }); const C = coms.find(c => c.id === cid) || {};
     if (act.length) await ctlLog(env, W, "سير اللجان", `${S1.date} ف${S1.period} لجنة ${C.no}: ${act.join("، ")}`); return json({ ok: true, att: A }); }
