@@ -5914,12 +5914,37 @@ async function handleCTL(req, env, ctx, p) {
       for (const d of duties.filter(d => d.date === date && nName(d.name) === nName(nm) && d.status === "assigned")) dutyRows.push({ id: "ctlduty/" + d.id, col: "ctlduty", data: { ...d, id: undefined, status: "absent" }, updated_at: now });
       const pl = pool.map(x => nName(x.name) === nName(nm) ? { ...x, off: [...new Set([...(x.off || []), date])] } : x); ups.push({ id: "ctlobs/pool", col: "ctlobs", data: { ...(pool0 || {}), id: undefined, list: pl }, updated_at: now });
       await upsert(env, [...ups, ...dutyRows]); await ctlLog(env, W, "غياب معلم وإعادة التوزيع", `${nm} يوم ${date}: ${rep2.map(r => `لجنة ${r.com} ← ${r.by}`).join("، ") || "لا تكليفات"}`); return json({ ok: true, rep: rep2 }); }
-    if (b.set) { const k = ctlS(b.set.slot, 30).replace(/[^\w-]/g, ""); const S1 = slotOf(k); if (!S1) return bad("slot", 404); const O = cur.find(o => o.id === k) || { coms: {}, reserve: [] };
-      const L = v => [...new Set((Array.isArray(v) ? v : []).map(x => ctlS(x, 80)).filter(Boolean))].slice(0, 6);
-      if (b.set.com === "reserve") O.reserve = L(b.set.names); else { const cid = ctlS(b.set.com, 40); if (!S1.coms.includes(cid)) return bad("com"); O.coms = { ...(O.coms || {}), [cid]: L(b.set.names) }; }
-      /* the same person twice in one period is refused */
-      const all = [...Object.values(O.coms).flat(), ...(O.reserve || [])].map(nName); const dup = all.find((x, i) => all.indexOf(x) !== i); if (dup && !b.force) return json({ error: "twice", name: dup }, 409);
-      await ctlPut(env, "ctlobs", k, { key: k, date: S1.date, period: S1.period, coms: O.coms, reserve: O.reserve || [], by: W.name, at: now }); await ctlLog(env, W, "تعديل الملاحظين", `${S1.date} الفترة ${S1.period}`); return json({ ok: true }); }
+    /* تعديل ملاحظي لجنة (أو الاحتياط) في فترة واحدة. The record keeps its other fields (⭐ dual, need).
+       Someone taken from this period's reserve leaves the reserve by himself (that is what the reserve is for);
+       someone already in another committee of the period is asked about first (b.take moves him here, b.force keeps both). */
+    if (b.set) { const k = ctlS(b.set.slot, 30).replace(/[^\w-]/g, ""); const S1 = slotOf(k); if (!S1) return bad("slot", 404); const O0 = cur.find(o => o.id === k) || { coms: {}, reserve: [] };
+      const O = { ...O0, coms: Object.fromEntries(Object.entries(O0.coms || {}).map(([c, A]) => [c, [...(A || [])]])), reserve: [...(O0.reserve || [])] };
+      const isRes = b.set.com === "reserve"; const cid = isRes ? "reserve" : ctlS(b.set.com, 40); if (!isRes && !S1.coms.includes(cid)) return bad("com");
+      const names = [...new Map((Array.isArray(b.set.names) ? b.set.names : []).map(x => ctlS(x, 80)).filter(Boolean).map(x => [nName(x), x])).values()].slice(0, isRes ? 300 : 8); const mine = new Set(names.map(nName));
+      const comNo = c => (coms.find(x => x.id === c) || {}).no || "";
+      const other = []; for (const c of S1.coms) if (c !== cid) for (const n of O.coms[c] || []) if (mine.has(nName(n))) other.push({ name: n, at: c, no: comNo(c) });
+      if (other.length && !b.take && !b.force) return json({ error: "twice", name: other[0].name, at: other[0].at, no: other[0].no, n: other.length }, 409);
+      let fromRes = []; if (!isRes) { fromRes = O.reserve.filter(n => mine.has(nName(n))); O.reserve = O.reserve.filter(n => !mine.has(nName(n))); }
+      if (b.take) for (const c of Object.keys(O.coms)) if (c !== cid) O.coms[c] = O.coms[c].filter(n => !mine.has(nName(n)));
+      if (isRes) O.reserve = names; else O.coms[cid] = names;
+      await ctlPut(env, "ctlobs", k, { ...O, id: undefined, key: k, date: S1.date, period: S1.period, coms: O.coms, reserve: O.reserve, by: W.name, at: now });
+      await ctlLog(env, W, "تعديل الملاحظين", `${S1.date} الفترة ${S1.period} – ${isRes ? "الاحتياط" : "لجنة " + comNo(cid)}: ${names.join("، ") || "—"}${fromRes.length ? ` (من الاحتياط: ${fromRes.join("، ")})` : ""}${b.take && other.length ? ` (نُقل: ${other.map(o => o.name + " من لجنة " + o.no).join("، ")})` : ""}`);
+      return json({ ok: true, fromRes, moved: b.take ? other : [] }); }
+    /* تعديل اسم معلم في قائمة الاختبارات: the name is changed in the list and in every record that carries it
+       (observation, reserve, duties, correction committees). Teachers linked to a platform account keep their account's name. */
+    if (b.rename) { const from = ctlS(b.rename.from, 80), to = ctlS(b.rename.to, 80).replace(/\s+/g, " "); if (!from || !to) return bad("fields"); const fk = nName(from), tk = nName(to);
+      const pool = [...((pool0 && pool0.list) || [])]; const i = pool.findIndex(x => nName(x.name) === fk); if (i < 0) return bad("notin", 404); if (pool[i].aid) return bad("linked", 409);
+      if (tk !== fk && pool.some((x, j) => j !== i && nName(x.name) === tk)) return bad("exists", 409);
+      const rn = n => nName(n) === fk ? to : n; const rl = A => Array.isArray(A) ? [...new Map(A.map(rn).map(n => [nName(n), n])).values()] : A;
+      pool[i] = { ...pool[i], name: to }; const ups = [{ id: "ctlobs/pool", col: "ctlobs", data: { ...(pool0 || {}), id: undefined, list: pool, by: W.name, updatedAt: now }, updated_at: now }];
+      let n = 0; const has = A => Array.isArray(A) && A.some(x => nName(x) === fk);
+      for (const o of cur.filter(o => o.id !== "pool")) { if (!Object.values(o.coms || {}).some(has) && !has(o.reserve) && !has(o.dual)) continue; n++;
+        ups.push({ id: "ctlobs/" + o.id, col: "ctlobs", data: { ...o, id: undefined, coms: Object.fromEntries(Object.entries(o.coms || {}).map(([c, A]) => [c, rl(A)])), reserve: rl(o.reserve || []), dual: rl(o.dual || []), updatedAt: now }, updated_at: now }); }
+      const [duties, cors, cor1] = await Promise.all([ctlAll(env, "ctlduty"), ctlAll(env, "ctlcors"), ctlAll(env, "ctlcor")]);
+      for (const d of duties.filter(d => nName(d.name) === fk)) { n++; ups.push({ id: "ctlduty/" + d.id, col: "ctlduty", data: { ...d, id: undefined, name: to, updatedAt: now }, updated_at: now }); }
+      const fix = (col, rows, F) => { for (const c of rows) { if (!F.some(f => typeof c[f] === "string" ? nName(c[f]) === fk : has(c[f]))) continue; n++; const c2 = { ...c, id: undefined, updatedAt: now }; F.forEach(f => { if (typeof c[f] === "string") c2[f] = rn(c[f]); else if (Array.isArray(c[f])) c2[f] = rl(c[f]); }); ups.push({ id: col + "/" + c.id, col, data: c2, updated_at: now }); } };
+      fix("ctlcors", cors, ["head", "primary", "shade", "audit", "match", "entry"]); fix("ctlcor", cor1, ["head", "team", "review", "shade", "audit", "match"]);
+      await upsert(env, ups); await ctlLog(env, W, "تعديل اسم معلم", `${from} ← ${to} (${n} سجل)`); return json({ ok: true, n }); }
     if (b.notify) { if (!can("inv", 3)) return deny(); const pool = (pool0 && pool0.list) || []; const C = new Map(coms.map(c => [c.id, c])); const mine = new Map();
       for (const o of cur.filter(o => o.id !== "pool" && o.date >= exToday())) { for (const [cid, L] of Object.entries(o.coms || {})) for (const n of L) { const k = nName(n); if (!mine.has(k)) mine.set(k, { name: n, L: [] }); mine.get(k).L.push(`${o.date} ف${o.period} لجنة ${(C.get(cid) || {}).no || ""}`); } for (const n of o.reserve || []) { const k = nName(n); if (!mine.has(k)) mine.set(k, { name: n, L: [] }); mine.get(k).L.push(`${o.date} ف${o.period} احتياط`); } }
       let sent = 0; for (const { name, L } of mine.values()) { const sig = L.join("|"); await notifyUsers(env, { src: "ctlobs/pool", ev: "obs", sig, key: "ctlobs:" + nName(name) + ":" + sig.length + ":" + L.length, title: "🗂️ جدول الملاحظة في الاختبارات", body: L.slice(0, 8).join(" • ") + (L.length > 8 ? ` • و${L.length - 8} أخرى` : ""), url: "#home", kind: "task" }, { names: [name] }).catch(() => {}); sent++; }
