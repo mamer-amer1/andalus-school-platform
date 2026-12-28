@@ -5028,12 +5028,13 @@ function ctlSlots(sched, studs, coms) { const m = new Map();
   const used = new Map(); for (const s of studs) if (s.com && !s.ex) { if (!used.has(s.com)) used.set(s.com, new Set()); used.get(s.com).add(String(s.grade)); }
   const C = [...coms].sort((a, b) => (+a.no || 0) - (+b.no || 0));
   return [...m.values()].map(x => ({ ...x, coms: C.filter(c => [...(used.get(c.id) || [])].some(g => x.grades.includes(g))).map(c => c.id) })).sort((a, b) => a.key.localeCompare(b.key)); }
-/* ONE ledger of assignments (a number of times, never minutes): every task is read from the single place it is recorded — invigilation (ctlobs), correction committees (ctlcors) and the duties/supervision/shifts (ctlduty) — and the same assignment is never counted twice */
+/* ONE ledger of assignments (a number of times, never minutes): every task is read from the single place it is recorded — invigilation (ctlobs), correction committees (ctlcors) and the duties/supervision/shifts (ctlduty) — and the same assignment is never counted twice.
+   The reserve (احتياط) is NOT a load: a teacher in the reserve gets nothing added, neither in the total nor in any balancing (school's rule). */
 const ctlDutyGrp = k => ["floor1", "floor2", "move", "corridor", "sup"].includes(k) ? "sup" : k === "shift" ? "shift" : k === "reserve" ? "res" : "other";
 function ctlCounts(obs, duties, cors) { const M = new Map(), seen = new Set(); const get = n => { const k = nName(n); if (!M.has(k)) M.set(k, { name: n, inv: 0, res: 0, cor: 0, sup: 0, shift: 0, other: 0, total: 0 }); return M.get(k); };
-  const add = (n, kind, key) => { if (!n) return; const k = nName(n) + "|" + key; if (seen.has(k)) return; seen.add(k); const t = get(n); t[kind]++; t.total++; };
-  for (const o of obs || []) { if (o.id === "pool") continue; for (const [c, L] of Object.entries(o.coms || {})) (L || []).forEach(n => add(n, "inv", "inv|" + o.id + "|" + c)); (o.reserve || []).forEach(n => add(n, "res", "res|" + o.id)); }
-  for (const d of duties || []) { if (d.status === "cancel" || d.status === "absent") continue; if (d.kind === "cover" && d.slot) { const o = (obs || []).find(x => x.id === d.slot); if (o && [...Object.values(o.coms || {}).flat(), ...(o.reserve || [])].some(n => nName(n) === nName(d.name))) continue; } add(d.name, ctlDutyGrp(d.kind), "duty|" + d.id); }
+  const add = (n, kind, key) => { if (!n || kind === "res") return; const k = nName(n) + "|" + key; if (seen.has(k)) return; seen.add(k); const t = get(n); t[kind]++; t.total++; };
+  for (const o of obs || []) { if (o.id === "pool") continue; for (const [c, L] of Object.entries(o.coms || {})) (L || []).forEach(n => add(n, "inv", "inv|" + o.id + "|" + c)); }
+  for (const d of duties || []) { if (d.status === "cancel" || d.status === "absent") continue; if (d.kind === "cover" && d.slot) { const o = (obs || []).find(x => x.id === d.slot); if (o && Object.values(o.coms || {}).flat().some(n => nName(n) === nName(d.name))) continue; } add(d.name, ctlDutyGrp(d.kind), "duty|" + d.id); }
   for (const c of cors || []) { const key = c.id || (c.subj + "|" + (c.grade || "")); [c.head, ...["primary", "assist", "review", "shade", "audit", "match", "entry"].flatMap(r => c[r] || [])].filter(Boolean).forEach(n => add(n, "cor", "cor|" + key)); }
   return M; }
 const CTL_POSTS = [{ id: "f1", name: "إشراف الدور الأول", grp: "sup", need: 1 }, { id: "f2", name: "إشراف الدور الثاني", grp: "sup", need: 1 }, { id: "cr", name: "الإشراف على الممرات", grp: "sup", need: 1 }, { id: "mv", name: "الإشراف على حركة الطلاب", grp: "sup", need: 1 }, { id: "gt", name: "مناوبة بوابة المدرسة", grp: "shift", need: 1 }, { id: "ct", name: "مناوبة غرفة الكنترول", grp: "shift", need: 1 }];
@@ -5044,7 +5045,7 @@ const CTL_DUTY = { sup: "إشراف", shift: "مناوبة", floor1: "إشراف
    2) nobody is left in the reserve while a committee still needs an invigilator;
    3) a teacher marked «بديل عن ملاحظين» (p.dual) stands alone in ONE committee as two invigilators — used only when the people present are fewer than the places needed;
    4) the surplus goes to the committees that need support most (most students per invigilator), up to a cap per committee; what is left after that is the reserve;
-   5) fair loads (fewest duties first), no teacher on a day off or watching an exam of his own subject, rotation between committees, a cap per person;
+   5) fair loads (fewest duties first; the reserve is never counted as a duty), no teacher on a day off or watching an exam of his own subject, rotation between committees, a cap per person;
    6) the committees that could not be covered are reported (gaps) with the number missing. */
 function ctlObsAuto(pool, slots, per, reserve, keep, busy, one, tm, X) { busy = busy || new Set(); one = one || new Set(); X = X || {};
   const tk = n => ctlArKey(nName(n)); const TT = {}; for (const [k, T] of Object.entries((tm && tm.ALL) || {})) TT[k] = new Set(Object.keys(T).map(tk));
@@ -5052,7 +5053,7 @@ function ctlObsAuto(pool, slots, per, reserve, keep, busy, one, tm, X) { busy = 
   const dualSet = new Set([...pool.filter(p => p.dual).map(p => nName(p.name)), ...(Array.isArray(X.dual) ? X.dual.map(nName) : [])]); const isDual = p => dualSet.has(nName(p.name));
   const present = Array.isArray(X.present) ? new Set(X.present.map(nName)) : null; const maxPer = Math.max(per, Math.min(8, parseInt(X.maxPer, 10) || 4));
   const load = new Map(pool.map(p => [nName(p.name), 0])), hall = new Map(), extra = new Map(); const bump = (n, c) => { const k = nName(n); load.set(k, (load.get(k) || 0) + 1); if (c) hall.set(k + "|" + c, (hall.get(k + "|" + c) || 0) + 1); };
-  for (const o of keep) { for (const [c, L] of Object.entries(o.coms || {})) L.forEach(n => bump(n, c)); (o.reserve || []).forEach(n => bump(n)); }
+  for (const o of keep) { for (const [c, L] of Object.entries(o.coms || {})) L.forEach(n => bump(n, c)); }
   const H = (n, c) => hall.get(nName(n) + "|" + c) || 0, Cn = n => load.get(nName(n)) || 0, Pre = n => ((X.pre && X.pre.get(nName(n))) || { total: 0 }).total, Ld = n => Cn(n) + (extra.get(nName(n)) || 0) + Pre(n);
   const plan = [], gaps = []; let short = 0, repeats = 0, resSubj = 0, extras = 0, dualUsed = 0, resN = 0;
   for (const s of slots) { const used = new Set(), dbl = new Set(); const needOf = c => one.has(String(c)) ? 1 : per; const sz = c => (X.size ? X.size(s, c) : 0) || 0;
@@ -5082,13 +5083,13 @@ function ctlObsAuto(pool, slots, per, reserve, keep, busy, one, tm, X) { busy = 
     /* the gaps: committees short of what they need */
     for (const c of s.coms) { const have = units(c), need = needOf(c); if (have < need) { gaps.push({ slot: s.key, date: s.date, period: s.period, com: c, need, have }); short += need - have; } }
     /* the reserve the school asked for comes only out of the surplus (coverage is already done); then the surplus supports the busiest committees */
-    const res = []; const pickRes = () => { const ok = pool.filter(avail); if (!ok.length) return null; ok.sort((a, b) => (subjOf(b, s) ? 1 : 0) - (subjOf(a, s) ? 1 : 0) || Ld(a.name) - Ld(b.name) || Math.random() - .5); return ok[0]; };
+    const res = []; const pickRes = () => { const ok = pool.filter(avail); if (!ok.length) return null; ok.sort((a, b) => (subjOf(b, s) ? 1 : 0) - (subjOf(a, s) ? 1 : 0) || Ld(b.name) - Ld(a.name) || Math.random() - .5); return ok[0]; }; /* the reserve is not a load, so it rests the busiest and leaves the committee places to the least loaded */
     if (!gaps.some(g => g.slot === s.key)) { for (let i = 0; i < reserve; i++) { const p = pickRes(); if (!p) break; used.add(nName(p.name)); res.push(p.name); if (subjOf(p, s)) resSubj++; }
       for (let guard = 0; guard < 200; guard++) { const open = X.extras === false ? [] : s.coms.filter(c => needOf(c) >= 2 && coms[c].length < maxPer); if (!open.length) break; const c = open.sort((a, b) => sz(b) / Math.max(1, units(b)) - sz(a) / Math.max(1, units(a)) || units(a) - units(b))[0]; const p = best(c); if (!p) break; take(p, c, false); extras++; } }
     /* whoever is still free and has no committee to go to (all at the cap, or he teaches today's subject) is the reserve */
     for (let guard = 0; guard < 400; guard++) { const p = pickRes(); if (!p) break; used.add(nName(p.name)); res.push(p.name); if (subjOf(p, s)) resSubj++; }
     tidy(res);
-    for (const c of s.coms) coms[c].forEach(n => { if (H(n, c)) repeats++; bump(n, c); }); res.forEach(n => bump(n)); resN += res.length;
+    for (const c of s.coms) coms[c].forEach(n => { if (H(n, c)) repeats++; bump(n, c); }); resN += res.length;
     plan.push({ key: s.key, date: s.date, period: s.period, coms, reserve: res, dual: [...dbl].length ? s.coms.flatMap(c => coms[c].filter(n => dbl.has(nName(n)))) : [] }); }
   return { plan, short, gaps, repeats, resSubj, extras, dualUsed, resN, load: Object.fromEntries([...load.entries()].filter(([, v]) => v)) }; }
 /*OBSALGO-END*/
@@ -5904,7 +5905,7 @@ async function handleCTL(req, env, ctx, p) {
       const lb = c => c === "reserve" ? "الاحتياط" : "لجنة " + ((coms.find(x => x.id === c) || {}).no || ""); await ctlLog(env, W, "نقل ملاحظ", `${nm}: ${lb(from)} ← ${lb(to)} (${k})`); return json({ ok: true }); }
     /* غياب معلم: his places on that day go to the period's reserve first, then to the least-loaded free teacher; each replacement is recorded as «تغطية غياب» */
     if (b.absent) { const nm = ctlS(b.absent.name, 80), date = ctlS(b.absent.date, 10); if (!nm || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad("fields"); const duties = await ctlAll(env, "ctlduty"); const pool = ((pool0 && pool0.list) || []);
-      const load = new Map(); cur.filter(o => o.id !== "pool").forEach(o => [...Object.values(o.coms || {}).flat(), ...(o.reserve || [])].forEach(n => load.set(nName(n), (load.get(nName(n)) || 0) + 1)));
+      const load = new Map(); cur.filter(o => o.id !== "pool").forEach(o => Object.values(o.coms || {}).flat().forEach(n => load.set(nName(n), (load.get(nName(n)) || 0) + 1)));
       const rep2 = [], ups = [], dutyRows = []; for (const S1 of slots.filter(x => x.date === date)) { const o = cur.find(x => x.id === S1.key); if (!o) continue; const O = { ...o, coms: { ...(o.coms || {}) }, reserve: [...(o.reserve || [])] }; let changed = false;
         O.reserve = O.reserve.filter(n => nName(n) !== nName(nm)) ; if (O.reserve.length !== (o.reserve || []).length) changed = true;
         for (const [cid, L] of Object.entries(O.coms)) { const i = L.findIndex(n => nName(n) === nName(nm)); if (i < 0) continue; changed = true; const inSlot = new Set([...Object.values(O.coms).flat(), ...O.reserve].map(nName));
