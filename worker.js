@@ -90,7 +90,7 @@ function intState(doc) {
     const o = (c.meets || {})[s + "_" + g] || {};
     meetsAll.push({ k: s + "_" + g, s, g, t: o.t || MEET_T[s][g], tid: o.tid || "", date: isDate(o.date) ? o.date : addD(exams[g][s], -1), h: Number.isInteger(o.h) ? o.h : HOUR, url: o.url || "" });
   }
-  /* «أنا مستعد» للاختبارات المركزية فقط: اللغة الإنجليزية خارجه افتراضيًا، والإدارة تحذف أي لقاء أو تعيده. الحذف إخفاء فقط، وبياناته تبقى. */
+  /* «جاهز» للاختبارات المركزية فقط: اللغة الإنجليزية خارجه افتراضيًا، والإدارة تحذف أي لقاء أو تعيده. الحذف إخفاء فقط، وبياناته تبقى. */
   const OFFS = c.meetOff && typeof c.meetOff === "object" ? new Set(Object.keys(c.meetOff).filter(k => c.meetOff[k] === true)) : new Set(["3_0", "3_1", "3_2"]);
   const meets = meetsAll.filter(m => !OFFS.has(m.k)), meetsOff = meetsAll.filter(m => OFFS.has(m.k));
   const exOn = [0, 1, 2].map(g => [0, 1, 2, 3].map(s => !OFFS.has(s + "_" + g)));
@@ -415,7 +415,7 @@ async function handleINT(req, env, p, H) {
     const text = String(b.text || "").replace(/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").trim().slice(0, 1500);
     await H.upsert(env, [{ id: "intsm/" + m.k, col: "intsm", data: { k: m.k, text, links, quiz, by: name, at }, updated_at: at }]); return json({ ok: true, links: links.length, quiz: quiz.length });
   }
-  if (p === "/api/int/att") {                       /* تأكيد المعلم لحضور لقاء «أنا مستعد» */
+  if (p === "/api/int/att") {                       /* تأكيد المعلم لحضور لقاء «جاهز» */
     const m = C.meets.find(x => x.k === String(b.k || "")); if (!m) return bad("not found", 404); if (!await mayMeet(m)) return bad("forbidden", 403);
     const R = new Map((await roster(H, env)).filter(x => x.g === m.g).map(x => [x.sid, x])), marks = b.marks && typeof b.marks === "object" ? b.marks : {}, ents = [];
     for (const sid of Object.keys(marks).slice(0, 600)) { const x = R.get(sid); if (!x || (marks[sid] !== 0 && marks[sid] !== 1)) continue; ents.push(["intatt/" + m.k + "_" + sid, o => ({ ...o, k: m.k, sid, name: x.name, sec: x.sec, p: marks[sid], pb: name, pat: at })]); }
@@ -470,7 +470,7 @@ async function handleINT(req, env, p, H) {
     const rows = RG0.filter(x => GG.has(x.g) && x.subs.some(s => SS.has(s))).sort((a, c) => a.g - c.g || a.sec.localeCompare(c.sec) || a.name.localeCompare(c.name, "ar")).map(x => { const d = dm.get(x.sid) || {}, A = attNorm(d, x.plan); return { sid: x.sid, name: x.name, sec: x.sec, g: x.g, subs: x.subs.filter(s => SS.has(s)), plan: planDays(x.plan).map(L => L.filter(s => SS.has(s))), att: A.att, aa: A.attAt, ab: A.attBy }; });
     return json({ at: now, days: DAEM.days, sched: C.dsched, rooms: C.rooms.filter(inSc).map(({ k, g, s, t, room }) => ({ k, g, s, t, room })), rows });
   }
-  /* ===== دخول «أنا مستعد»: يسجَّل تلقائيًا عند ضغط المعلم رابط لقائه (والطالب في /join) ===== */
+  /* ===== دخول «جاهز»: يسجَّل تلقائيًا عند ضغط المعلم رابط لقائه (والطالب في /join) ===== */
   if (p === "/api/int/tjoin") {
     const m = C.meets.find(x => x.k === String(b.k || "")); if (!m || !staff || !aid) return json({ ok: true, logged: false });
     const S = await staffList(H, env); if (ownerOf(H, m, S).aid !== aid || meetState(m, now) !== "live") return json({ ok: true, logged: false });
@@ -507,7 +507,7 @@ async function handleINT(req, env, p, H) {
     const follow = []; for (const sid of part) { const x = nm.get(sid); if (!x) continue; const d = dmap.get(sid) || {}, why = [];
       if ((absent.get(sid) || 0) >= 2) why.push("غاب " + absent.get(sid) + " حصص في «داعم»");
       for (const s of [0, 1, 2].filter(v => SS.has(v))) { const pr = (d.pre || {})[s], po = (d.post || {})[s]; if (pr != null && po != null && po <= pr) why.push("لم يتحسن في " + ["الرياضيات", "العلوم", "اللغة العربية"][s] + " بعد الدعم"); else if (po != null && po < 50) why.push("نتيجته البعدية دون 50 في " + ["الرياضيات", "العلوم", "اللغة العربية"][s]); }
-      const missed = doneM.filter(m => m.g === x.g && !(mk.get(sid) || []).some(a => a.k === m.k && (a.p === 1 || (a.p == null && a.at)))).length; if (missed >= 2) why.push("فاته " + missed + " لقاءات «أنا مستعد»");
+      const missed = doneM.filter(m => m.g === x.g && !(mk.get(sid) || []).some(a => a.k === m.k && (a.p === 1 || (a.p == null && a.at)))).length; if (missed >= 2) why.push("فاته " + missed + " لقاءات «جاهز»");
       const pc = pct(sid, x.g); if (pc != null && pc < 30) why.push(pc === 0 ? "لم يبدأ تنفيذ خطته اليومية" : "إنجاز خطته " + Math.round(pc) + "%");
       if (why.length) follow.push({ sid, name: x.name, sec: x.sec, why }); }
     follow.sort((a, c) => c.why.length - a.why.length || a.sec.localeCompare(c.sec));
@@ -569,7 +569,7 @@ async function handleINT(req, env, p, H) {
     const same = (ownerOf(H, m, S).aid || H.nName(m.t)) === me;
     return save([[["meets", m.k, "t"], T.t], [["meets", m.k, "tid"], T.tid], [["meets", m.k, "date"], b.date], [["meets", m.k, "h"], h], ...(same ? [] : [[["meets", m.k, "url"], ""]])]);
   }
-  if (p === "/api/int/meetoff") {                   /* حذف لقاء من «أنا مستعد» أو إضافته من جديد (إخفاء فقط، لا تُمسح بياناته) */
+  if (p === "/api/int/meetoff") {                   /* حذف لقاء من «جاهز» أو إضافته من جديد (إخفاء فقط، لا تُمسح بياناته) */
     const k = String(b.k || ""); if (!/^[0-3]_[0-2]$/.test(k)) return bad("not found", 404);
     const offNow = new Set(C.meetsOff.map(m => m.k)), want = b.off === true;
     if (offNow.has(k) === want) return json({ ok: true, same: true });
