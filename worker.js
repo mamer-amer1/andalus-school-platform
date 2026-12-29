@@ -4969,6 +4969,8 @@ function ctlCfgClean(c) { c = c || {}; const grades = (Array.isArray(c.grades) &
     types: ["نهائي", "فصلي", "مركزي", "قصير"],
     stages: (Array.isArray(c.stages) && c.stages.length ? c.stages : CTL_STAGES.map(([n, r], i) => ({ id: "s" + (i + 1), n, r }))).slice(0, 25).map((s, i) => ({ id: ctlS(s.id || "s" + ctlId(), 20).replace(/[^\w-]/g, "") || "s" + i, n: ctlS(s.n, 60), r: ctlS(s.r, 60), who: (Array.isArray(s.who) ? s.who : String(s.who || "").split(/\n|،|,|\+/)).map(w => ctlS(w, 80).trim()).filter(Boolean).slice(0, 4) })).filter(s => s.n),
     seatStart: Math.max(1, Math.min(999999, parseInt(c.seatStart, 10) || 1001)), minCom: Math.max(0, Math.min(300, parseInt(c.minCom, 10) || 0)), maxCom: Math.max(0, Math.min(300, parseInt(c.maxCom, 10) || 0)), rules: ctlS(c.rules ?? CTL_RULES, 4000), principal: ctlS(c.principal, 80),
+    /* أعضاء الكنترول: القائمة التي تظهر وحدها عند إسناد المهام */
+    members: [...new Set((Array.isArray(c.members) ? c.members : []).map(x => ctlS(x, 80).trim()).filter(Boolean))].slice(0, 80),
     /* correction-committee duties that can be switched off one by one (a missing key = the default: on, except review) */
     corRoles: Object.fromEntries(["shade", "audit", "review", "match"].filter(r => c.corRoles && typeof c.corRoles[r] === "boolean").map(r => [r, c.corRoles[r]])) }; }
 async function ctlWho(env, u) {
@@ -5885,6 +5887,7 @@ async function handleCTL(req, env, ctx, p) {
     await ctlPut(env, "ctlcor", sid, C); await ctlLog(env, W, "لجنة التصحيح", `${S1.subj} – ${S1.date}`); return json({ ok: true, cor: C }); }
   /* tasks: owner(s), due date, state, progress, approval; owners are notified (the notice goes when the task is done or deleted) */
   if (p === "/api/ctl/task") { if (!can("tasks", 2)) return deny();
+    if (b.members) { if (!can("tasks", 3)) return deny(); const c = ctlCfgClean({ ...cfg, members: Array.isArray(b.members) ? b.members : [] }); await ctlPut(env, "ctlcfg", "main", c); await ctlLog(env, W, "أعضاء الكنترول", `${c.members.length} عضواً`); return json({ ok: true, members: c.members }); }
     if (b.del) { const id = ctlS(b.del, 40).replace(/[^\w-]/g, ""); if (!can("tasks", 3)) return deny(); await ctlDel(env, "ctltask", id, W); await ntfReconcile(env, "ctltask/" + id, null).catch(() => {}); await ctlLog(env, W, "حذف مهمة", id); return json({ ok: true }); }
     if (b.seed) { if (!can("tasks", 3)) return deny(); const have = new Set((await ctlAll(env, "ctltask")).map(t => nName(t.title))); const L = (Array.isArray(b.seed) ? b.seed : []).slice(0, 120).filter(t => t && t.title && !have.has(nName(t.title)));
       await upsert(env, L.map((t, i) => ({ id: "ctltask/" + ctlId() + i, col: "ctltask", data: { phase: ["before", "during", "after"].includes(t.phase) ? t.phase : "before", title: ctlS(t.title, 300), owners: Array.isArray(t.owners) ? [...new Set(t.owners.map(o => ctlS(o, 80)).filter(Boolean))].slice(0, 10) : [], due: /^\d{4}-\d{2}-\d{2}$/.test(t.due || "") ? t.due : "", status: "todo", pct: 0, note: ctlS(t.note, 500), ord: Date.now() + i, src: ctlS(t.src, 40), by: W.name, at: now, updatedAt: now }, updated_at: now })));
