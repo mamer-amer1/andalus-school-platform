@@ -2701,7 +2701,16 @@ async function noticePdf(html,extraCss,opt){ try{ for(const k of ["h","sq"]){ co
     /* the page is cut on the RENDERED picture, not only on the measured one: a few pixels of drift between the two used to leave a sliver of the previous line under the header, or a line against the footer.
        snapC moves a cut up to the middle of the nearest clear band of white rows; snapA moves a part's start down past a thin leftover sliver */
     const bandOf=(y0,bh)=>{ const cv=document.createElement("canvas"); cv.width=W; cv.height=bh; const x=cv.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,W,bh); x.drawImage(img,0,y0,W,bh,0,0,W,bh); const d=x.getImageData(0,0,W,bh).data; const rows=new Uint8Array(bh); for(let r=0;r<bh;r++){ const o=r*W*4; for(let i=0;i<W*4;i+=4){ if(d[o+i]<246||d[o+i+1]<246||d[o+i+2]<246){ rows[r]=1; break; } } } return rows; };
-    const snapC=(c,s)=>{ try{ const y0=Math.max(Math.floor(s)+41,Math.floor(c)-70), bh=Math.ceil(Math.min(H,c+2))-y0; if(bh<10) return c; const rows=bandOf(y0,bh); let r=Math.min(bh-1,Math.floor(c)-y0-1); while(r>=0){ if(rows[r]){ r--; continue; } let r0=r; while(r0>0&&!rows[r0-1]) r0--; if(r-r0+1>=4) return y0+Math.floor((r0+r)/2)+1; r=r0-1; } }catch(e){} return c; };
+    /* a cut inside a TABLE goes on a row rule found in the RENDERED picture (the horizontal line between two rows): when the drawing is a few pixels taller or shorter than the measurement
+       (another browser, another font rasteriser) the measured cut can land inside a row — text of two rows overlapping at the page edge. The rule is the nearest one above the cut, so the page never overflows.
+       Otherwise the cut goes to the middle of a clear band of white rows — but never inside a block that must stay whole (a signature, a card) */
+    const ruleAt=(c,s)=>{ try{ const t=(geo.tables||[]).find(t=>t.rows>3&&c>t.y0+6&&c<t.y1-1); if(!t) return null; const xa=Math.max(0,Math.floor(t.x0)+3), xb=Math.min(W,Math.ceil(t.x1)-3); if(xb-xa<80) return null;
+        const y0=Math.max(Math.floor(s)+41,Math.floor(c)-140), bh=Math.min(Math.ceil(H),Math.ceil(c)+4)-y0; if(bh<12) return null;
+        const cv=document.createElement("canvas"); cv.width=W; cv.height=bh; const x=cv.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,W,bh); x.drawImage(img,0,y0,W,bh,0,0,W,bh); const d=x.getImageData(0,0,W,bh).data;
+        const fl=new Uint8Array(bh); for(let r=0;r<bh;r++){ let n=0; const o=r*W*4; for(let i=xa;i<xb;i++){ const q=o+i*4; if(d[q]<239||d[q+1]<239||d[q+2]<239) n++; } fl[r]=n>=(xb-xa)*.88?1:0; }
+        let r=bh-1; while(r>=0){ if(!fl[r]){ r--; continue; } let r0=r; while(r0>0&&fl[r0-1]) r0--; const th=r-r0+1; if(th<=3){ const y=y0+r+1; if(y<=c+3&&y>Math.floor(s)+40) return y; } r=r0-1; } }catch(e){} return null; };
+    const snapC=(c,s,ins)=>{ const rr=ruleAt(c,s); if(rr!=null) return rr;
+      try{ const y0=Math.max(Math.floor(s)+41,Math.floor(c)-70), bh=Math.ceil(Math.min(H,c+2))-y0; if(bh<10) return c; const rows=bandOf(y0,bh); let r=Math.min(bh-1,Math.floor(c)-y0-1); while(r>=0){ if(rows[r]){ r--; continue; } let r0=r; while(r0>0&&!rows[r0-1]) r0--; if(r-r0+1>=4){ const m=y0+Math.floor((r0+r)/2)+1; if(!ins||!ins(m)) return m; } r=r0-1; } }catch(e){} return c; };
     const snapA=(a,b)=>{ try{ const bh=Math.min(40,Math.floor(b-a)); if(bh<14) return a; const rows=bandOf(Math.floor(a),bh); let i=0; while(i<bh&&!rows[i]) i++; if(i>=bh||i>=1&&false) return a; if(i>=3) return a; let j=i; while(j<bh&&rows[j]) j++; if(j-i>6||j>=bh) return a; let q=j; while(q<bh&&!rows[q]) q++; if(q-j>=6||q>=bh) return Math.floor(a)+Math.floor((j+q)/2)-2; }catch(e){} return a; };
     const slices=[]; const FULL=opt.brand?Math.floor(PH/k):0;
     /* a document made of parts (<div class="nt-pb">) is drawn one part per page: a part that is a little taller than the page is scaled down to fit it (never cut, never left as a stub page);
@@ -2737,9 +2746,9 @@ async function noticePdf(html,extraCss,opt){ try{ for(const k of ["h","sq"]){ co
   } finally { host.remove(); }
 }
 /* page-break geometry: the line boxes, decorated boxes, headings and tables of the measured document (y from the document top) */
-function ntGeom(m,top0){ const lines=[], boxes=[], nts=[], heads=[], tables=[]; const rt=document.createRange();
+function ntGeom(m,top0){ const lines=[], boxes=[], nts=[], heads=[], tables=[]; const rt=document.createRange(); const ml=m.getBoundingClientRect().left;
   const w=document.createTreeWalker(m,NodeFilter.SHOW_TEXT); let n; while(n=w.nextNode()){ if(!n.nodeValue.trim()) continue; const par=n.parentElement; if(!par||/^(STYLE|SCRIPT)$/.test(par.tagName)) continue; if(par.closest("[data-nobrk]")) continue; rt.selectNodeContents(n); for(const r of rt.getClientRects()){ if(r.height<1||r.width<1) continue; const h=r.height; lines.push([r.top-top0+h*.14,r.bottom-top0-h*.14]); } }
-  m.querySelectorAll("*").forEach(e=>{ const tg=e.tagName; if(/^(STYLE|SCRIPT|TR|TBODY|THEAD|TABLE|COL|COLGROUP|BR)$/.test(tg)) { if(tg==="TR"&&e.classList.contains("nt-blk")){ const r=e.getBoundingClientRect(); nts.push([r.top-top0,r.bottom-top0]); } if(tg==="TABLE"){ const r=e.getBoundingClientRect(); const tr=e.querySelector("tr"); const hr=tr&&tr.querySelector("th")?tr.getBoundingClientRect():null; tables.push({y0:r.top-top0,y1:r.bottom-top0,hy0:hr?hr.top-top0:null,hy1:hr?hr.bottom-top0:null,rows:e.rows.length}); } return; }
+  m.querySelectorAll("*").forEach(e=>{ const tg=e.tagName; if(/^(STYLE|SCRIPT|TR|TBODY|THEAD|TABLE|COL|COLGROUP|BR)$/.test(tg)) { if(tg==="TR"&&e.classList.contains("nt-blk")){ const r=e.getBoundingClientRect(); nts.push([r.top-top0,r.bottom-top0]); } if(tg==="TABLE"){ const r=e.getBoundingClientRect(); const tr=e.querySelector("tr"); const hr=tr&&tr.querySelector("th")?tr.getBoundingClientRect():null; tables.push({y0:r.top-top0,y1:r.bottom-top0,hy0:hr?hr.top-top0:null,hy1:hr?hr.bottom-top0:null,rows:e.rows.length,x0:r.left-ml,x1:r.right-ml}); } return; }
     const r=e.getBoundingClientRect(); const h=r.height; if(h<2||r.width<2) return; const cs=getComputedStyle(e); if(cs.position==="absolute"||cs.position==="fixed") return;
     if(e.classList.contains("nt-blk")) nts.push([r.top-top0,r.bottom-top0]);
     if(/^(IMG|SVG|CANVAS)$/i.test(tg)) { boxes.push([r.top-top0,r.bottom-top0]); return; }
@@ -2754,10 +2763,10 @@ function ntPlan(slices,g,H,pageH,forced,breaks,s0,snap){ const F=[]; const add=(
   F.sort((x,y)=>x[0]-y[0]); const U=[]; for(const f of F){ const l=U[U.length-1]; if(l&&f[0]<l[1]) l[1]=Math.max(l[1],f[1]); else U.push([f[0],f[1]]); }
   const inside=c=>{ let lo=0,hi=U.length-1; while(lo<=hi){ const mid=(lo+hi)>>1; if(c<=U[mid][0]) hi=mid-1; else if(c>=U[mid][1]) lo=mid+1; else return U[mid]; } return null; };
   const hdrAt=s=>{ for(const t of g.tables) if(t.hy0!=null&&t.rows>3&&t.y0<s-3&&t.y1>s+3&&t.hy1-t.hy0<pageH*.2) return [t.hy0,t.hy1]; return null; };
-  let s=s0||0; while(s<H){ const hdr=hdrAt(s); const ph=pageH-(hdr?hdr[1]-hdr[0]:0); if(s+ph>=H){ slices.push(hdr?[s,H,hdr]:[s,H]); break; }
+  let s=s0||0; while(s<H){ const hdr=hdrAt(s); const ph=pageH-(hdr?hdr[1]-hdr[0]:0); if(s+ph>=H){ if(!slices.length||[g.lines,g.boxes,g.nts].some(L=>L.some(x=>x[1]>s+2))) slices.push(hdr?[s,H,hdr]:[s,H]);; break; }
     const f=forced.find(x=>x>s+3&&x<=s+ph); if(f){ slices.push(hdr?[s,f,hdr]:[s,f]); s=f; continue; }
     let c=s+ph, u=inside(c); if(u) c=u[0]; let guard=0; while(c<=s+40&&guard++<400){ c=s+ph-guard*6; u=inside(c); if(!u&&c>s+40) break; if(c<=s+40){ c=s+ph; break; } }
-    if(c<=s+40) c=s+ph; c=Math.floor(c); if(snap&&c<H) c=snap(c,s); slices.push(hdr?[s,c,hdr]:[s,c]); s=c; } }
+    if(c<=s+40) c=s+ph; c=Math.floor(c); if(snap&&c<H) c=snap(c,s,inside); slices.push(hdr?[s,c,hdr]:[s,c]); s=c; } }
 /* QA collector (only when window.__ntDbg is set): text line boxes, horizontal overflow and clipped cells of the measured document */
 function ntQA(m,top0,W){ const lines=[], over=[], clip=[]; const rt=document.createRange(); const x0=m.getBoundingClientRect().left;
   const w=document.createTreeWalker(m,NodeFilter.SHOW_TEXT); let n; while(n=w.nextNode()){ const t=n.nodeValue.replace(/\s+/g," ").trim(); if(!t) continue; const par=n.parentElement; if(!par||/^(STYLE|SCRIPT)$/.test(par.tagName)) continue; rt.selectNodeContents(n); for(const r of rt.getClientRects()){ if(r.width<1||r.height<1) continue; lines.push({t:t.slice(0,40),x0:Math.round(r.left-x0),x1:Math.round(r.right-x0),y0:Math.round(r.top-top0),y1:Math.round(r.bottom-top0),tag:par.tagName,cls:par.className&&par.className.baseVal===undefined?String(par.className):"",tbl:!!par.closest("table")}); } }
@@ -17802,7 +17811,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="268";
+const PLAT_VER="269";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
