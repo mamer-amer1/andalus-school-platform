@@ -31,7 +31,7 @@ FL.css=()=>{ const c=FL.cfg(); return `
 .fpg .ft0{display:flex;align-items:center;gap:10px;margin:10px 0 6px;padding:6px 12px;border-radius:9px;background:linear-gradient(90deg,var(--c1),var(--c2));color:#fff;border-bottom:3px solid var(--c3)}
 .fpg .ft0 h1{margin:0;font-size:16.5px;font-weight:800;flex:1;text-align:center;line-height:1.4;color:#fff}.fpg .ft0 .no{background:#fff;color:var(--c1);border-radius:99px;padding:1px 10px;font-weight:800;font-size:11.5px;white-space:nowrap;border:2px solid var(--c5)}
 .fpg .ft0 .cn{font-size:11px;opacity:.9}
-.fpg .fb{overflow:hidden}.fpg .bk{padding:3px 0}
+.fpg .fb{overflow:hidden}.fpg .fb .pinw{position:absolute;left:0;right:0;bottom:0}.fpg .bk{padding:3px 0}
 .fpg p.fp{margin:2px 0;text-align:right}.fpg p.c{text-align:center}.fpg p.b{font-weight:800;color:var(--c1)}
 .fpg p.fp.sub{color:var(--c1);font-weight:800;border-inline-start:4px solid var(--c4);padding-inline-start:8px;background:rgba(152,72,144,.06);border-radius:0 6px 6px 0}
 .fpg p.ln{min-height:22px;border-bottom:1.5px dotted var(--c2);margin:5px 0;white-space:pre-wrap}
@@ -113,16 +113,16 @@ FL.paginate=async function(F,doc,o){ o=o||{}; const ch=FL.chrome(F,o); await FL.
   const host=document.createElement("div"); host.style.cssText=`position:fixed;left:-30000px;top:0;width:${ch.bw}px;visibility:hidden`; host.className="fpg"+(o.bw?" bw":""); host.innerHTML=`<div class="fb" style="width:${ch.bw}px;height:auto;overflow:visible"></div>`; document.body.append(host);
   const fb=host.firstChild; const items=[];
   try{ if(document.fonts&&document.fonts.ready) await document.fonts.ready; }catch(e){}
-  doc.forEach((b,bi)=>{ if(b.k!=="t"){ fb.innerHTML=`<div class="bk">${renderBlock(b,bi,o)}</div>`; const h=fb.firstChild.offsetHeight+1; items.push({k:"b",h,html:`<div class="bk">${renderBlock(b,bi,o)}</div>`,kn:b.k==="p"&&((b.b&&/:\s*$/.test(b.t))||(/:\s*$/.test(b.t)&&b.t.length<40))}); return; }
+  doc.forEach((b,bi)=>{ if(b.k!=="t"){ fb.innerHTML=`<div class="bk">${renderBlock(b,bi,o)}</div>`; const h=fb.firstChild.offsetHeight+1; items.push({k:"b",h,pin:!!b.pin,html:`<div class="bk${b.pin?" pin":""}">${renderBlock(b,bi,o)}</div>`,kn:b.k==="p"&&((b.b&&/:\s*$/.test(b.t))||(/:\s*$/.test(b.t)&&b.t.length<40))}); return; }
     fb.innerHTML=`<div class="bk">${renderTable(b,bi,o)}</div>`; const trs=[...fb.querySelectorAll("tr")]; const H=trs.map(t=>t.getBoundingClientRect().height); const hr=b.hr||0; const hh=H.slice(0,hr).reduce((a,x)=>a+x,0);
     const gs=FL.groups(b).map(([a,e])=>({a,e,h:H.slice(a,e+1).reduce((s,x)=>s+x,0)})); const tot=fb.firstChild.offsetHeight+2;
-    items.push({k:"t",b,bi,hh,gs,tot}); });
-  host.remove();
+    items.push({k:"t",b,bi,hh,gs,tot,pin:!!b.pin}); });
+  host.remove(); items.forEach((it,i)=>{ const nx=items[i+1]; if(it.pin&&it.k==="b"&&nx&&nx.pin) it.kn=true; });
   const pages=[[]]; let y=0; const avail=ch.bodyH-4; const cur=()=>pages[pages.length-1]; const np=()=>{ if(cur().length) { pages.push([]); } y=0; };
   const need=i=>{ const n=items[i+1]; if(!n) return 0; return n.k==="b"?n.h:n.hh+(n.gs[0]?n.gs[0].h:0); };
   items.forEach((it,i)=>{ if(it.k==="b"){ const nx=it.kn?need(i):0; if(y>0&&y+it.h+nx>avail) np(); cur().push(it.html); y+=it.h; return; }
     const small=it.tot<=avail*.5; if(y>0&&y+it.tot>avail&&small) np();
-    let rows=[],h=0; const flush=()=>{ if(rows.length){ cur().push(`<div class="bk">${renderTable(it.b,it.bi,o,rows)}</div>`); } rows=[]; };
+    let rows=[],h=0; const flush=()=>{ if(rows.length){ cur().push(`<div class="bk${it.pin?" pin":""}">${renderTable(it.b,it.bi,o,rows)}</div>`); } rows=[]; };
     for(const g of it.gs){ const add=g.h+(rows.length?0:it.hh); if(y+h+add+10>avail&&(rows.length||y>0)){ if(!rows.length&&y>0){ np(); } else { flush(); np(); h=0; } }
       const first=!rows.length; for(let r=g.a;r<=g.e;r++) rows.push(r); h+=g.h+(first?it.hh:0); }
     flush(); y+=h+10; });
@@ -133,7 +133,7 @@ FL.pageHtml=(F,frag,i,n,o)=>{ const A=FL.A||{}, ch=FL.chrome(F,o), c=ch.c; const
   return `<section class="fpg${bw?" bw":""}${gr?" gr":""}" data-pg="${i}" style="width:${ch.W}px;${gr?"min-height":"height"}:${ch.H}px;padding:${ch.pt}px ${ch.ps}px 0">${A.emb?`<img class="wm" src="${A.emb}" alt="">`:""}
 <header class="fh" style="height:${ch.fhH}px">${A.logo?`<img class="lg" src="${A.logo}" alt="شعار مدارس الأندلس">`:"<span></span>"}<div class="tx"><b>${$esc(c.l1)}</b>${$esc(c.l2)}<small>${$esc(c.l3)}</small><small>${$esc(c.school)}</small></div>${c.moe&&A.moe?`<img class="moe" src="${A.moe}" alt="وزارة التعليم">`:"<span></span>"}</header>
 <div class="ft0" style="height:${ch.titH-12}px"><span class="no">${$esc(no)}</span><h1>${$esc(F.title)}</h1><span class="cn">${i>0?"(تابع)":""}</span></div>
-<div class="fb" style="${gr?"":"height:"+ch.bodyH+"px"}">${frag.join("")}</div>
+<div class="fb" style="${gr?"":"height:"+ch.bodyH+"px"}">${gr?frag.join(""):frag.filter(h=>!/^<div class="bk pin"/.test(h)).join("")+(frag.some(h=>/^<div class="bk pin"/.test(h))?`<div class="pinw">${frag.filter(h=>/^<div class="bk pin"/.test(h)).join("")}</div>`:"")}</div>
 <footer class="ff" style="${gr?"":"bottom:"+ch.pb+"px"}">${c.art&&!bw&&A.foot?`<img src="${A.foot}" alt="" style="width:${ch.artW}px">`:""}<div class="pn"><span>${$esc(c.school)}</span><span>${$esc(F.title.length>46?F.title.slice(0,46)+"…":F.title)}</span><span>صفحة ${i+1} من ${n}</span></div></footer></section>`; };
 FL.build=async function(F,doc,o){
   /* several sheets of the same form (one per subject and grade): each is its own document with its own page count and starts on a new page */
