@@ -2716,13 +2716,14 @@ async function noticePdf(html,extraCss,opt){ try{ for(const k of ["h","sq"]){ co
     try{ const y0=Math.max(0,Math.floor(H)-260), bh=Math.floor(HP)-y0; if(bh>8){ const rr=bandOf(y0,bh); let q=bh-1; while(q>=0&&!rr[q]) q--; if(q>=0&&y0+q+8>H) Hr=Math.min(HP,y0+q+8); } }catch(e){}
     const grown=Hr>H+2;
     /* the repeated table header is taken from the drawing too: when the drawing is shifted against the measurement the measured band can be a different row (a sliver of the first row under the header). It is kept as measured when that spot really is a dark band */
-    const refHdr=(h)=>{ try{ const t=(geo.tables||[]).find(t=>t.hy0!=null&&Math.abs(t.hy0-h[0])<3); if(!t) return h; const xa=Math.max(0,Math.floor(t.x0)+3), xb=Math.min(W,Math.ceil(t.x1)-3); if(xb-xa<80) return h;
-        const y0=Math.max(0,Math.floor(h[0])-110), y1=Math.min(Math.floor(Hr),Math.ceil(h[1])+110), bh=y1-y0; if(bh<12) return h;
-        const cv=document.createElement("canvas"); cv.width=W; cv.height=bh; const x=cv.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,W,bh); x.drawImage(img,0,y0,W,bh,0,0,W,bh); const d=x.getImageData(0,0,W,bh).data;
-        const dk=new Uint8Array(bh); for(let r=0;r<bh;r++){ let n=0; const o=r*W*4; for(let i=xa;i<xb;i++){ const q=o+i*4; if(.299*d[q]+.587*d[q+1]+.114*d[q+2]<125) n++; } dk[r]=n>=(xb-xa)*.5?1:0; }
-        const mid=Math.round((h[0]+h[1])/2)-y0; if(mid>=0&&mid<bh&&dk[mid]) return h;
-        let best=null, r=0; while(r<bh){ if(!dk[r]){ r++; continue; } const r0=r; while(r<bh&&dk[r]) r++; const len=r-r0; if(len>=14&&len<=90){ const c=(r0+r)/2, dd=Math.abs(c-((h[0]+h[1])/2-y0)); if(!best||dd<best.d) best={a:r0,b:r,d:dd}; } }
-        return best?[y0+best.a,y0+best.b]:h; }catch(e){ return h; } };
+    const refHdr=(h,s0)=>{ try{ const t=(geo.tables||[]).find(t=>t.hy0!=null&&Math.abs(t.hy0-h[0])<3); if(!t) return h; const xa=Math.max(0,Math.floor(t.x0)+3), xb=Math.min(W,Math.ceil(t.x1)-3); if(xb-xa<80) return h;
+        /* the header is the NEAREST dark band above where this page starts, looked for in the drawing itself (however far the drawing has drifted from the measurement) */
+        let yEnd=Math.min(Math.floor(Hr),Math.floor(s0)+6); while(yEnd>20){ const y0=Math.max(0,yEnd-500), bh=yEnd-y0; if(bh<14) break;
+          const cv=document.createElement("canvas"); cv.width=W; cv.height=bh; const x=cv.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,W,bh); x.drawImage(img,0,y0,W,bh,0,0,W,bh); const d=x.getImageData(0,0,W,bh).data;
+          const dk=new Uint8Array(bh); for(let r=0;r<bh;r++){ let n=0; const o=r*W*4; for(let i=xa;i<xb;i++){ const q=o+i*4; if(.299*d[q]+.587*d[q+1]+.114*d[q+2]<125) n++; } dk[r]=n>=(xb-xa)*.5?1:0; }
+          let r=bh-1; while(r>=0){ if(!dk[r]){ r--; continue; } const r1=r; while(r>=0&&dk[r]) r--; const len=r1-r; if(len>=14&&len<=90) return [y0+r+1,y0+r1+1]; if(len>90) return h; }
+          yEnd=y0+14; }
+        return h; }catch(e){ return h; } };
     const slices=[]; const FULL=opt.brand?Math.floor(PH/k):0;
     /* a document made of parts (<div class="nt-pb">) is drawn one part per page: a part that is a little taller than the page is scaled down to fit it (never cut, never left as a stub page);
        a really long part (a long table) is split by the normal planner */
@@ -2730,7 +2731,7 @@ async function noticePdf(html,extraCss,opt){ try{ for(const k of ["h","sq"]){ co
        so each boundary is looked for near where the previous one turned out to be: a clear band of white rows with a title-sized block of ink right under it, and the cut goes through the middle of that band */
     const refB=e=>{ try{ const y0=Math.max(0,Math.floor(e)-45), y1=Math.min(Math.floor(H),Math.floor(e)+90), bh=y1-y0; if(bh<40) return e; const rows=bandOf(y0,bh); let best=null, r=0; while(r<bh){ if(rows[r]){ r++; continue; } const r0=r; while(r<bh&&!rows[r]) r++; if(r-r0>=5&&r<bh){ let q=r, gap=0, last=r; while(q<bh){ if(rows[q]){ last=q; gap=0; } else if(++gap>=5) break; q++; } if(last-r+1>=20){ const c=y0+Math.floor((r0+r-1)/2)+1, d=Math.abs(c-e); if(d<=32&&(!best||d<best.d)) best={c,d}; } } } if(best) return best.c; }catch(x){} return e; };
     if(forced.length&&opt.parts!==false){ const sk=window.__ntSkew||0; const Bm=[0,...forced.filter(x=>x>0&&x<H).map((x,i)=>x+sk*(i+1)),H]; const Bd=[0]; let dr=0; for(let i=1;i<Bm.length-1;i++){ const r=refB(Bm[i]+dr); dr=r-Bm[i]; Bd.push(r); } Bd.push(H); for(let i=0;i<Bd.length-1;i++){ const b0=Bd[i+1]; const a0=i?snapA(Bd[i],b0):Bd[i]; if(b0-a0<6) continue; if(b0-a0<=(pageH+2*PAD)*1.28) slices.push([a0,b0,null,Math.min(1,pageH/(b0-a0))]); else ntPlan(slices,geo,b0,pageH,[],breaks,a0,snapC); } if(!slices.length) slices.push([0,H]); }
-    else if(!forced.length&&(opt.onePage||H<=pageH*(opt.brand?1:1.12))&&!grown) slices.push([0,H]); else ntPlan(slices,geo,Hr,pageH,forced,breaks,0,snapC,grown); slices.forEach(sl=>{ if(sl[2]) sl[2]=refHdr(sl[2]); });
+    else if(!forced.length&&opt.onePage) slices.push([0,Hr]); else if(!forced.length&&H<=pageH*(opt.brand?1:1.12)&&!grown) slices.push([0,H]); else ntPlan(slices,geo,Hr,pageH,forced,breaks,0,snapC,grown); slices.forEach(sl=>{ if(sl[2]) sl[2]=refHdr(sl[2],sl[0]); });
     /* the school's identity on EVERY page: the logo and name on top, a faint logo watermark, the page number below */
     let LG=null, EM=null; if(opt.brand){ try{ LG=new Image(); LG.src=await ntDataURL(typeof logoSrcReady==="function"?await logoSrcReady("h"):LOGO_FB); await LG.decode(); }catch(e){ LG=null; } try{ EM=new Image(); EM.src=LOGO_EMB; await EM.decode(); }catch(e){ EM=null; } }
     const FF=getComputedStyle(document.body).fontFamily||"sans-serif"; const pages=[];
@@ -14561,7 +14562,7 @@ async function ctlPdf(title,body,opt){ opt=opt||{}; const c=S.ctl.cfg; let act=(
      A page-per-part document (the committee sheets) is drawn one part at a time, so a fraction of a pixel measured against drawn can never pile up page after page and push the signature lines over the page edge */
   if(opt.batch||parts.length>10||String(body).length>160000){ const head=(String(body).match(/^(?:\s*<style>[\s\S]*?<\/style>)+/)||[""])[0]; const all=[]; let PW,PH; const per=opt.batch||8;
     for(let i=0;i<parts.length;i+=per){ const chunk=parts.slice(i,i+per).map((x,j)=>(i+j?'<div class="nt-pb"></div>':"")+(i+j&&head&&!x.startsWith(head)?head:"")+x).join(""); if(opt.progress) opt.progress(Math.min(parts.length,i+per),parts.length);
-      const r=await noticePdf(`<div class="nt ctlr">${chunk}</div>`,platCss(css),{landscape:land,brand,raw:true,pageBase:all.length,pageTotal:-1}); PW=r.PW; PH=r.PH; all.push(...r.pages); }
+      const r=await noticePdf(`<div class="nt ctlr">${chunk}</div>`,platCss(css),{landscape:land,brand,raw:true,pageBase:all.length,pageTotal:opt.pageEach?parts.length:-1,onePage:!!opt.pageEach}); PW=r.PW; PH=r.PH; all.push(...r.pages); }
     blob=ntMakePdf(all,PW,PH); }
   else blob=await noticePdf(html,platCss(css),{landscape:land,brand});
   if(opt.blob) return blob; dlSave(blob,fileSafe(title)+".pdf"); }
@@ -17059,6 +17060,19 @@ function ctlCorPdf(L){ const D=S.ctl, c=D.cfg; if(!L.length) return toast("لا 
       <div class="nt-blk"><h3>تعليمات التصحيح والمراجعة</h3><ol>${c.rules.split("\n").filter(Boolean).map(r=>`<li>${esc(r)}</li>`).join("")}</ol></div><div class="nt-blk sig"><div>مدير المدرسة<br>${esc(c.principal||"")}<span></span></div><div>الختم<span></span></div></div>`; }).join("")); }
 
 /* ---------- المهام ---------- */
+/* the tasks plan for print: the rows are shared out over the pages HERE (each page is its own part, drawn on its own, with its own heading and header row), so no table is ever cut across two pages by the drawing —
+   whatever the browser lays out a little differently can only scale a page a little, never overlap two rows. Row heights are estimated from the text (a safety margin is kept: a page that comes out taller is shrunk to fit) */
+function ctlTasksHtml(T){ const BUD=945, HEAD=76, SIGH=104; const ln=(t,n)=>Math.max(1,Math.ceil(String(t||"").length/n)); const rh=t=>9+17.8*Math.max(ln(t.title,36),ln((t.owners||[]).join("، "),14),ln(t.note,15));
+  const colg='<colgroup><col style="width:5%"><col style="width:35%"><col style="width:19%"><col style="width:12%"><col style="width:10%"><col style="width:19%"></colgroup>', th='<tr><th>م</th><th>المهمة</th><th>المكلَّف</th><th>الموعد</th><th>التنفيذ</th><th>ملاحظات</th></tr>';
+  const open=(ph,cont)=>`<div class="nt-blk"><h3>${CTL_PH[ph]}${cont?" (تابع)":""}</h3><table class="ctl-tk">${colg}${th}`;
+  let out='<style>.ctlr table.ctl-tk{table-layout:fixed}.ctlr .ctl-tk td.nw{white-space:nowrap;padding-inline:3px}.ctlr .ctl-tk th{white-space:nowrap;padding-inline:3px}</style><h2>خطة أعمال الكنترول</h2>', used=100, top=true;
+  ["before","during","after"].forEach(ph=>{ const P=T.filter(t=>t.phase===ph); if(!P.length) return; let isOpen=false;
+    P.forEach((t,i)=>{ const h=rh(t);
+      if(!isOpen){ if(!top&&used+HEAD+h>BUD){ out+='<div class="nt-pb"></div>'; used=0; top=true; } out+=open(ph,false); used+=HEAD; isOpen=true; top=false; }
+      else if(used+h>BUD){ out+='</table></div><div class="nt-pb"></div>'+open(ph,true); used=HEAD; }
+      out+=`<tr><td>${i+1}</td><td class="l">${esc(t.title)}</td><td>${esc((t.owners||[]).join("، "))}</td><td class="nw">${esc(t.due||"")}</td><td class="${t.st==="done"?"ok":t.st==="late"?"bad":""}">${CTL_TS[t.st][0]}</td><td class="l">${esc(t.note||"")}</td></tr>`; used+=h; });
+    out+='</table></div>'; used+=8; });
+  if(used+SIGH>BUD) out+='<div class="nt-pb"></div>'; return out+ctlPrinSig(); }
 function ctlTasks(X){ const D=S.ctl, td=D.today, ed=ctlCan("tasks",2), ap=ctlCan("tasks",3); const F=S.ctlTF=S.ctlTF||{f:"all"}; const T=(D.tasks||[]).map(t=>({...t,st:t.status!=="done"&&t.due&&t.due<td?"late":t.status})).sort((a,b)=>(a.ord||0)-(b.ord||0));
   const L=T.filter(t=>F.f==="all"||(F.f==="mine"&&(t.owners||[]).some(o=>arNorm(o)===arNorm(D.me.name)))||t.st===F.f);
   X.innerHTML=`<div class="gb-kpis"><div><small>المهام</small><b>${T.length}</b></div><div class="ok"><small>مكتملة</small><b>${T.filter(t=>t.st==="done").length}</b></div><div><small>قيد التنفيذ</small><b>${T.filter(t=>t.st==="doing").length}</b></div><div class="${T.some(t=>t.st==="late")?"bad":""}"><small>متأخرة</small><b>${T.filter(t=>t.st==="late").length}</b></div><div><small>الإنجاز</small><b>${T.length?Math.round(T.reduce((a,t)=>a+(t.st==="done"?100:+t.pct||0),0)/T.length):0}%</b></div></div>
@@ -17070,7 +17084,7 @@ function ctlTasks(X){ const D=S.ctl, td=D.today, ed=ctlCan("tasks",2), ap=ctlCan
   X.querySelectorAll("[data-ta]").forEach(b=>b.onclick=()=>qnBusy(b,async()=>{ await ctlApi("task",{t:{id:b.dataset.ta},approve:true}); await ctlLoad(true); ctlTasks(X); }));
   X.querySelectorAll("[data-tk]").forEach(b=>b.onclick=()=>ctlTaskForm(T.find(t=>t.id===b.dataset.tk),X)); X.querySelector("#tkA")?.addEventListener("click",()=>ctlTaskForm(null,X));
   X.querySelector("#tkSeed")?.addEventListener("click",e=>qnBusy(e.target,async()=>{ await ctlApi("task",{seed:CTL_SEED.map(([phase,title])=>({phase,title}))}); toast("أُضيفت المهام المقترحة — حدّد المكلَّفين والمواعيد"); await ctlLoad(true); ctlTasks(X); }));
-  X.querySelector("#tkP").onclick=e=>qnBusy(e.target,()=>ctlPdf("خطة أعمال الكنترول",`<style>.ctlr table.ctl-tk{table-layout:fixed}.ctlr .ctl-tk td.nw{white-space:nowrap;padding-inline:3px}.ctlr .ctl-tk th{white-space:nowrap;padding-inline:3px}</style><h2>خطة أعمال الكنترول</h2>`+["before","during","after"].map(ph=>{ const P=T.filter(t=>t.phase===ph); return P.length?`<div class="nt-blk"><h3>${CTL_PH[ph]}</h3><table class="ctl-tk"><colgroup><col style="width:5%"><col style="width:35%"><col style="width:19%"><col style="width:12%"><col style="width:10%"><col style="width:19%"></colgroup><tr><th>م</th><th>المهمة</th><th>المكلَّف</th><th>الموعد</th><th>التنفيذ</th><th>ملاحظات</th></tr>${P.map((t,i)=>`<tr><td>${i+1}</td><td class="l">${esc(t.title)}</td><td>${esc((t.owners||[]).join("، "))}</td><td class="nw">${esc(t.due||"")}</td><td class="${t.st==="done"?"ok":t.st==="late"?"bad":""}">${CTL_TS[t.st][0]}</td><td class="l">${esc(t.note||"")}</td></tr>`).join("")}</table></div>`:""; }).join("")));
+  X.querySelector("#tkP").onclick=e=>qnBusy(e.target,()=>ctlPdf("خطة أعمال الكنترول",ctlTasksHtml(T),{batch:1,pageEach:true}));
   X.querySelector("#tkX").onclick=e=>qnBusy(e.target,()=>ctlXlsx("خطة أعمال الكنترول",[{name:"المهام",title:"خطة أعمال الكنترول",head:["الفترة","م","المهمة","المكلَّف","الموعد","التنفيذ","الإنجاز %","ملاحظات"],widths:[16,5,48,24,12,12,10,28],rows:T.map((t,i)=>[CTL_PH[t.phase],i+1,t.title,(t.owners||[]).join("، "),t.due||"",CTL_TS[t.st][0],t.st==="done"?100:+t.pct||0,t.note||""])}],{landscape:true})); }
 /* ---------- أعضاء الكنترول: تُحدَّد مرة واحدة ثم تظهر وحدها عند اختيار المكلَّفين ---------- */
 const ctlMembers=()=>((S.ctl.cfg&&S.ctl.cfg.members)||[]);
@@ -17822,7 +17836,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="270";
+const PLAT_VER="272";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
