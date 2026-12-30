@@ -753,7 +753,7 @@ const LV = { view: 0, interact: 1, admin: 2 };
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
 /* official (external) registration reports: each family writes its own; reviews are admin-only (readable by status id) */
 /* family contact map: the public directory, and each family's own message thread (staff read and reply) */
-RULES.push(["intqcfg", "admin", "admin"], ["intqt", "admin", "admin"], ["intqreg", "admin", "admin"], ["wpsubcfg/sup", "interact", "admin"], ["ctlcfg", "admin", "admin"], ["ctlsched", "admin", "admin"], ["ctlstu", "admin", "admin"], ["ctlcom", "admin", "admin"], ["ctlroute", "admin", "admin"], ["ctlcor", "admin", "admin"], ["ctltask", "admin", "admin"], ["ctlusr", "admin", "admin"], ["ctllog", "admin", "admin"], ["ctl_del", "admin", "admin"], ["ctlobs", "admin", "admin"], ["ctlatt", "admin", "admin"], ["ctlenv", "admin", "admin"], ["ctlarc", "admin", "admin"], ["ctlhall", "admin", "admin"], ["ctldv", "admin", "admin"], ["ctlmeta", "admin", "admin"], ["ctlduty", "admin", "admin"], ["ctlcors", "admin", "admin"], ["ctlundo", "admin", "admin"], ["here", "admin", "admin"], ["gbex", "admin", "admin"], ["gbex_del", "admin", "admin"], ["gbrem", "admin", "admin"], ["gbtn", "admin", "admin"], ["gbopen", "admin", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
+RULES.push(["intqcfg", "admin", "admin"], ["intqt", "admin", "admin"], ["intqreg", "admin", "admin"], ["wpsubcfg/sup", "interact", "admin"], ["ctlcfg", "admin", "admin"], ["ctlsched", "admin", "admin"], ["ctlstu", "admin", "admin"], ["ctlcom", "admin", "admin"], ["ctlroute", "admin", "admin"], ["ctlcor", "admin", "admin"], ["ctltask", "admin", "admin"], ["ctlusr", "admin", "admin"], ["ctllog", "admin", "admin"], ["ctl_del", "admin", "admin"], ["ctlobs", "admin", "admin"], ["ctlatt", "admin", "admin"], ["ctlenv", "admin", "admin"], ["ctlarc", "admin", "admin"], ["ctlhall", "admin", "admin"], ["ctldv", "admin", "admin"], ["ctlmeta", "admin", "admin"], ["ctlduty", "admin", "admin"], ["ctlcors", "admin", "admin"], ["ctlundo", "admin", "admin"], ["ctlftpl", "admin", "admin"], ["ctlfinst", "admin", "admin"], ["ctlfpref", "admin", "admin"], ["ctlfcfg", "admin", "admin"], ["here", "admin", "admin"], ["gbex", "admin", "admin"], ["gbex_del", "admin", "admin"], ["gbrem", "admin", "admin"], ["gbtn", "admin", "admin"], ["gbopen", "admin", "admin"], ["ntflog", "admin", "admin"], ["ntfsrc", "admin", "admin"], ["cvplan", "admin", "admin"], ["excfg", "admin", "admin"], ["exev", "admin", "admin"], ["exnom", "admin", "admin"], ["exobj", "admin", "admin"], ["exprize", "admin", "admin"], ["exlog", "admin", "admin"], ["exstate", "admin", "admin"], ["exarch", "admin", "admin"], ["wpss", "admin", "admin"], ["wpsrev", "admin", "admin"], ["expub", "view", "admin"], ["expubc", "admin", "admin"], ["cvisit", "admin", "admin"], ["cvfb", "admin", "admin"], ["cvcfg", "interact", "admin"], ["cvbank", "interact", "admin"]);
 RULES.push(["famdir", "view", "interact"], ["fammsg", "admin", "admin"], ["fammsg/{self}", "view", "view"], ["pmsg", "admin", "admin"], ["pmcfg", "admin", "admin"]);
 RULES.push(["ld", "admin", "admin"]);   /* توزيع الأنصبة (المعلمون والإدارة): للإدارة فقط */
 RULES.push(["ttsup", "admin", "admin"]);   /* جدول إشراف الدور (يُدرج في ملف PDF للجداول): للإدارة فقط */
@@ -945,7 +945,7 @@ const VIEWER_READ = [
   "cvisit", "cvplan", "cvcfg", "cvbank", "cvfb",
   /* control / exam administration (student lists ctlstu and user codes ctlusr excluded) */
   "ctlcfg", "ctlsched", "ctlcom", "ctlroute", "ctlcor", "ctltask", "ctllog", "ctlobs",
-  "ctlenv", "ctlarc", "ctlhall", "ctldv", "ctlmeta", "ctlduty", "ctlcors", "ctlundo", "ctl_del",
+  "ctlenv", "ctlarc", "ctlhall", "ctldv", "ctlmeta", "ctlduty", "ctlcors", "ctlundo", "ctl_del", "ctlftpl", "ctlfinst", "ctlfpref", "ctlfcfg",
   /* requests and messages awaiting reply, notification log */
   "acctreq", "fammsg", "pmsg", "pmcfg", "commap", "outbox", "ntflog", "ntfsrc",
   /* grade-book / GA structure and plans (student rows excluded) */
@@ -4973,6 +4973,20 @@ function ctlCfgClean(c) { c = c || {}; const grades = (Array.isArray(c.grades) &
     members: [...new Set((Array.isArray(c.members) ? c.members : []).map(x => ctlS(x, 80).trim()).filter(Boolean))].slice(0, 80),
     /* correction-committee duties that can be switched off one by one (a missing key = the default: on, except review) */
     corRoles: Object.fromEntries(["shade", "audit", "review", "match"].filter(r => c.corRoles && typeof c.corRoles[r] === "boolean").map(r => [r, c.corRoles[r]])) }; }
+/* مكتبة النماذج: تنظيف جسم النموذج وإعدادات التصميم (لا يُحفظ إلا نص عادي وجداول بحدود معقولة) */
+const FORM_DEF = { c1: "#133986", c2: "#0A64AD", c3: "#00A8D0", c4: "#984890", c5: "#D86060", wm: 0.07, paper: "A4", mt: 8, mb: 6, ms: 12, school: "متوسطة الأندلس الأهلية", l1: "المملكة العربية السعودية", l2: "وزارة التعليم", l3: "الإدارة العامة للتعليم بمحافظة جدة", moe: 1, art: 1 };
+function ctlFormCfg(c) { c = c && typeof c === "object" ? c : {}; const col = (v, d) => /^#[0-9a-fA-F]{6}$/.test(String(v || "")) ? String(v).toUpperCase() : d, num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+  return { c1: col(c.c1, FORM_DEF.c1), c2: col(c.c2, FORM_DEF.c2), c3: col(c.c3, FORM_DEF.c3), c4: col(c.c4, FORM_DEF.c4), c5: col(c.c5, FORM_DEF.c5), wm: num(c.wm, 0.02, 0.2, FORM_DEF.wm), paper: c.paper === "A3" ? "A3" : "A4", mt: num(c.mt, 4, 25, FORM_DEF.mt), mb: num(c.mb, 3, 25, FORM_DEF.mb), ms: num(c.ms, 6, 30, FORM_DEF.ms),
+    school: ctlS(c.school ?? FORM_DEF.school, 80), l1: ctlS(c.l1 ?? FORM_DEF.l1, 80), l2: ctlS(c.l2 ?? FORM_DEF.l2, 80), l3: ctlS(c.l3 ?? FORM_DEF.l3, 80), moe: c.moe === 0 || c.moe === false ? 0 : 1, art: c.art === 0 || c.art === false ? 0 : 1 }; }
+function ctlFormBody(body) { if (!Array.isArray(body) || !body.length || body.length > 300) return null; const out = []; const t = (v, n) => ctlS(String(v ?? "").replace(/\r/g, ""), n || 2000).replace(/[ \t]+$/g, "");
+  for (const x of body) { if (!x || typeof x !== "object") return null;
+    if (x.k === "p") out.push({ k: "p", t: t(x.t), ...(x.b ? { b: 1 } : {}), ...(x.al === "c" ? { al: "c" } : {}) });
+    else if (x.k === "ol" || x.k === "ul") { if (!Array.isArray(x.items) || x.items.length > 60) return null; out.push({ k: x.k, items: x.items.map(i => t(i)) }); }
+    else if (x.k === "t") { if (!Array.isArray(x.rows) || !x.rows.length || x.rows.length > 400) return null; const rows = [];
+      for (const r of x.rows) { if (!Array.isArray(r) || !r.length || r.length > 40) return null; rows.push(r.map(c => ({ t: t(c && c.t, 800), cs: Math.max(1, Math.min(40, parseInt(c && c.cs, 10) || 1)), ...(c && c.rs > 1 ? { rs: Math.min(40, parseInt(c.rs, 10) || 1) } : {}), ...(c && c.h ? { h: 1 } : {}), ...(c && c.lb ? { lb: 1 } : {}), ...(c && c.al ? { al: c.al === "r" ? "r" : "c" } : {}), ...(c && c.sh ? { sh: 1 } : {}) }))); }
+      out.push({ k: "t", w: Array.isArray(x.w) ? x.w.slice(0, 40).map(n => Math.max(0, Math.min(100, Number(n) || 0))) : [], hr: Math.max(0, Math.min(5, parseInt(x.hr, 10) || 0)), rows }); }
+    else return null; }
+  return JSON.stringify(out).length > 200000 ? null : out; }
 async function ctlWho(env, u) {
   if (u.badTok || u.fam || !u.tok) return null; const name = String(u.tok.n || "");
   if (u.level >= LV.admin) return { key: "adm", aid: String(u.tok.aid || ""), name: name === "staff" ? "الإدارة" : name || "الإدارة", role: "sys", perms: { ...CTL_DEF.sys }, grades: [], coms: [] };
@@ -5886,6 +5900,37 @@ async function handleCTL(req, env, ctx, p) {
     const C = { sid, grade: S1.grade, subj: S1.subj, date: S1.date, head: ctlS(b.head, 80), team: L("team"), review: L("review"), shade: L("shade"), audit: L("audit"), match: L("match"), place: ctlS(b.place, 80), by: W.name, at: now };
     await ctlPut(env, "ctlcor", sid, C); await ctlLog(env, W, "لجنة التصحيح", `${S1.subj} – ${S1.date}`); return json({ ok: true, cor: C }); }
   /* tasks: owner(s), due date, state, progress, approval; owners are notified (the notice goes when the task is done or deleted) */
+  /* مكتبة نماذج دليل الاختبارات: قوالب معدّلة/مضافة، نماذج معبّأة محفوظة، المفضلة والأكثر استخداماً، وإعدادات التصميم.
+     النماذج الأصلية ثابتة في guide/forms/forms.json ولا تُكتب هنا أبداً — التعديل يُحفظ كنسخة مستقلة ويمكن الرجوع للأصل. */
+  if (p === "/api/ctl/form") {
+    const op = ctlS(b.op, 12), mgr = can("dash", 3), fid = v => ctlS(v, 40).toLowerCase().replace(/[^a-z0-9_-]/g, "");
+    if (op === "list") { if (!can("dash")) return deny();
+      const [tpl, inst, pref, fc] = await Promise.all([ctlAll(env, "ctlftpl"), ctlAll(env, "ctlfinst"), getDoc(env, "ctlfpref/" + W.key).catch(() => null), getDoc(env, "ctlfcfg/main").catch(() => null)]);
+      return json({ ok: true, mgr, tpl: tpl.map(t => ({ id: t.id, title: t.title, cat: t.cat, phase: t.phase, orient: t.orient, no: t.no, kw: t.kw, tags: t.tags, custom: !!t.custom, body: t.body, by: t.by, at: t.at, n: (t.hist || []).length })),
+        inst: inst.filter(x => mgr || x.key === W.key).sort((a, c) => String(c.at).localeCompare(String(a.at))).slice(0, 150).map(x => ({ id: x.id, fid: x.fid, title: x.title, label: x.label, by: x.by, at: x.at, mine: x.key === W.key })),
+        pref: { fav: (pref && pref.fav) || [], use: (pref && pref.use) || {}, recent: (pref && pref.recent) || [] }, cfg: ctlFormCfg(fc) }); }
+    if (op === "pref") { if (!can("dash")) return deny(); const cur = (await getDoc(env, "ctlfpref/" + W.key).catch(() => null)) || {}; const id = fid(b.id); if (!id) return bad("id");
+      let fav = Array.isArray(cur.fav) ? cur.fav : [], use = cur.use || {}, recent = Array.isArray(cur.recent) ? cur.recent : [];
+      if (b.fav === true || b.fav === false) fav = b.fav ? [...new Set([id, ...fav])].slice(0, 60) : fav.filter(x => x !== id);
+      if (b.used) { use[id] = Math.min(99999, (use[id] || 0) + 1); recent = [id, ...recent.filter(x => x !== id)].slice(0, 12); const ks = Object.keys(use); if (ks.length > 80) ks.sort((a, c) => use[a] - use[c]).slice(0, ks.length - 80).forEach(k => delete use[k]); }
+      await ctlPut(env, "ctlfpref", W.key, { fav, use, recent }); return json({ ok: true, fav, use, recent }); }
+    if (op === "save") { if (!can("dash", 2)) return deny(); const body = ctlFormBody(b.body); if (!body) return bad("body"); const f = fid(b.fid); if (!f) return bad("fid");
+      const id = b.id ? fid(b.id) : ctlId(); const cur = b.id ? await getDoc(env, "ctlfinst/" + id).catch(() => null) : null; if (cur && cur.key !== W.key && !mgr) return deny();
+      if (!cur) { const mine = (await ctlAll(env, "ctlfinst")).filter(x => x.key === W.key); if (mine.length >= 300) return bad("full", 409); }
+      const o = b.o && typeof b.o === "object" ? { paper: b.o.paper === "A3" ? "A3" : "A4", orient: ["p", "l", "auto"].includes(b.o.orient) ? b.o.orient : "auto", bw: !!b.o.bw } : {};
+      const rec = { fid: f, title: ctlS(b.title, 160), label: ctlS(b.label, 200), body, o, ctx: b.ctx && typeof b.ctx === "object" ? { slot: ctlS(b.ctx.slot, 60), com: ctlS(b.ctx.com, 40), sid: ctlS(b.ctx.sid, 60) } : {}, by: W.name, key: cur ? cur.key : W.key, at: now, created: cur ? cur.created : now };
+      await ctlPut(env, "ctlfinst", id, rec); await ctlLog(env, W, "حفظ نموذج معبّأ", rec.title + (rec.label ? " — " + rec.label : "")); return json({ ok: true, id, at: now, by: W.name }); }
+    if (op === "get") { if (!can("dash")) return deny(); const id = fid(b.id), r = await getDoc(env, "ctlfinst/" + id).catch(() => null); if (!r) return bad("none", 404); if (r.key !== W.key && !mgr) return deny(); return json({ ok: true, inst: { ...r, id } }); }
+    if (op === "del") { if (!can("dash", 2)) return deny(); const id = fid(b.id), r = await getDoc(env, "ctlfinst/" + id).catch(() => null); if (!r) return json({ ok: true }); if (r.key !== W.key && !mgr) return deny(); await ctlDel(env, "ctlfinst", id, W); await ctlLog(env, W, "حذف نموذج معبّأ", r.title || id); return json({ ok: true }); }
+    if (op === "tpl") { if (!mgr) return deny(); const body = ctlFormBody(b.body); if (!body) return bad("body"); const id = fid(b.id); if (!id || id.length < 2) return bad("id");
+      const cur = await getDoc(env, "ctlftpl/" + id).catch(() => null); const custom = b.custom === true || !!(cur && cur.custom);
+      if (custom && !cur && (await ctlAll(env, "ctlftpl")).filter(x => x.custom).length >= 100) return bad("full", 409);
+      const hist = [...(cur && Array.isArray(cur.hist) ? cur.hist : []), ...(cur ? [{ at: cur.at, by: cur.by }] : [])].slice(-10);
+      const rec = { title: ctlS(b.title, 160), cat: ["com", "prep", "obs", "abs", "viol", "hand", "corr", "follow", "ref"].includes(b.cat) ? b.cat : "follow", phase: ["before", "during", "after", "any"].includes(b.phase) ? b.phase : "any", orient: b.orient === "l" ? "l" : "p", no: Math.max(0, Math.min(9999, parseInt(b.no, 10) || 0)), kw: ctlS(b.kw, 400), tags: (Array.isArray(b.tags) ? b.tags : []).map(t => ctlS(t, 20)).filter(Boolean).slice(0, 8), custom, body, by: W.name, at: now, hist };
+      if (!rec.title) return bad("title"); await ctlPut(env, "ctlftpl", id, rec); await ctlLog(env, W, custom ? "نموذج جديد في المكتبة" : "تعديل قالب نموذج", rec.title); return json({ ok: true, id, at: now, by: W.name }); }
+    if (op === "tplDel") { if (!mgr) return deny(); const id = fid(b.id), cur = await getDoc(env, "ctlftpl/" + id).catch(() => null); if (!cur) return json({ ok: true }); await ctlDel(env, "ctlftpl", id, W); await ctlLog(env, W, cur.custom ? "حذف نموذج مضاف" : "استعادة النموذج الأصلي", cur.title || id); return json({ ok: true }); }
+    if (op === "fcfg") { if (!mgr) return deny(); const c = ctlFormCfg(b.cfg); await ctlPut(env, "ctlfcfg", "main", c); await ctlLog(env, W, "تصميم النماذج", "تحديث ألوان وإعدادات الطباعة"); return json({ ok: true, cfg: c }); }
+    return bad("op"); }
   if (p === "/api/ctl/task") { if (!can("tasks", 2)) return deny();
     if (b.members) { if (!can("tasks", 3)) return deny(); const c = ctlCfgClean({ ...cfg, members: Array.isArray(b.members) ? b.members : [] }); await ctlPut(env, "ctlcfg", "main", c); await ctlLog(env, W, "أعضاء الكنترول", `${c.members.length} عضواً`); return json({ ok: true, members: c.members }); }
     if (b.del) { const id = ctlS(b.del, 40).replace(/[^\w-]/g, ""); if (!can("tasks", 3)) return deny(); await ctlDel(env, "ctltask", id, W); await ntfReconcile(env, "ctltask/" + id, null).catch(() => {}); await ctlLog(env, W, "حذف مهمة", id); return json({ ok: true }); }
