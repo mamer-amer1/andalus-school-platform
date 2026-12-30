@@ -14606,6 +14606,8 @@ const ctlTintCss=i=>i>=0?`rgba(${["229,180,0","224,96,95","59,143,203"][i]},${i?
 const ctlTintHex=i=>["FAF0CC","F9E2E2","DCEBF6"][i]||"";
 const ctlTint=g=>ctlTintCss(ctlTintIdx(g));
 const ctlSheetSort=L=>{ if(ctlSheetOrd()==="seat") return [...L].sort((a,b)=>(a.idx||0)-(b.idx||0)); const gi=g=>{ const i=S.ctl.cfg.grades.findIndex(x=>String(x.id)===String(g)); return i<0?99:i; }; return [...L].sort((a,b)=>gi(a.grade)-gi(b.grade)||(+a.seat||0)-(+b.seat||0)||(a.idx||0)-(b.idx||0)); };
+/* signature sheets: the students of each grade in the order of their seat number (not the hall's seating order) */
+const ctlSeatSort=L=>[...L].sort((a,b)=>(+a.seat||1e12)-(+b.seat||1e12)||String(a.seat||"").localeCompare(String(b.seat||""),"ar",{numeric:true})||(a.idx||0)-(b.idx||0));
 const ctlSeatRange=L=>{ const n=L.map(s=>+s.seat).filter(x=>x>0).sort((a,b)=>a-b); return n.length?`${n[0]} – ${n[n.length-1]}`:"—"; };
 const ctlObsMeta=()=>(((S.ctl&&S.ctl.meta)||{}).obs||{});
 /* invigilators needed: one or two for every committee, or «مختلط» — the committees chosen get one, the rest two */
@@ -15055,7 +15057,7 @@ const CTL_SG_CSS=`.sg-p{direction:rtl}.sg-h{display:flex;justify-content:space-b
 .sg-g th.v{writing-mode:vertical-rl;transform:rotate(180deg);height:66px;font-size:9.5px;padding:2px 1px}.sg-all td{height:27px}.sg-all td.s{min-width:30px}.sg-f{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:11.5px;color:#0b2457;font-weight:700}.sg-f div{flex:1;text-align:center;border-top:1.5px solid #00327E;padding-top:4px}.sg-f b{display:block;color:#00327E}`;
 function ctlSigSheetHTML(c,mode,key){ const D=S.ctl, L=ctlInCom(c.id), G=D.cfg.grades.slice(0,3); const s=ctlSlotsAll().find(x=>x.key===key);
   const sub=s?ctlSlotSubj(s):[]; const inv=key?(((ctlObsOf(key).coms||{})[c.id])||[]):[];
-  const block=g=>{ const M=L.filter(x=>x.grade===g.id); const kg=CTL_KG[g.id]||["#eef2f7","#1e293b"]; if(!M.length) return `<div class="sg-g x"><h4 style="background:${kg[0]}">${esc(g.name)}<small>لا طلاب في هذه اللجنة</small></h4></div>`;
+  const block=g=>{ const M=ctlSeatSort(L.filter(x=>x.grade===g.id)); const kg=CTL_KG[g.id]||["#eef2f7","#1e293b"]; if(!M.length) return `<div class="sg-g x"><h4 style="background:${kg[0]}">${esc(g.name)}<small>لا طلاب في هذه اللجنة</small></h4></div>`;
     if(mode==="all"){ const subs=(D.sched||[]).filter(x=>x.grade===g.id).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.from).localeCompare(String(b.from)));
       return `<div class="sg-g sg-all"><h4 style="background:${kg[0]};color:${kg[1]}">${esc(g.name)} <small>${M.length} طالب</small></h4><table><tr><th class="w1">رقم الجلوس</th><th>اسم الطالب</th>${subs.map(x=>`<th class="v">${esc(x.subj)} ${esc(String(x.date).slice(5))}</th>`).join("")||"<th>التوقيع</th>"}</tr>${M.map(x=>`<tr class="nt-blk"><td class="w1">${esc(x.seat||"")}</td><td class="n">${esc(x.name)}</td>${subs.map(()=>'<td class="s"></td>').join("")||'<td class="s"></td>'}</tr>`).join("")}</table></div>`; }
     const sj=sub.find(x=>x.grade===g.id); return `<div class="sg-g ${s&&!sj?"x":""}"><h4 style="background:${kg[0]};color:${kg[1]}">${esc(g.name)} • ${M.length} طالب<span class="sg-sj">${sj?"مادة: "+esc(sj.subj):s?"لا اختبار في هذه الفترة":""}</span></h4><table><tr><th class="w1">رقم الجلوس</th><th>اسم الطالب</th><th>التوقيع${sj?" – "+esc(sj.subj):""}</th></tr>${M.map(x=>`<tr class="nt-blk"><td class="w1">${esc(x.seat||"")}</td><td class="n">${esc(x.name)}</td><td class="s"></td></tr>`).join("")}</table></div>`; };
@@ -15063,7 +15065,7 @@ function ctlSigSheetHTML(c,mode,key){ const D=S.ctl, L=ctlInCom(c.id), G=D.cfg.g
     <div class="sg-gs">${G.map(block).join("")}</div>
     <div class="sg-f nt-blk">${Array.from({length:Math.min(6,Math.max(2,inv.length))},(_,q)=>`<div>الملاحظ ${["الأول","الثاني","الثالث","الرابع","الخامس","السادس"][q]}<b>${esc(inv[q]||"")}</b>التوقيع: ..............</div>`).join("")}<div>رئيس الكنترول<b>&nbsp;</b>التوقيع: ..............</div><div>مدير المدرسة<b>${esc(ctlPrincipal())}</b>التوقيع: ..............</div></div></div>`; }
 function ctlSigSheets(C0,kPre){ const C=(C0||ctlComInfo()).filter(c=>c.n); const SL=ctlSlotsAll(); const k0=kPre&&SL.some(s=>s.key===kPre)?kPre:ctlRepSlotKey();
-  const m=mModal(`<div class="mh"><h3>أوراق توقيع اللجان (من كروكي اللجنة)</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack"><div class="small muted">صفحة عرضية لكل لجنة: طلاب الأول المتوسط يميناً، والثاني في الوسط، والثالث يساراً، بترتيب مقاعدهم في الكروكي، وبجانب كل طالب خانة توقيعه.</div>
+  const m=mModal(`<div class="mh"><h3>أوراق توقيع اللجان (من كروكي اللجنة)</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack"><div class="small muted">صفحة عرضية لكل لجنة: طلاب الأول المتوسط يميناً، والثاني في الوسط، والثالث يساراً، بترتيب رقم الجلوس تصاعدياً، وبجانب كل طالب خانة توقيعه.</div>
     <label class="ctl-mode"><input type="radio" name="sgm" value="day" checked><b>ورقة لفترة اختبار واحدة</b><small>المادة واليوم والتاريخ والوقت والملاحظون في رأس الورقة، وتوقيع واحد لكل طالب</small></label>
     <label class="f">الفترة<select class="in" id="sgS">${SL.map(s=>`<option value="${s.key}" ${s.key===k0?"selected":""}>${esc(ctlSlotLbl(s))} – ${esc(s.subj.join("، "))}</option>`).join("")}<option value="__all">كل الفترات (ورقة لكل لجنة في كل فترة)</option></select></label>
     <label class="ctl-mode"><input type="radio" name="sgm" value="all"><b>ورقة واحدة لكل المواد</b><small>عمود توقيع لكل مادة من مواد الصف بجانب اسم الطالب</small></label>
@@ -15106,7 +15108,7 @@ function ctlObsDaily(){ const SL=ctlSlotsAll(); if(!SL.length) return toast("أ�
     await ctlPdf2("كشف أسماء الملاحظين اليومي",CTL_OD_CSS+keys.map((k,i)=>`${i?'<div class="nt-pb"></div>':""}${ctlObsDailyHTML(k)}`).join(""),{noCtx:true,noPrin:true}); }); }
 
 /* ---------- كشف توقيع لكل مادة: اسم المادة أعلى الكشف، لكل لجنة طلاب ذلك الصف وتوقيعهم، وملاحظو اللجنة وتوقيعهم ---------- */
-function ctlSubjSheetHTML(c,e){ const key=e.date+"_"+(e.period||1); const L=ctlInCom(c.id).filter(x=>x.grade===e.grade); if(!L.length) return ""; const inv=(((ctlObsOf(key).coms||{})[c.id])||[]); const kg=CTL_KG[e.grade]||["#eef2f7","#1e293b"];
+function ctlSubjSheetHTML(c,e){ const key=e.date+"_"+(e.period||1); const L=ctlSeatSort(ctlInCom(c.id).filter(x=>x.grade===e.grade)); if(!L.length) return ""; const inv=(((ctlObsOf(key).coms||{})[c.id])||[]); const kg=CTL_KG[e.grade]||["#eef2f7","#1e293b"];
   return `<div class="ss-h nt-blk"><div class="ss-t" style="background:${kg[0]};color:${kg[1]}"><small>كشف توقيع الطلاب – مادة</small><b>${esc(e.subj)}</b><span>${esc(ctlG(e.grade).name)}</span></div>
     <div class="ss-i"><div><span>اللجنة</span><b>${c.special?"الخاصة ":""}${esc(c.no)}</b></div><div><span>القاعة</span><b>${esc(ctlHallName(c)||"—")}</b></div><div><span>اليوم</span><b>${esc(ctlDay(e.date))}</b></div><div><span>التاريخ</span><b>${esc(e.date)}</b></div><div><span>الوقت</span><b>${esc(e.from||"—")}${e.to?" – "+esc(e.to):""}</b></div><div><span>عدد الطلاب</span><b>${L.length}</b></div></div></div>`
     +ctlTbl(["م","المقعد","رقم الجلوس","اسم الطالب","الفصل","الحضور","توقيع الطالب"],L.map((x,i)=>[i+1,ctlDeskNo(x),x.seat||"",x.name,x.cls||"","",""]))
@@ -17836,7 +17838,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="274";
+const PLAT_VER="275";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
