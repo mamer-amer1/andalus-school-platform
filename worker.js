@@ -4939,18 +4939,19 @@ async function gbParent(env, u, G, p) {
    students), ctlcom (committees), ctlroute/<session> (the exam paper's route), ctlcor/<session> (correction committee),
    ctltask (tasks), ctlusr (supervisors), ctllog (every operation), ctl_del (anything deleted, kept).
    ===================================================================================================== */
-const CTL_ROLES = { sys: "مدير النظام", examadmin: "مسؤول الاختبارات", viewer: "اطلاع فقط", principal: "مدير المدرسة", vp: "وكيل الاختبارات", control: "مسؤول الكنترول", examsup: "مشرف الاختبارات", comsup: "مشرف اللجان", corsup: "مشرف التصحيح" };
-const CTL_SECS = ["dash", "setup", "students", "coms", "inv", "att", "papers", "route", "cor", "tasks", "reports", "users"];
+const CTL_ROLES = { sys: "مدير النظام", examadmin: "مسؤول الاختبارات", viewer: "اطلاع فقط", principal: "مدير المدرسة", vp: "وكيل الاختبارات", control: "مسؤول الكنترول", examsup: "مشرف الاختبارات", comsup: "مشرف اللجان", corsup: "مشرف التصحيح", teacher: "معلم (الدليل والنماذج)" };
+const CTL_SECS = ["dash", "setup", "students", "coms", "inv", "att", "papers", "route", "cor", "tasks", "reports", "guide", "users"];
 /* 0 none • 1 view • 2 add/edit • 3 approve */
-const CTL_DEF = { sys: { dash: 3, setup: 3, students: 3, coms: 3, inv: 3, att: 3, papers: 3, route: 3, cor: 3, tasks: 3, reports: 3, users: 3 },
-  principal: { dash: 3, setup: 3, students: 3, coms: 3, inv: 3, att: 3, papers: 3, route: 3, cor: 3, tasks: 3, reports: 3, users: 1 },
-  examadmin: { dash: 3, setup: 2, students: 3, coms: 3, inv: 2, att: 2, papers: 2, route: 2, cor: 2, tasks: 2, reports: 3, users: 0 },
-  viewer: { dash: 1, setup: 1, students: 1, coms: 1, inv: 1, att: 1, papers: 1, route: 1, cor: 1, tasks: 1, reports: 1, users: 0 },
-  vp: { dash: 1, setup: 2, students: 2, coms: 2, inv: 3, att: 2, papers: 2, route: 2, cor: 2, tasks: 3, reports: 1, users: 0 },
-  control: { dash: 1, setup: 1, students: 1, coms: 1, inv: 2, att: 2, papers: 3, route: 3, cor: 2, tasks: 2, reports: 1, users: 0 },
-  examsup: { dash: 1, setup: 1, students: 1, coms: 1, inv: 2, att: 2, papers: 2, route: 1, cor: 1, tasks: 2, reports: 1, users: 0 },
-  comsup: { dash: 1, setup: 1, students: 1, coms: 1, inv: 1, att: 2, papers: 1, route: 0, cor: 0, tasks: 2, reports: 0, users: 0 },
-  corsup: { dash: 1, setup: 1, students: 0, coms: 0, inv: 0, att: 1, papers: 2, route: 2, cor: 2, tasks: 2, reports: 1, users: 0 } };
+const CTL_DEF = { sys: { dash: 3, setup: 3, students: 3, coms: 3, inv: 3, att: 3, papers: 3, route: 3, cor: 3, tasks: 3, reports: 3, guide: 3, users: 3 },
+  principal: { dash: 3, setup: 3, students: 3, coms: 3, inv: 3, att: 3, papers: 3, route: 3, cor: 3, tasks: 3, reports: 3, guide: 3, users: 1 },
+  examadmin: { dash: 3, setup: 2, students: 3, coms: 3, inv: 2, att: 2, papers: 2, route: 2, cor: 2, tasks: 2, reports: 3, guide: 3, users: 0 },
+  viewer: { dash: 1, setup: 1, students: 1, coms: 1, inv: 1, att: 1, papers: 1, route: 1, cor: 1, tasks: 1, reports: 1, guide: 1, users: 0 },
+  vp: { dash: 1, setup: 2, students: 2, coms: 2, inv: 3, att: 2, papers: 2, route: 2, cor: 2, tasks: 3, reports: 1, guide: 1, users: 0 },
+  control: { dash: 1, setup: 1, students: 1, coms: 1, inv: 2, att: 2, papers: 3, route: 3, cor: 2, tasks: 2, reports: 1, guide: 1, users: 0 },
+  examsup: { dash: 1, setup: 1, students: 1, coms: 1, inv: 2, att: 2, papers: 2, route: 1, cor: 1, tasks: 2, reports: 1, guide: 1, users: 0 },
+  comsup: { dash: 1, setup: 1, students: 1, coms: 1, inv: 1, att: 2, papers: 1, route: 0, cor: 0, tasks: 2, reports: 0, guide: 1, users: 0 },
+  corsup: { dash: 1, setup: 1, students: 0, coms: 0, inv: 0, att: 1, papers: 2, route: 2, cor: 2, tasks: 2, reports: 1, guide: 1, users: 0 },
+  teacher: { dash: 0, setup: 0, students: 0, coms: 0, inv: 0, att: 0, papers: 0, route: 0, cor: 0, tasks: 0, reports: 0, guide: 1, users: 0 } };
 const CTL_STAGES = [["سُلِّمت ورقياً", "مسؤول الكنترول"], ["اعتُمدت", "المدير والوكيل"], ["فتح المظاريف", "مسؤول الكنترول"], ["استلام الإجابة", "مسؤول الاستلام والتسليم"], ["صُحّحت يدوياً", "معلم المادة"], ["صُحّحت آلياً", "مسؤول التصحيح الآلي"], ["رُصدت", "معلم المادة"], ["طُبعت من نور", "معلم المادة"], ["مطابقة الرصد", "لجنة المطابقة"], ["الاستلام النهائي", "وكيل الاختبارات"]];
 const CTL_RULES = `على مدير المدرسة أو من ينوب عنه إعداد كشوف بأسماء وتواقيع المصححين والمراجعين والمدققين.
 يكون تقدير الدرجات طبقاً لنماذج الإجابة.
@@ -5456,7 +5457,7 @@ async function handleCTL(req, env, ctx, p) {
   if (p === "/api/ctl/scardset") return await scAdminSet(env, b, W, can, now);
   /* everything this person may see, in one call (the screens compute from it) */
   if (p === "/api/ctl/state") {
-    const [sched, studs, coms, route, cor, tasks] = await Promise.all([ctlAll(env, "ctlsched"), can("students") || can("coms") || can("att") || can("papers") || can("inv") ? ctlAll(env, "ctlstu") : [], can("coms") || can("students") || can("att") || can("papers") || can("inv") ? ctlAll(env, "ctlcom") : [], can("route") || can("dash") ? ctlAll(env, "ctlroute") : [], can("cor") || can("dash") ? ctlAll(env, "ctlcor") : [], can("tasks") ? ctlAll(env, "ctltask") : []]);
+    const [sched, studs, coms, route, cor, tasks] = await Promise.all([ctlAll(env, "ctlsched"), can("students") || can("coms") || can("att") || can("papers") || can("inv") ? ctlAll(env, "ctlstu") : [], can("coms") || can("students") || can("att") || can("papers") || can("inv") || can("guide") ? ctlAll(env, "ctlcom") : [], can("route") || can("dash") ? ctlAll(env, "ctlroute") : [], can("cor") || can("dash") ? ctlAll(env, "ctlcor") : [], can("tasks") ? ctlAll(env, "ctltask") : []]);
     const staff = (await sbRows(env, "col", ["accts"], "id,name:data->>name,role:data->>role,status:data->>status")).filter(a => a.status === "active" && STAFF_ROLES.includes(a.role)).map(a => ({ aid: a.id.split("/").pop(), name: a.name, role: PROF_ROLE[a.role] || a.role })).sort((a, c) => String(a.name).localeCompare(String(c.name), "ar"));
     const users = can("users") ? await ctlAll(env, "ctlusr") : [];
     const [obs, att, envs] = await Promise.all([can("inv") || can("att") || can("dash") ? ctlAll(env, "ctlobs") : [], can("att") || can("papers") || can("dash") || can("reports") ? ctlAll(env, "ctlatt") : [], can("papers") || can("dash") || can("reports") ? ctlAll(env, "ctlenv") : []]);
@@ -5904,24 +5905,24 @@ async function handleCTL(req, env, ctx, p) {
      النماذج الأصلية ثابتة في guide/forms/forms.json ولا تُكتب هنا أبداً — التعديل يُحفظ كنسخة مستقلة ويمكن الرجوع للأصل. */
   if (p === "/api/ctl/form") {
     const op = ctlS(b.op, 12), mgr = can("dash", 3), fid = v => ctlS(v, 40).toLowerCase().replace(/[^a-z0-9_-]/g, "");
-    if (op === "list") { if (!can("dash")) return deny();
+    if (op === "list") { if (!can("dash") && !can("guide")) return deny();
       const [tpl, inst, pref, fc] = await Promise.all([ctlAll(env, "ctlftpl"), ctlAll(env, "ctlfinst"), getDoc(env, "ctlfpref/" + W.key).catch(() => null), getDoc(env, "ctlfcfg/main").catch(() => null)]);
       return json({ ok: true, mgr, tpl: tpl.map(t => ({ id: t.id, title: t.title, cat: t.cat, phase: t.phase, orient: t.orient, no: t.no, kw: t.kw, tags: t.tags, custom: !!t.custom, body: t.body, by: t.by, at: t.at, n: (t.hist || []).length })),
         inst: inst.filter(x => mgr || x.key === W.key).sort((a, c) => String(c.at).localeCompare(String(a.at))).slice(0, 150).map(x => ({ id: x.id, fid: x.fid, title: x.title, label: x.label, by: x.by, at: x.at, mine: x.key === W.key })),
         pref: { fav: (pref && pref.fav) || [], use: (pref && pref.use) || {}, recent: (pref && pref.recent) || [] }, cfg: ctlFormCfg(fc) }); }
-    if (op === "pref") { if (!can("dash")) return deny(); const cur = (await getDoc(env, "ctlfpref/" + W.key).catch(() => null)) || {}; const id = fid(b.id); if (!id) return bad("id");
+    if (op === "pref") { if (!can("dash") && !can("guide")) return deny(); const cur = (await getDoc(env, "ctlfpref/" + W.key).catch(() => null)) || {}; const id = fid(b.id); if (!id) return bad("id");
       let fav = Array.isArray(cur.fav) ? cur.fav : [], use = cur.use || {}, recent = Array.isArray(cur.recent) ? cur.recent : [];
       if (b.fav === true || b.fav === false) fav = b.fav ? [...new Set([id, ...fav])].slice(0, 60) : fav.filter(x => x !== id);
       if (b.used) { use[id] = Math.min(99999, (use[id] || 0) + 1); recent = [id, ...recent.filter(x => x !== id)].slice(0, 12); const ks = Object.keys(use); if (ks.length > 80) ks.sort((a, c) => use[a] - use[c]).slice(0, ks.length - 80).forEach(k => delete use[k]); }
       await ctlPut(env, "ctlfpref", W.key, { fav, use, recent }); return json({ ok: true, fav, use, recent }); }
-    if (op === "save") { if (!can("dash", 2)) return deny(); const body = ctlFormBody(b.body); if (!body) return bad("body"); const f = fid(b.fid); if (!f) return bad("fid");
+    if (op === "save") { if (!can("dash", 2) && !can("guide", 2)) return deny(); const body = ctlFormBody(b.body); if (!body) return bad("body"); const f = fid(b.fid); if (!f) return bad("fid");
       const id = b.id ? fid(b.id) : ctlId(); const cur = b.id ? await getDoc(env, "ctlfinst/" + id).catch(() => null) : null; if (cur && cur.key !== W.key && !mgr) return deny();
       if (!cur) { const mine = (await ctlAll(env, "ctlfinst")).filter(x => x.key === W.key); if (mine.length >= 300) return bad("full", 409); }
       const o = b.o && typeof b.o === "object" ? { paper: b.o.paper === "A3" ? "A3" : "A4", orient: ["p", "l", "auto"].includes(b.o.orient) ? b.o.orient : "auto", bw: !!b.o.bw } : {};
       const rec = { fid: f, title: ctlS(b.title, 160), label: ctlS(b.label, 200), body, o, ctx: b.ctx && typeof b.ctx === "object" ? { slot: ctlS(b.ctx.slot, 60), com: ctlS(b.ctx.com, 40), sid: ctlS(b.ctx.sid, 60) } : {}, by: W.name, key: cur ? cur.key : W.key, at: now, created: cur ? cur.created : now };
       await ctlPut(env, "ctlfinst", id, rec); await ctlLog(env, W, "حفظ نموذج معبّأ", rec.title + (rec.label ? " — " + rec.label : "")); return json({ ok: true, id, at: now, by: W.name }); }
-    if (op === "get") { if (!can("dash")) return deny(); const id = fid(b.id), r = await getDoc(env, "ctlfinst/" + id).catch(() => null); if (!r) return bad("none", 404); if (r.key !== W.key && !mgr) return deny(); return json({ ok: true, inst: { ...r, id } }); }
-    if (op === "del") { if (!can("dash", 2)) return deny(); const id = fid(b.id), r = await getDoc(env, "ctlfinst/" + id).catch(() => null); if (!r) return json({ ok: true }); if (r.key !== W.key && !mgr) return deny(); await ctlDel(env, "ctlfinst", id, W); await ctlLog(env, W, "حذف نموذج معبّأ", r.title || id); return json({ ok: true }); }
+    if (op === "get") { if (!can("dash") && !can("guide")) return deny(); const id = fid(b.id), r = await getDoc(env, "ctlfinst/" + id).catch(() => null); if (!r) return bad("none", 404); if (r.key !== W.key && !mgr) return deny(); return json({ ok: true, inst: { ...r, id } }); }
+    if (op === "del") { if (!can("dash", 2) && !can("guide", 2)) return deny(); const id = fid(b.id), r = await getDoc(env, "ctlfinst/" + id).catch(() => null); if (!r) return json({ ok: true }); if (r.key !== W.key && !mgr) return deny(); await ctlDel(env, "ctlfinst", id, W); await ctlLog(env, W, "حذف نموذج معبّأ", r.title || id); return json({ ok: true }); }
     if (op === "tpl") { if (!mgr) return deny(); const body = ctlFormBody(b.body); if (!body) return bad("body"); const id = fid(b.id); if (!id || id.length < 2) return bad("id");
       const cur = await getDoc(env, "ctlftpl/" + id).catch(() => null); const custom = b.custom === true || !!(cur && cur.custom);
       if (custom && !cur && (await ctlAll(env, "ctlftpl")).filter(x => x.custom).length >= 100) return bad("full", 409);

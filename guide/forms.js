@@ -241,7 +241,7 @@ FL.pdf=async function(F,doc,o){ const r=await FL.pagesFor(F,doc,o); const sel=pa
 /* ---------- the editor / preview modal ---------- */
 const tick=ms=>new Promise(r=>setTimeout(r,ms));
 FL.open=async function(fid,opt){ opt=opt||{}; await FL.load(); const F=FL.byId(fid); if(!F){ toast("النموذج غير موجود","bad"); return; } await FL.assets();
-  const cfg=FL.cfg(), mgr=!!(FL.srv&&FL.srv.mgr), canSave=ctlCan("dash",2);
+  const cfg=FL.cfg(), mgr=!!(FL.srv&&FL.srv.mgr), canSave=ctlCan("dash",2)||ctlCan("guide",2);
   const slots=FL.slots(); const key0=opt.key||opt.inst&&opt.inst.ctx&&opt.inst.ctx.slot||(slots.length?ctlCurSlot():"");
   const st={F,d0:opt.inst?clone(opt.inst.body):FL.norm(opt.tpl?opt.tpl:F.body),pe:false,docs:[],di:0,key:key0,cid:opt.cid||(opt.inst&&opt.inst.ctx&&opt.inst.ctx.com)||"",sid:opt.sid||(opt.inst&&opt.inst.ctx&&opt.inst.ctx.sid)||"",gr:opt.gr||(opt.inst&&opt.inst.ctx&&opt.inst.ctx.gr)||"",
     o:{paper:(opt.inst&&opt.inst.o&&opt.inst.o.paper)||cfg.paper,orient:(opt.inst&&opt.inst.o&&opt.inst.o.orient)||"auto",bw:!!(opt.inst&&opt.inst.o&&opt.inst.o.bw),page:0,edit:!!opt.edit,unlock:!!opt.tplMode},id:opt.inst?opt.inst.id:"",tplMode:!!opt.tplMode,cur:null,dirty:false,k:1};
