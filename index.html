@@ -2686,7 +2686,7 @@ async function noticePdf(html,extraCss,opt){ try{ for(const k of ["h","sq"]){ co
       H=Math.ceil(R0.height); top0=R0.top;
       links=[...m.querySelectorAll("a[href]")].filter(a=>/^(https?:|mailto:|tel:)/i.test(a.href)).flatMap(a=>[...a.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>({x:r.left-L0,y:r.top-top0,w:r.width,h:r.height,url:a.href})));
       breaks=[...m.querySelectorAll(".nt-blk")].map(e=>Math.round(e.getBoundingClientRect().bottom-top0)).sort((a,b)=>a-b);
-      var geo=ntGeom(m,top0);
+      var geo=ntGeom(m,top0); var pinG=opt.pin?[...m.querySelectorAll(".sig,.rep-prin,.sg-f")].map(e=>{ const r=e.getBoundingClientRect(); return [r.top-top0,r.bottom-top0]; }).filter(p=>p[1]-p[0]>4):[];
       var forced=[...m.querySelectorAll(".nt-pb")].map(e=>Math.round(e.getBoundingClientRect().top-top0)).filter(x=>x>40).sort((a,b)=>a-b);
       if(window.__ntDbg) var qa=ntQA(m,top0,W);
       /* safety net: anything wider than the sheet (a long name, many columns) is shrunk to fit instead of being cut off at the edge */
@@ -2736,7 +2736,11 @@ async function noticePdf(html,extraCss,opt){ try{ for(const k of ["h","sq"]){ co
     let LG=null, EM=null; if(opt.brand){ try{ LG=new Image(); LG.src=await ntDataURL(typeof logoSrcReady==="function"?await logoSrcReady("h"):LOGO_FB); await LG.decode(); }catch(e){ LG=null; } try{ EM=new Image(); EM.src=LOGO_EMB; await EM.decode(); }catch(e){ EM=null; } }
     const FF=getComputedStyle(document.body).fontFamily||"sans-serif"; const pages=[];
     for(const [pi,[a,b,hdr,fz0]] of slices.entries()){ const fz=fz0||1; const h0=b-a; const hh=hdr?hdr[1]-hdr[0]:0; const h=h0+hh; const hcPx=opt.brand?Math.max(FULL,Math.ceil(h*fz+BH+BF+2*PAD)):(h+BH+BF); const FY=opt.brand?hcPx-BF:BH+h; const cv=document.createElement("canvas"); cv.width=W*SC; cv.height=Math.round(hcPx*SC); const cx=cv.getContext("2d");
-      cx.fillStyle="#fff"; cx.fillRect(0,0,cv.width,cv.height); if(hh) cx.drawImage(img,0,hdr[0],W,hh,0,(BH+PAD)*SC,W*SC,hh*SC); if(fz<1) cx.drawImage(img,0,a,W,h0,(W-W*fz)/2*SC,(BH+PAD)*SC,W*fz*SC,h0*fz*SC); else cx.drawImage(img,0,a,W,h0,0,(BH+PAD+hh)*SC,W*SC,h0*SC);
+      cx.fillStyle="#fff"; cx.fillRect(0,0,cv.width,cv.height); if(hh) cx.drawImage(img,0,hdr[0],W,hh,0,(BH+PAD)*SC,W*SC,hh*SC); 
+      /* signatures (head of the control, deputy, principal, observers) always sit at the BOTTOM of the page: the part of the page above them is drawn at the top, the signature block is drawn against the footer */
+      let pn=null; if(opt.pin&&opt.brand&&pinG&&pinG.length){ const inS=pinG.filter(p=>p[0]>=a-2&&p[1]<=b+2); if(inS.length){ const py0=Math.min(...inS.map(p=>p[0])), pb=Math.max(...inS.map(p=>p[1])); const ph=b-py0, dy=FY-PAD-4-ph*fz; if(b-pb<=40&&py0-a>=0&&dy>=BH+PAD+hh+(py0-a)*fz+2) pn={py0,ph,dy}; } }
+      if(pn){ const bw=pn.py0-a, ox2=fz<1?(W-W*fz)/2:0; if(bw>0) cx.drawImage(img,0,a,W,bw,ox2*SC,(BH+PAD+hh)*SC,W*fz*SC,bw*fz*SC); cx.drawImage(img,0,pn.py0,W,pn.ph,ox2*SC,pn.dy*SC,W*fz*SC,pn.ph*fz*SC); }
+      else if(fz<1) cx.drawImage(img,0,a,W,h0,(W-W*fz)/2*SC,(BH+PAD)*SC,W*fz*SC,h0*fz*SC); else cx.drawImage(img,0,a,W,h0,0,(BH+PAD+hh)*SC,W*SC,h0*SC);
       if(opt.brand){ cx.save(); cx.scale(SC,SC); const P=opt.brand; const navy=P.color||"#00327E"; const LC=["#0063AE","#914C93","#E0605F","#00A3CF"];
         /* the band: a translucent wash of the logo colours, the wide logo on the right, the title in the middle, the round emblem and the stage on the left */
         const gr=cx.createLinearGradient(W,0,0,0); gr.addColorStop(0,"rgba(0,163,207,.13)"); gr.addColorStop(.35,"rgba(0,99,174,.09)"); gr.addColorStop(.7,"rgba(145,76,147,.09)"); gr.addColorStop(1,"rgba(224,96,95,.12)"); cx.fillStyle=gr; cx.fillRect(0,0,W,BH-6);
@@ -14562,9 +14566,9 @@ async function ctlPdf(title,body,opt){ opt=opt||{}; const c=S.ctl.cfg; let act=(
      A page-per-part document (the committee sheets) is drawn one part at a time, so a fraction of a pixel measured against drawn can never pile up page after page and push the signature lines over the page edge */
   if(opt.batch||parts.length>10||String(body).length>160000){ const head=(String(body).match(/^(?:\s*<style>[\s\S]*?<\/style>)+/)||[""])[0]; const all=[]; let PW,PH; const per=opt.batch||8;
     for(let i=0;i<parts.length;i+=per){ const chunk=parts.slice(i,i+per).map((x,j)=>(i+j?'<div class="nt-pb"></div>':"")+(i+j&&head&&!x.startsWith(head)?head:"")+x).join(""); if(opt.progress) opt.progress(Math.min(parts.length,i+per),parts.length);
-      const r=await noticePdf(`<div class="nt ctlr">${chunk}</div>`,platCss(css),{landscape:land,brand,raw:true,pageBase:all.length,pageTotal:opt.pageEach?parts.length:-1,onePage:!!opt.pageEach}); PW=r.PW; PH=r.PH; all.push(...r.pages); }
+      const r=await noticePdf(`<div class="nt ctlr">${chunk}</div>`,platCss(css),{landscape:land,brand,raw:true,pin:true,pageBase:all.length,pageTotal:opt.pageEach?parts.length:-1,onePage:!!opt.pageEach}); PW=r.PW; PH=r.PH; all.push(...r.pages); }
     blob=ntMakePdf(all,PW,PH); }
-  else blob=await noticePdf(html,platCss(css),{landscape:land,brand});
+  else blob=await noticePdf(html,platCss(css),{landscape:land,brand,pin:true});
   if(opt.blob) return blob; dlSave(blob,fileSafe(title)+".pdf"); }
 /* a branded Excel workbook: the logo on every printed page (header picture), a faint logo watermark, page numbers, A4, RTL */
 async function ctlXlsx(name,sheets,opt){ opt=opt||{}; const c=S.ctl.cfg;
@@ -17882,7 +17886,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="279";
+const PLAT_VER="280";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
