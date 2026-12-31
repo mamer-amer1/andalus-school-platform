@@ -16975,19 +16975,35 @@ function ctlStuList(Y,X){ const D=S.ctl, F=S.ctlSF=S.ctlSF||{q:"",g:"",c:"",f:"a
     bulk(k.startsWith("ex")?"exclude":"pin",{on:k.endsWith("1"),reason}); });
   Y.querySelectorAll("[data-se]").forEach(b=>b.onclick=()=>ctlStuCard(D.studs.find(s=>s.id===b.dataset.se)));
   Y.querySelector("#imB")?.addEventListener("click",()=>ctlImport2(re)); Y.querySelector("#imSy")?.addEventListener("click",()=>ctlSync(re)); Y.querySelector("#imAd")?.addEventListener("click",()=>ctlAddStudent(re)); Y.querySelector("#imT")?.addEventListener("click",e=>qnBusy(e.target,()=>ctlXlsx("نموذج استيراد الطلاب",[{name:"الطلاب",title:"نموذج استيراد الطلاب",head:["اسم الطالب","السجل المدني","الصف","الفصل","رقم الطالب"],widths:[34,16,18,8,12],rows:[]}])));
-  Y.querySelector("#stP").onclick=e=>qnBusy(e.target,()=>ctlStuPdf(L,cn));
+  Y.querySelector("#stP").onclick=e=>ctlStuPdfAsk(L,cn);
   Y.querySelector("#stX").onclick=e=>qnBusy(e.target,()=>ctlXlsx("الطلاب وأرقام الجلوس",[{name:"الطلاب",title:"الطلاب وأرقام الجلوس واللجان",head:["الاسم","السجل المدني","الصف","الفصل","رقم الجلوس","اللجنة","الحالة"],widths:[34,15,18,8,12,10,12],rows:L.map(s=>[s.name,s.nid,ctlG(s.grade).name,s.cls,s.seat||"",s.com?"لجنة "+(cn(s.com)||""):"",s.ex?"مستثنى":s.com?"موزع":"غير موزع"])}])); }
 /* students list as PDF: every grade starts on its own page, in its own Andalus colour (gold / red / blue, transparent); the logo watermark comes from the report frame.
    The national ID is left out on purpose: the printed list travels between halls. Follows the filters shown on screen. */
-async function ctlStuPdf(L,cn,o){
+const CTL_SPO_DEF={sort:"cls",cols:{cls:1,seat:1,com:1,st:1,nid:0}};
+const CTL_SPO_SORT=[["cls","الفصل ثم الاسم"],["seat","رقم الجلوس"],["com","اللجنة ثم رقم الجلوس"],["name","الاسم أبجديًا"]];
+const CTL_SPO_COLS=[["cls","الفصل"],["seat","رقم الجلوس"],["com","اللجنة"],["st","الحالة"],["nid","السجل المدني (بيانات حساسة)"]];
+function ctlStuPdfAsk(L,cn){
+  let P; try{ P=JSON.parse(localStorage.getItem("ctlStuPdf")||"{}"); }catch(e){ P={}; } P={sort:CTL_SPO_SORT.some(x=>x[0]===P.sort)?P.sort:CTL_SPO_DEF.sort,cols:{...CTL_SPO_DEF.cols,...(P.cols||{})}};
+  const m=mModal(`<div class="mh"><h3>تصدير الطلاب PDF</h3><button class="btn sm ghost" data-x>إغلاق</button></div><div class="mb stack">
+    <div class="small muted">${L.length} طالب (حسب الفلاتر الظاهرة). كل صف في صفحة بلونه.</div>
+    <div><b>الترتيب داخل كل صف</b><div class="stack" style="gap:6px;margin-top:6px">${CTL_SPO_SORT.map(([k,l])=>`<label class="row" style="gap:8px;align-items:center"><input type="radio" name="spS" value="${k}" ${P.sort===k?"checked":""}> ${l}</label>`).join("")}</div></div>
+    <div><b>الأعمدة</b><div class="stack" style="gap:6px;margin-top:6px">${CTL_SPO_COLS.map(([k,l])=>`<label class="row" style="gap:8px;align-items:center"><input type="checkbox" data-spc="${k}" ${P.cols[k]?"checked":""}> ${l}</label>`).join("")}</div></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" id="spGo">تصدير PDF</button></div></div>`,460);
+  m.querySelector("#spGo").onclick=e=>{ const sort=(m.querySelector('input[name="spS"]:checked')||{}).value||"cls"; const cols={}; m.querySelectorAll("[data-spc]").forEach(c=>cols[c.dataset.spc]=c.checked?1:0); P={sort,cols}; try{ localStorage.setItem("ctlStuPdf",JSON.stringify(P)); }catch(er){} m.remove(); qnBusy(e.target,()=>ctlStuPdf(L,cn,null,P)); };
+}
+async function ctlStuPdf(L,cn,o,P){
   const D=S.ctl; if(!L.length){ toast("لا يوجد طلاب للتصدير","bad"); return; }
+  P={sort:(P&&P.sort)||CTL_SPO_DEF.sort,cols:{...CTL_SPO_DEF.cols,...((P&&P.cols)||{})}};
+  const num=v=>{ const n=parseInt(String(v||"").replace(/\D/g,""),10); return isNaN(n)?1e12:n; }, nm=(a,b)=>String(a.name).localeCompare(String(b.name),"ar");
+  const SORT={cls:(a,b)=>String(a.cls||"").localeCompare(String(b.cls||""),undefined,{numeric:true})||nm(a,b),seat:(a,b)=>num(a.seat)-num(b.seat)||nm(a,b),com:(a,b)=>num(a.com?cn(a.com):"")-num(b.com?cn(b.com):"")||num(a.seat)-num(b.seat)||nm(a,b),name:nm}[P.sort]||nm;
   const RGB=["229,180,0","224,96,95","59,143,203","110,120,140"], DK=["#5a4300","#7a1f1e","#0b3a63","#243b53"];
   const known=new Set(D.cfg.grades.map(g=>String(g.id)));
   const groups=D.cfg.grades.map((g,i)=>({name:g.name,i:Math.min(i,2),L:L.filter(s=>String(s.grade)===String(g.id))})); const rest=L.filter(s=>!known.has(String(s.grade))); if(rest.length) groups.push({name:"صفوف أخرى",i:3,L:rest});
   let css=".ctlr .stb{display:flex;justify-content:space-between;align-items:center;border-radius:10px;padding:8px 14px;margin:0 0 8px;font-size:14px}.ctlr .stb b{font-size:16px}.ctlr .stb span{font-size:12px;font-weight:700}"; RGB.forEach((c,i)=>{ css+=`.ctlr .stg${i} .stb{background:rgba(${c},.24);border:1.5px solid rgba(${c},.8);color:${DK[i]}}.ctlr .stg${i} table.stu-t th{background:rgba(${c},.4);color:#17347e}.ctlr .stg${i} table.stu-t tr.nt-blk:nth-child(even) td{background:rgba(${c},.09)}.ctlr .stg${i} table.stu-t td,.ctlr .stg${i} table.stu-t th{border-color:rgba(${c},.55)}`; });
-  const head=["م","اسم الطالب","الفصل","رقم الجلوس","اللجنة","الحالة"], PER=28, parts=[];
-  groups.filter(g=>g.L.length).forEach(g=>{ const pages=Math.ceil(g.L.length/PER); for(let p=0;p<pages;p++){ const sl=g.L.slice(p*PER,(p+1)*PER);
-    const rows=sl.map((s,j)=>[p*PER+j+1,s.name,s.cls||"",s.seat||"—",s.com?"لجنة "+(cn(s.com)||""):"—",s.ex?"مستثنى":s.com?"موزع":"غير موزع"]);
+  const CD=[["cls","الفصل",s=>s.cls||""],["seat","رقم الجلوس",s=>s.seat||"—"],["com","اللجنة",s=>s.com?"لجنة "+(cn(s.com)||""):"—"],["st","الحالة",s=>s.ex?"مستثنى":s.com?"موزع":"غير موزع"],["nid","السجل المدني",s=>s.nid||""]].filter(c=>P.cols[c[0]]);
+  const head=["م","اسم الطالب",...CD.map(c=>c[1])], PER=28, parts=[];
+  groups.forEach(g=>g.L=[...g.L].sort(SORT)); groups.filter(g=>g.L.length).forEach(g=>{ const pages=Math.ceil(g.L.length/PER); for(let p=0;p<pages;p++){ const sl=g.L.slice(p*PER,(p+1)*PER);
+    const rows=sl.map((s,j)=>[p*PER+j+1,s.name,...CD.map(c=>c[2](s))]);
     parts.push(`<div class="stg stg${g.i}"><div class="stb"><b>${esc(g.name)}</b><span>${g.L.length} طالب${pages>1?` • صفحة ${p+1} من ${pages}`:""}</span></div>${ctlTbl(head,rows,"stu-t")}</div>`); } });
   const f=S.ctlSF||{}; const sub=[f.g?ctlG(f.g).name:"",f.c?"لجنة "+(cn(f.c)||""):"",f.f==="nodist"?"غير موزعين":f.f==="ex"?"مستثنون":f.f==="pin"?"مثبتون":""].filter(Boolean).join(" • ");
   return await ctlPdf2("الطلاب وأرقام الجلوس"+(sub?" - "+sub:""),`<style>${css}</style>`+parts.join('<div class="nt-pb"></div>'),{batch:1,pageEach:true,noCtx:true,...(o||{})});
@@ -17902,7 +17918,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="286";
+const PLAT_VER="287";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
