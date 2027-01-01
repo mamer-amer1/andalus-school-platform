@@ -5461,10 +5461,10 @@ const cbRackOf = n => Math.ceil(n / CB_PER);
 const cbIsDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) && !isNaN(Date.parse(d + "T12:00:00Z"));
 const cbUrl = s => { s = String(s == null ? "" : s).trim(); if (!s) return ""; if (s.length > 500 || !/^https?:\/\/[^\s<>"']+$/i.test(s)) return null; return s; };
 /* ---------- capabilities: one model for the four portals; defaults per role, adjustable by the administration, and per person ---------- */
-const CB_CAPS = ["book", "session", "report", "manage", "map", "handover", "maint", "incview", "review", "reports", "keys", "people"];
-const CB_CAP_INFO = { book: ["t", "حجز الأجهزة وإلغاء حجوزاته وعرض جدوله"], session: ["t", "بدء الحصة وإنهاؤها ومتابعة أجهزة طلابه"], report: ["t", "الإبلاغ عن مشكلة في جهاز"], manage: ["s", "حجوزات كل المعلمين: الحجز والإلغاء والبدء نيابةً عنهم"], map: ["s", "خريطة العربة وحالة الأجهزة وسجل كل جهاز"], handover: ["s", "تسليم الأجهزة واستلامها وإرجاعها"], maint: ["s", "الصيانة والملاحظات والرقم التسلسلي"], incview: ["a", "الاطلاع على البلاغات وقائمة الصيانة"], review: ["a", "مراجعة البلاغات واعتمادها وإشعار ولي الأمر"], reports: ["a", "لوحة التحكم والتقارير وسجل العهدة"], keys: ["a", "إصدار روابط شاشات الأجهزة"], people: ["a", "إدارة الصلاحيات والمستخدمين"] };
-const CB_SUPCAPS = ["book", "session", "report", "manage", "map", "handover", "maint", "incview", "reports"];
-const CB_ROLE_DEF = { teacher: ["book", "session", "report"], supervisor: CB_SUPCAPS, deputy: ["book", "session", "report", "map", "incview", "reports", "review"], principal: CB_CAPS };
+const CB_CAPS = ["book", "session", "report", "manage", "map", "watch", "handover", "maint", "incview", "review", "reports", "keys", "people"];
+const CB_CAP_INFO = { book: ["t", "حجز الأجهزة وإلغاء حجوزاته وعرض جدوله"], session: ["t", "بدء الحصة وإنهاؤها ومتابعة أجهزة طلابه"], report: ["t", "الإبلاغ عن مشكلة في جهاز"], manage: ["s", "حجوزات كل المعلمين: الحجز والإلغاء والبدء نيابةً عنهم"], map: ["s", "خريطة العربة وحالة الأجهزة وسجل كل جهاز"], watch: ["s", "مراقبة جهاز الطالب مباشرة: شاشته وما يفعله عليه"], handover: ["s", "تسليم الأجهزة واستلامها وإرجاعها"], maint: ["s", "الصيانة والملاحظات والرقم التسلسلي"], incview: ["a", "الاطلاع على البلاغات وقائمة الصيانة"], review: ["a", "مراجعة البلاغات واعتمادها وإشعار ولي الأمر"], reports: ["a", "لوحة التحكم والتقارير وسجل العهدة"], keys: ["a", "إصدار روابط شاشات الأجهزة"], people: ["a", "إدارة الصلاحيات والمستخدمين"] };
+const CB_SUPCAPS = ["book", "session", "report", "manage", "map", "watch", "handover", "maint", "incview", "reports"];
+const CB_ROLE_DEF = { teacher: ["book", "session", "report"], supervisor: CB_SUPCAPS, deputy: ["book", "session", "report", "map", "watch", "incview", "reports", "review"], principal: CB_CAPS };
 function cbCaps(role, cfg, aid, keeper) {
   if (role === "admin") return new Set(CB_CAPS);
   const rc = cfg && cfg.roleCaps && Array.isArray(cfg.roleCaps[role]) ? cfg.roleCaps[role] : CB_ROLE_DEF[role] || CB_ROLE_DEF.teacher;
@@ -5518,7 +5518,7 @@ async function cbDevices(env) {
   const rows = ((await env.DB.prepare("SELECT id, data FROM app_docs WHERE col = 'cbdev' ORDER BY id").all()).results || []);
   return rows.map(r => { let d = {}; try { d = JSON.parse(r.data); } catch (e) { } const c = d.cust || {};
     const st = d.status === "maint" ? "maint" : c.st === "out" ? "out" : "cart";
-    return { n: +d.n || +r.id.slice(6), rack: d.rack || cbRackOf(+d.n), serial: d.serial || "", st, note: d.note || "", hasNote: !!d.note, holder: st === "out" ? (c.holder || {}) : null, bookId: st === "out" ? (c.bookId || "") : "", at: c.at || "", by: c.by || "", last: d.last || null, mAt: d.mAt || "", hasKey: !!d.keyHash }; });
+    return { n: +d.n || +r.id.slice(6), rack: d.rack || cbRackOf(+d.n), serial: d.serial || "", st, note: d.note || "", hasNote: !!d.note, holder: st === "out" ? (c.holder || {}) : null, bookId: st === "out" ? (c.bookId || "") : "", at: c.at || "", by: c.by || "", last: d.last || null, mAt: d.mAt || "", hasKey: !!d.keyHash, hb: cbHbPub(d, Date.now()) }; });
 }
 /* read-modify-write of one device with a compare-and-swap on updated_at (two supervisors can never overwrite each other) */
 async function cbUpd(env, id, fn) {
@@ -5538,7 +5538,10 @@ async function cbBookings(env, from, to) {
   const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbbook' AND json_extract(data, '$.date') BETWEEN ? AND ? ORDER BY json_extract(data, '$.date'), json_extract(data, '$.period')").bind(from, to).all()).results || []);
   return rows.map(r => { try { return JSON.parse(r.data); } catch (e) { return null; } }).filter(x => x && x.status !== "cancelled");
 }
-const cbPub = (b, W, mine, sm) => { const seeAll = W.sup || W.view || mine; return { id: b.id, date: b.date, period: b.period, racks: b.racks, count: b.racks.length * CB_PER, teacher: b.teacher, sec: b.sec, secLabel: b.secLabel, subj: b.subj || "", status: b.status, mine, sess: (sm && sm.get(b.id)) || null, ...(seeAll ? { activity: b.activity || "", link: b.link || "", by: b.by || "", at: b.at || "" } : {}) }; };
+async function cbBackfill(env, list, isMine) {   /* bookings made before codes were issued at booking time get one the first time their owner looks */
+  for (const x of list) if (!x.code && x.status !== "cancelled" && isMine(x)) { const c = cbCode(); const r = await cbUpd(env, "cbbook/" + x.id, d => { if (!d.code) d.code = c; else return { err: "have" }; }); x.code = r.ok ? c : ((await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbbook/" + x.id).first()) ? cbJ((await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbbook/" + x.id).first()).data).code : ""); }
+}
+const cbPub = (b, W, mine, sm) => { const seeAll = W.sup || W.view || mine; return { id: b.id, date: b.date, period: b.period, racks: b.racks, count: b.racks.length * CB_PER, teacher: b.teacher, sec: b.sec, secLabel: b.secLabel, subj: b.subj || "", status: b.status, mine, sess: (sm && sm.get(b.id)) || null, ...((W.sup || mine) && b.code ? { code: b.code } : {}), ...(seeAll ? { activity: b.activity || "", link: b.link || "", by: b.by || "", at: b.at || "" } : {}) }; };
 /* ---------- phase 2: the session (teacher) and the device screen (public, per-device secret) ---------- */
 const cbRand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => "abcdefghjkmnpqrstuvwxyz23456789"[x % 31]).join(""); };
 const cbCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
@@ -5559,6 +5562,11 @@ async function cbLinkClose(env, dev, checks, at) {
   await env.DB.prepare("UPDATE app_docs SET data = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(d), at, rows[0].id).run();
 }
 function cbSessPub(s, full) { return { id: s.id, status: s.status, round: s.round || 1, startedAt: s.startedAt, endedAt: s.endedAt || "", ...(full ? { code: s.code } : {}) }; }
+/* what the student does on the device: the screen reports its state and a few events (no typing is ever sent) */
+const CB_EV = { open: "فتح النشاط", hide: "غادر صفحة الجهاز", show: "عاد إلى صفحة الجهاز" };
+const cbOnline = (hb, ms) => !!(hb && hb.at && ms - Date.parse(hb.at) < (hb.scr === "wait" ? 300e3 : hb.vis === "h" ? 150e3 : 40e3));
+function cbHbPub(d, ms, key) { const h = d && d.hb; if (!h) return { on: false, vis: "", scr: "", seen: "", opened: 0 }; const mine = !key || h.key === key; return { on: cbOnline(h, ms), vis: h.vis || "", scr: h.scr || "", seen: h.at || "", opened: mine ? h.opened || 0 : 0 }; }
+async function cbHbMap(env) { const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbdev'").all()).results || []); const m = new Map(); for (const r of rows) { const d = cbJ(r.data); if (d && d.n) m.set(+d.n, d); } return m; }
 async function cbDevAuth(req, env, b) {
   const n = Math.floor(+b.n || 0), k = String(b.k || "").slice(0, 80);
   if (n < 1 || n > CB_N || !/^[a-z0-9]{16,64}$/.test(k)) return { err: bad("key", 403) };
@@ -5582,7 +5590,16 @@ async function handleCBD(req, env, ctx, p) {
   const b = await req.json().catch(() => ({})); const op = p.slice("/api/cbd/".length); const A = await cbDevAuth(req, env, b); if (A.err) return A.err;
   const { n, d } = A; const today = exToday(); const now = new Date().toISOString(); const id = "cbdev/" + cbDev(n);
   const V = await cbdView(env, n, d, today);
-  if (op === "state") return json({ ok: true, n, ...V.v });
+  if (op === "state") {
+    const h = b.hb && typeof b.hb === "object" ? b.hb : null;
+    if (h) {   /* the screen says it is alive, whether the page is visible, and which of three harmless events happened; nothing typed is ever sent */
+      const vis = h.vis === "h" ? "h" : "v"; const evs = (Array.isArray(h.ev) ? h.ev : []).slice(0, 6).map(k => String(k || "")).filter(k => CB_EV[k]); const key = V.key || ""; const o0 = d.hb || {}; const ms = Date.now();
+      const gap = V.v.st === "wait" ? 120e3 : 15e3; if (!o0.at || ms - Date.parse(o0.at) > gap || o0.vis !== vis || o0.scr !== V.v.st || (o0.key || "") !== key || evs.length)
+        await cbUpd(env, id, x => { const o = x.hb || {}; const same = (o.key || "") === key; const ev = same ? (o.ev || []).slice() : []; for (const k of evs) ev.push({ k, t: now });
+          x.hb = { at: now, vis, scr: V.v.st, key, ev: ev.slice(-16), opened: (same ? o.opened || 0 : 0) + evs.filter(k => k === "open").length, lastOpen: evs.includes("open") ? now : same ? o.lastOpen || "" : "" }; });
+    }
+    return json({ ok: true, n, ...V.v });
+  }
   if (V.v.st === "wait") return json({ error: "wait", st: "wait" }, 409);
   if (op === "code") {
     if (V.v.st !== "code") return json({ ok: true, ...V.v });
@@ -5647,9 +5664,9 @@ async function cbIncGet(env, id) { id = String(id || "").replace(/[^\w-]/g, "");
 async function cbIncPut(env, x) { const at = new Date().toISOString(); await env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, 'cbinc', ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at").bind("cbinc/" + x.id, JSON.stringify(x), at).run(); }
 /* live lessons with each device's state, for the supervisors' map, the dashboard and the students' portal */
 async function cbLiveCards(env, live) {
-  const out = []; for (const s of live) { const links = await cbLinks(env, s); const devs = {}; for (const r of s.racks || []) for (let k = 1; k <= CB_PER; k++) { const n = (r - 1) * CB_PER + k; const l = links.find(x => x.dev === n);
-      devs[n] = l ? { name: l.name, recv: !!l.recv, flagged: !!(l.recv && (Object.values(l.recv).some(v => v === false) || l.recvNote)), sret: !!l.sret } : null; }
-    out.push({ id: s.id, period: s.period, racks: s.racks, teacher: s.teacher, sec: s.sec, secLabel: s.secLabel, startedAt: s.startedAt, picked: Object.values(devs).filter(Boolean).length, received: Object.values(devs).filter(x => x && x.recv).length, total: (s.racks || []).length * CB_PER, devs }); }
+  const out = []; const hbm = await cbHbMap(env); const ms = Date.now(); for (const s of live) { const links = await cbLinks(env, s); const devs = {}; const hbs = {}; for (const r of s.racks || []) for (let k = 1; k <= CB_PER; k++) { const n = (r - 1) * CB_PER + k; const l = links.find(x => x.dev === n); const hp = cbHbPub(hbm.get(n), ms, cbSKey(s));
+      devs[n] = l ? { name: l.name, recv: !!l.recv, flagged: !!(l.recv && (Object.values(l.recv).some(v => v === false) || l.recvNote)), sret: !!l.sret, rflag: !!(l.sret && (Object.values(l.sret).some(v => v === false) || l.sretNote)) } : null; hbs[n] = { on: hp.on, vis: hp.vis, opened: hp.opened }; }
+    out.push({ id: s.id, period: s.period, racks: s.racks, teacher: s.teacher, sec: s.sec, secLabel: s.secLabel, startedAt: s.startedAt, picked: Object.values(devs).filter(Boolean).length, received: Object.values(devs).filter(x => x && x.recv).length, total: (s.racks || []).length * CB_PER, devs, hbs }); }
   return out;
 }
 async function handleCB(req, env, ctx, p) {
@@ -5663,7 +5680,7 @@ async function handleCB(req, env, ctx, p) {
   if (op === "week") {
     const T = await exTT(env); const days = cbDays(T);
     let from = cbIsDate(b.from) ? b.from : today; from = exAddD(from, -exDayIdx(from));   /* the Sunday of that week */
-    const to = exAddD(from, 6); const [list, sm] = await Promise.all([cbBookings(env, from, to), cbSessMap(env, from, to)]);
+    const to = exAddD(from, 6); const [list, sm] = await Promise.all([cbBookings(env, from, to), cbSessMap(env, from, to)]); await cbBackfill(env, list, isMine);
     const devs = await cbDevices(env); const rackMaint = { 1: 0, 2: 0, 3: 0 }; for (const d of devs) if (d.st === "maint") rackMaint[d.rack]++;
     const les = cbLessons(T, W.name); const all = W.sup;
     const week = []; for (let i = 0; i < 7; i++) { const date = exAddD(from, i), d = exDayIdx(date); if (days[d]) week.push({ date, d, periods: days[d] }); }
@@ -5693,7 +5710,7 @@ async function handleCB(req, env, ctx, p) {
     const subj = cbS(b.subj, 60) || ((mineSecs.find(s => s.id === sec) || {}).subjs || [])[0] || "";
     const now = new Date().toISOString(); const id = "b" + now.replace(/\D/g, "").slice(2, 14) + Math.random().toString(36).slice(2, 6);
     const base = "cbslot/" + date + "_" + period + "_"; const slotIds = [...racks.map(r => base + "R" + r), base + "T_" + (tkey || "x"), base + "S_" + cbKey(sec)];
-    const book = { id, date, period, racks, teacher: tname, tkey, sec, secLabel: S.label || sec, subj, activity: actv, link, status: "booked", by: W.name, byRole: W.role, at: now, slots: slotIds };
+    const book = { id, date, period, racks, teacher: tname, tkey, sec, secLabel: S.label || sec, subj, activity: actv, link, status: "booked", by: W.name, byRole: W.role, at: now, slots: slotIds, code: cbCode() };
     /* friendly pre-check (which racks are taken), then the atomic insert that decides */
     const ph = slotIds.map(() => "?").join(",");
     const taken = ((await env.DB.prepare("SELECT id FROM app_docs WHERE id IN (" + ph + ")").bind(...slotIds).all()).results || []).map(r => r.id);
@@ -5720,7 +5737,7 @@ async function handleCB(req, env, ctx, p) {
   }
   if (op === "mine") {
     if (!W.can("book") && !W.can("session")) return bad("forbidden", 403);
-    const to = exAddD(today, CB_AHEAD); const [all, sm] = await Promise.all([cbBookings(env, today, to), cbSessMap(env, today, to)]); return json({ ok: true, bookings: all.filter(x => isMine(x)).map(x => cbPub(x, W, true, sm)) });
+    const to = exAddD(today, CB_AHEAD); const [all, sm] = await Promise.all([cbBookings(env, today, to), cbSessMap(env, today, to)]); await cbBackfill(env, all, isMine); return json({ ok: true, bookings: all.filter(x => isMine(x)).map(x => cbPub(x, W, true, sm)) });
   }
   /* ---- the lesson itself: «ابدأ الحصة» gives the code the students type on their devices ---- */
   if (op === "start" || op === "end" || op === "sess") {
@@ -5730,8 +5747,8 @@ async function handleCB(req, env, ctx, p) {
     const cur = await cbSessGet(env, id); const now = new Date().toISOString(); const seeCode = W.sup || (own && W.can("session"));
     if (op === "sess") {
       if (!cur) return json({ ok: true, sess: null, total: bk.racks.length * CB_PER, devices: [] });
-      const links = await cbLinks(env, cur); const devs = []; for (const r of bk.racks) for (let k = 1; k <= CB_PER; k++) { const n = (r - 1) * CB_PER + k; const l = links.find(x => x.dev === n);
-        devs.push({ n, rack: r, name: l ? l.name : "", at: l ? l.pickedAt : "", recv: l && l.recv ? l.recv : null, recvAt: l ? l.recvAt || "" : "", flagged: !!(l && l.recv && Object.values(l.recv).some(v => v === false)), ret: l && l.ret ? l.ret : null }); }
+      const links = await cbLinks(env, cur); const hbm = await cbHbMap(env), hms = Date.now(); const devs = []; for (const r of bk.racks) for (let k = 1; k <= CB_PER; k++) { const n = (r - 1) * CB_PER + k; const l = links.find(x => x.dev === n);
+        devs.push({ n, rack: r, hb: (h => ({ on: h.on, vis: h.vis, opened: h.opened }))(cbHbPub(hbm.get(n), hms, cbSKey(cur))), name: l ? l.name : "", at: l ? l.pickedAt : "", recv: l && l.recv ? l.recv : null, recvAt: l ? l.recvAt || "" : "", flagged: !!(l && l.recv && Object.values(l.recv).some(v => v === false)), ret: l && l.ret ? l.ret : null }); }
       return json({ ok: true, sess: cbSessPub(cur, seeCode), total: devs.length, picked: devs.filter(x => x.name).length, received: devs.filter(x => x.recvAt).length, devices: devs });
     }
     if (op === "end") {
@@ -5743,7 +5760,7 @@ async function handleCB(req, env, ctx, p) {
       if (s0 != null && nowMin < s0 - 20) return bad("early", 400); if (e0 != null && nowMin > e0 + 15) return bad("late", 400); }
     if (cur && cur.status === "live") return json({ ok: true, sess: cbSessPub(cur, true), already: true });
     for (const o of await cbLiveAll(env, today)) if (o.id !== id && (o.racks || []).some(r => bk.racks.includes(r))) { o.status = "ended"; o.endedAt = now; o.endedBy = "auto"; await cbSessPut(env, o); }
-    const s = { id, book: id, date: bk.date, period: bk.period, racks: bk.racks, teacher: bk.teacher, tkey: bk.tkey, sec: bk.sec, secLabel: bk.secLabel, subj: bk.subj || "", activity: bk.activity || "", link: bk.link || "", status: "live", round: cur ? (cur.round || 1) + 1 : 1, code: cbCode(), startedAt: now, startedBy: W.name, endedAt: "" };
+    const s = { id, book: id, date: bk.date, period: bk.period, racks: bk.racks, teacher: bk.teacher, tkey: bk.tkey, sec: bk.sec, secLabel: bk.secLabel, subj: bk.subj || "", activity: bk.activity || "", link: bk.link || "", status: "live", round: cur ? (cur.round || 1) + 1 : 1, code: cur ? cbCode() : bk.code || cbCode(), startedAt: now, startedBy: W.name, endedAt: "" };
     await cbSessPut(env, s); await cbLog(env, { dev: 0, act: "sess", note: "بدء الحصة " + bk.period + " — " + bk.secLabel, by: W.name }); return json({ ok: true, sess: cbSessPub(s, true) });
   }
   /* ---- incidents: any staff member may report on a device he used (teacher: only devices of his own lesson) ---- */
@@ -5772,6 +5789,22 @@ async function handleCB(req, env, ctx, p) {
   }
   /* ---- everything below is for the people who run the cart: every operation checks its own capability ---- */
   const need = c => W.can(c) ? null : bad("forbidden", 403);
+  /* ---- watching one device: what its screen shows and what the student is doing on it (teachers: only devices of their own live lesson) ---- */
+  if (op === "watch") {
+    const n = Math.floor(+b.dev || 0); if (n < 1 || n > CB_N) return bad("dev", 400);
+    const row = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbdev/" + cbDev(n)).first(); const d = row ? cbJ(row.data) || {} : {};
+    const V = await cbdView(env, n, d, today); let okw = W.can("watch");
+    if (!okw && W.can("session") && V.live) { const bkr = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbbook/" + V.live.book).first(); const bk = bkr && cbJ(bkr.data); okw = !!(bk && isMine(bk)); }
+    if (!okw) return bad("forbidden", 403);
+    const L = V.L || null; const hp = cbHbPub(d, Date.now(), V.key || ""); const h = d.hb && V.key && d.hb.key === V.key ? d.hb : null; const c = d.cust || {};
+    const logs = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblog' AND json_extract(data, '$.dev') = ? ORDER BY id DESC LIMIT 6").bind(n).all()).results || []).map(r => cbJ(r.data)).filter(Boolean);
+    return json({ ok: true, n, rack: cbRackOf(n), st: V.v.st, locked: !!V.v.lock, name: V.v.name || "", sec: V.v.sec || "", activity: V.v.activity || "", link: V.v.link || "",
+      sess: V.live ? { period: V.live.period, secLabel: V.live.secLabel, teacher: V.live.teacher, startedAt: V.live.startedAt } : null,
+      on: hp.on, vis: hp.vis, seen: hp.seen, opened: hp.opened, lastOpen: h ? h.lastOpen || "" : "", events: h ? (h.ev || []).slice(-12).reverse().map(e => ({ k: e.k, label: CB_EV[e.k], t: e.t })) : [],
+      pickedAt: L ? L.pickedAt || "" : "", recv: L && L.recv ? L.recv : null, recvAt: L ? L.recvAt || "" : "", recvNote: L ? L.recvNote || "" : "", sret: L && L.sret ? L.sret : null, sretAt: L ? L.sretAt || "" : "", sretNote: L ? L.sretNote || "" : "",
+      status: d.status === "maint" ? "maint" : c.st === "out" ? "out" : "cart", holder: c.st === "out" && c.holder ? c.holder.name || "" : "", note: d.note || "", hasKey: !!d.keyHash,
+      log: logs.map(x => ({ act: x.act, at: x.at, by: x.by || "", note: x.note || "", holder: x.holder && x.holder.name ? x.holder.name : "" })) });
+  }
   if (op === "overview") {
     if (!W.can("map")) return bad("forbidden", 403);
     const [devs, list, sm] = await Promise.all([cbDevices(env), cbBookings(env, today, exAddD(today, 14)), cbSessMap(env, today, exAddD(today, 14))]); const T = await exTT(env);
@@ -5812,7 +5845,7 @@ async function handleCB(req, env, ctx, p) {
     const logs = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblog' ORDER BY id DESC LIMIT 14").all()).results || []).map(r => cbJ(r.data)).filter(Boolean);
     const sess = ((await env.DB.prepare("SELECT COUNT(*) c FROM app_docs WHERE col = 'cbsess' AND json_extract(data, '$.date') = ?").bind(today).first()) || {}).c || 0;
     return json({ ok: true, today, nowMin, devices: { total: devs.length, cart: devs.filter(d => d.st === "cart").length, out: devs.filter(d => d.st === "out").length, maint: devs.filter(d => d.st === "maint").length, notes: devs.filter(d => d.hasNote).length, noKey: devs.filter(d => !d.hasKey).length },
-      bookingsToday: list.length, sessionsToday: sess, live: await cbLiveCards(env, live), incidents: ic, recent: logs, bookings: list.map(x => ({ ...cbPub(x, W, false, sm), teacher: x.teacher })) });
+      bookingsToday: list.length, sessionsToday: sess, live: await cbLiveCards(env, live), holders: devs.filter(x => x.st === "out").map(x => ({ n: x.n, rack: x.rack, name: (x.holder || {}).name || "", sec: (x.holder || {}).sec || "", at: x.at, late: !live.some(o => (o.racks || []).includes(x.rack)) && Date.now() - Date.parse(x.at || 0) > 10 * 60e3, on: x.hb.on })), incidents: ic, recent: logs, bookings: list.map(x => ({ ...cbPub(x, W, false, sm), teacher: x.teacher })) });
   }
   if (["incList", "incPhoto", "maintList"].includes(op) && !W.can("incview")) return bad("forbidden", 403);
   if (op === "incList") {
