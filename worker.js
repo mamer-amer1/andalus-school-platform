@@ -747,7 +747,7 @@ async function handleINT(req, env, p, H) {
 return { handleINT, INT_RULES, INT_COLS };
 })();
 
-const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"]];
+const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbrtc", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
 /* «شطرنج أندلس» lives under chess/… with the rules it had on Claude ("owner" → platform admin). */
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
@@ -841,7 +841,7 @@ async function who(req, env) {
    RULE FOR EVERY FUTURE ADDITION: a new API route or collection that belongs to a page/service is added to UX_API / UX_COLS
    under that page's registry key (the same key as the page's data-nav in index.html), so the central switch governs it too. */
 const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/cb/", "cb"], ["/api/ld/", "ld"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
-const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg"] };
+const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg", "cbrtc"] };
 /* the audiences a mapped key is NEVER open to, whatever the settings (staff-only services refuse parents and visitors) */
 const UX_NEVER = { cb: ["par", "pub"], cv: ["par", "pub"], wpss: ["par", "pub"], ctl: ["par", "pub"], cards: ["par", "pub"] };
 let UX_CFG = null, UX_CFG_AT = 0;
@@ -5575,6 +5575,17 @@ async function cbDevAuth(req, env, b) {
   if (!d || !d.keyHash || !sameSecret(await sha256hex("cbd|" + n + "|" + k), d.keyHash)) { await authFailed(env, ak); return { err: bad("key", 403) }; }
   return { n, d };
 }
+/* ---- screen sharing, only with the student's own consent: the student's browser asks, he picks what to share, he can stop at any time.
+   The server only passes the WebRTC handshake between the two screens (doc cbrtc/NN); no picture ever goes through it and nothing is recorded. ---- */
+const CB_RTC_ID = n => "cbrtc/" + cbDev(n);
+const CB_RTC_LIVE = ["asked", "offer", "live"];
+const cbRtcFresh = (r, ms) => !!(r && CB_RTC_LIVE.includes(r.st) && ms - Date.parse(r.at || 0) < (r.st === "asked" ? 3 * 60e3 : 6 * 3600e3));
+const cbIce = a => (Array.isArray(a) ? a : []).slice(0, 12).map(c => c && typeof c === "object" ? { candidate: String(c.candidate || "").slice(0, 500), sdpMid: c.sdpMid == null ? null : String(c.sdpMid).slice(0, 20), sdpMLineIndex: Number.isInteger(c.sdpMLineIndex) ? c.sdpMLineIndex : null } : null).filter(c => c && c.candidate);
+const cbSdp = v => { const t = typeof v === "string" ? v : ""; return t.length > 0 && t.length <= 20000 ? t : ""; };
+async function cbRtcGet(env, n) { const row = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind(CB_RTC_ID(n)).first(); return row ? cbJ(row.data) : null; }
+async function cbRtcPut(env, n, d) { const at = new Date().toISOString(); await upsert(env, [{ id: CB_RTC_ID(n), col: "cbrtc", data: d, updated_at: at }]); }
+async function cbRtcEdit(env, n, fn) { return cbUpd(env, CB_RTC_ID(n), fn); }
+async function cbMayWatch(env, W, V, isMine) { if (W.can("watch")) return true; if (!(W.can("session") && V.live)) return false; const bkr = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbbook/" + V.live.book).first(); const bk = bkr && cbJ(bkr.data); return !!(bk && isMine(bk)); }
 async function cbdView(env, n, d, today) {
   const live = await cbLive(env, cbRackOf(n), today); if (!live) return { v: { st: "wait" } };
   const key = cbSKey(live), lk = d.dlock && d.dlock.until && d.dlock.until > new Date().toISOString() ? d.dlock.until : "";
@@ -5598,7 +5609,20 @@ async function handleCBD(req, env, ctx, p) {
         await cbUpd(env, id, x => { const o = x.hb || {}; const same = (o.key || "") === key; const ev = same ? (o.ev || []).slice() : []; for (const k of evs) ev.push({ k, t: now });
           x.hb = { at: now, vis, scr: V.v.st, key, ev: ev.slice(-16), opened: (same ? o.opened || 0 : 0) + evs.filter(k => k === "open").length, lastOpen: evs.includes("open") ? now : same ? o.lastOpen || "" : "" }; });
     }
-    return json({ ok: true, n, ...V.v });
+    let share = null;
+    if (V.live) { const r = await cbRtcGet(env, n); if (r && r.key === V.key) { if (r.st === "asked" && cbRtcFresh(r, Date.now())) share = { rid: r.rid, by: r.by, auto: !!r.auto }; else if (r.st === "offer" || r.st === "live") share = { rid: r.rid, by: r.by, active: true }; } }
+    else { const r = await cbRtcGet(env, n); if (r && CB_RTC_LIVE.includes(r.st)) { await cbRtcEdit(env, n, x => { x.st = "ended"; x.why = "lesson"; x.endedAt = now; }); share = { stop: true }; } }
+    return json({ ok: true, n, ...V.v, ...(share ? { share } : {}) });
+  }
+  if (op === "shareNo" || op === "shareOffer" || op === "shareSig" || op === "shareEnd") {
+    const r = await cbRtcGet(env, n); const rid = String(b.rid || ""); if (!r || r.rid !== rid || !V.live || r.key !== V.key) return bad("gone", 409);
+    if (op === "shareNo") { if (r.st !== "asked") return bad("state", 409); await cbRtcEdit(env, n, x => { x.st = "declined"; x.endedAt = now; }); await cbLog(env, { dev: n, act: "share", note: "رفض الطالب مشاهدة شاشته", by: r.by }); return json({ ok: true }); }
+    if (op === "shareOffer") { const o = cbSdp(b.offer); if (!o) return bad("offer", 400); if (r.st !== "asked" || !cbRtcFresh(r, Date.now())) return bad("state", 409);
+      await cbRtcEdit(env, n, x => { x.st = "offer"; x.offer = o; x.cs = cbIce(b.cand); x.cv = []; x.answer = ""; x.okAt = now; }); await cbLog(env, { dev: n, act: "share", note: "وافق الطالب على مشاركة شاشته", by: r.by }); return json({ ok: true }); }
+    if (op === "shareSig") { if (!CB_RTC_LIVE.includes(r.st)) return json({ ok: true, st: r.st }); const add = cbIce(b.cand);
+      if (add.length || (b.live === true && r.st === "offer")) await cbRtcEdit(env, n, x => { if (add.length) x.cs = [...(x.cs || []), ...add].slice(-40); if (b.live === true && x.st === "offer") x.st = "live"; });
+      const f = add.length || b.live === true ? (await cbRtcGet(env, n)) || r : r; return json({ ok: true, st: f.st, answer: f.answer || "", cv: f.cv || [] }); }
+    await cbRtcEdit(env, n, x => { if (CB_RTC_LIVE.includes(x.st)) { x.st = "ended"; x.why = "student"; x.endedAt = now; } }); await cbLog(env, { dev: n, act: "share", note: "أوقف الطالب المشاركة", by: r.by }); return json({ ok: true });
   }
   if (V.v.st === "wait") return json({ error: "wait", st: "wait" }, 409);
   if (op === "code") {
@@ -5789,13 +5813,33 @@ async function handleCB(req, env, ctx, p) {
   }
   /* ---- everything below is for the people who run the cart: every operation checks its own capability ---- */
   const need = c => W.can(c) ? null : bad("forbidden", 403);
+  /* ---- asking a student to share his screen (he must accept and choose what to share) ---- */
+  if (op === "shareReq" || op === "shareView") {
+    const now = new Date().toISOString(); const n = Math.floor(+b.dev || 0); if (n < 1 || n > CB_N) return bad("dev", 400);
+    const row = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbdev/" + cbDev(n)).first(); const d = row ? cbJ(row.data) || {} : {};
+    const V = await cbdView(env, n, d, today); if (!(await cbMayWatch(env, W, V, isMine))) return bad("forbidden", 403);
+    if (!V.live || !["check", "run", "done"].includes(V.v.st)) return bad("nolesson", 409);   /* only after the student picked his name: he knows who is asking and why */
+    const r = await cbRtcGet(env, n); const ms = Date.now(); const mineReq = r && r.byKey === (W.key || W.name);
+    if (op === "shareReq") {
+      if (!cbHbPub(d, ms, V.key).on) return bad("offline", 409);
+      if (r && r.key === V.key && cbRtcFresh(r, ms) && !mineReq && ms - Date.parse(r.at || 0) < 2 * 60e3) return bad("busy", 409);
+      const rid = Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 6);
+      const cfgS = (await getDoc(env, "cbcfg/main").catch(() => null)) || {}; const auto = cfgS.shareMode !== "ask";
+      await cbRtcPut(env, n, { n, rid, auto, key: V.key, by: W.name, byKey: W.key || W.name, at: now, st: "asked", offer: "", answer: "", cs: [], cv: [] });
+      await cbLog(env, { dev: n, act: "share", note: auto ? "طلب مشاهدة شاشة الطالب (مشاركة إلزامية أثناء الحصة)" : "طلب مشاهدة شاشة الطالب", by: W.name }); return json({ ok: true, rid });
+    }
+    const rid = String(b.rid || ""); if (!r || r.rid !== rid || !mineReq) return bad("gone", 409);
+    if (b.stop === true) { if (CB_RTC_LIVE.includes(r.st)) await cbRtcEdit(env, n, x => { x.st = "ended"; x.why = "viewer"; x.endedAt = now; }); return json({ ok: true, st: "ended" }); }
+    const ans = cbSdp(b.answer), add = cbIce(b.cand);
+    if ((ans || add.length) && (r.st === "offer" || r.st === "live")) await cbRtcEdit(env, n, x => { if (ans && !x.answer) x.answer = ans; if (add.length) x.cv = [...(x.cv || []), ...add].slice(-40); });
+    const f = ans || add.length ? (await cbRtcGet(env, n)) || r : r; const st = f.key !== V.key ? "ended" : (f.st === "asked" && !cbRtcFresh(f, ms) ? "timeout" : f.st);
+    return json({ ok: true, st, offer: st === "offer" || st === "live" ? f.offer || "" : "", cs: st === "offer" || st === "live" ? f.cs || [] : [], why: f.why || "" });
+  }
   /* ---- watching one device: what its screen shows and what the student is doing on it (teachers: only devices of their own live lesson) ---- */
   if (op === "watch") {
     const n = Math.floor(+b.dev || 0); if (n < 1 || n > CB_N) return bad("dev", 400);
     const row = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbdev/" + cbDev(n)).first(); const d = row ? cbJ(row.data) || {} : {};
-    const V = await cbdView(env, n, d, today); let okw = W.can("watch");
-    if (!okw && W.can("session") && V.live) { const bkr = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbbook/" + V.live.book).first(); const bk = bkr && cbJ(bkr.data); okw = !!(bk && isMine(bk)); }
-    if (!okw) return bad("forbidden", 403);
+    const V = await cbdView(env, n, d, today); if (!(await cbMayWatch(env, W, V, isMine))) return bad("forbidden", 403);
     const L = V.L || null; const hp = cbHbPub(d, Date.now(), V.key || ""); const h = d.hb && V.key && d.hb.key === V.key ? d.hb : null; const c = d.cust || {};
     const logs = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblog' AND json_extract(data, '$.dev') = ? ORDER BY id DESC LIMIT 6").bind(n).all()).results || []).map(r => cbJ(r.data)).filter(Boolean);
     return json({ ok: true, n, rack: cbRackOf(n), st: V.v.st, locked: !!V.v.lock, name: V.v.name || "", sec: V.v.sec || "", activity: V.v.activity || "", link: V.v.link || "",
