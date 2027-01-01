@@ -180,7 +180,7 @@ async function handleINT(req, env, p, H) {
   if (!C.active && !adm) return json({ role: "off" });
   const rg = (() => { const lim = Date.parse(DAEM.days[3] + "T" + ((C.dsched[3][0] || {}).from || SF.from) + ":00+03:00"), f = C.regFrom ? Date.parse(C.regFrom + ":00+03:00") : 0, t = C.regTo ? Date.parse(C.regTo + ":00+03:00") : 0, st = !C.regOpen ? "off" : now >= lim ? "end" : f && now < f ? "before" : t && now > t ? "after" : "open"; return { st, open: st === "open" }; })();
   const base = { now, exams: C.exams.map((r, g) => r.map((d, s) => C.exOn[g][s] ? d : null)), exOn: C.exOn, daem: { days: DAEM.days, from: SF.from, to: SF.to, sched: C.dsched }, len: LEN, early: EARLY, skills: C.skills, skillsG: C.skillsG, skillsGS: C.skillsGS, skillsT: C.skillsT, term: C.term, regOpen: rg.open, regState: rg.st, regMsg: C.regMsg || "", sign: C.sign, regFrom: C.regFrom, regTo: C.regTo, ftabs: C.ftabs };
-  const save = async list => { const r = await H.patchDoc(env, "intcfg/main", "intcfg", [...list, [["updatedAt"], at]]); if (r.busy) return bad("busy", 409); if (r.tooLarge) return bad("too large", 413); return json({ ok: true }); };
+  const save = async list => { const r = await H.patchDoc(env, "intcfg/main", "intcfg", [...list, [["updatedAt"], at]]); if (r.busy) return bad("busy", 409); if (r.tooLarge) return bad("too large", 413); res.d.id = id; return json({ ok: true, case: gdFull(res.d, "full", W) }); };
   const pub = (m, url) => ({ k: m.k, s: m.s, g: m.g, t: m.t, date: m.date, h: m.h, st: meetState(m, now), ...(url ? { url: m.url } : {}) });
   const kidsOf = async () => {
     const ids = ((u.fam && u.fam.sids) || []).slice(0, 12); if (!ids.length) return [];
@@ -747,7 +747,7 @@ async function handleINT(req, env, p, H) {
 return { handleINT, INT_RULES, INT_COLS };
 })();
 
-const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbrtc", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"], ["syprog", "admin", "admin"], ["sytask", "admin", "admin"], ["sycfg", "admin", "admin"], ["sylog", "admin", "admin"]];
+const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbrtc", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"], ["syprog", "admin", "admin"], ["sytask", "admin", "admin"], ["sycfg", "admin", "admin"], ["sylog", "admin", "admin"], ["sycase", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
 /* «شطرنج أندلس» lives under chess/… with the rules it had on Claude ("owner" → platform admin). */
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
@@ -841,7 +841,7 @@ async function who(req, env) {
    RULE FOR EVERY FUTURE ADDITION: a new API route or collection that belongs to a page/service is added to UX_API / UX_COLS
    under that page's registry key (the same key as the page's data-nav in index.html), so the central switch governs it too. */
 const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/cb/", "cb"], ["/api/sy/", "sy"], ["/api/ld/", "ld"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
-const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], sy: ["syprog", "sytask", "sycfg", "sylog"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg", "cbrtc"] };
+const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], sy: ["syprog", "sytask", "sycfg", "sylog", "sycase"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg", "cbrtc"] };
 /* the audiences a mapped key is NEVER open to, whatever the settings (staff-only services refuse parents and visitors) */
 const UX_NEVER = { cb: ["par", "pub"], cv: ["par", "pub"], wpss: ["par", "pub"], ctl: ["par", "pub"], cards: ["par", "pub"] };
 let UX_CFG = null, UX_CFG_AT = 0;
@@ -5605,16 +5605,21 @@ const SY = {
   gd: { name: "الإرشاد الطلابي", types: { pre: "وقائي", the: "علاجي", awa: "توعوي", gui: "إرشادي", edu: "تربوي" } },
 };
 const SY_CAPS = ["open", "view", "propose", "tasks", "manage", "approve", "reports", "audit", "people"];
-const SY_CAP_INFO = { open: ["a", "الدخول إلى المنظومة (مغلقة على غير الإدارة حتى تُفعَّل)"], view: ["t", "الاطلاع على البرامج والأنشطة المسموحة"], propose: ["t", "اقتراح برامج جديدة وتعديل مقترحاته"], tasks: ["t", "تنفيذ المهام المسندة وإضافة مهام لبرامجه"], manage: ["s", "متابعة كل البرامج والمهام وإسنادها وتحريك مراحلها"], approve: ["a", "اعتماد البرامج ورفضها وأرشفتها"], reports: ["a", "لوحة القيادة والتقارير"], audit: ["a", "الاطلاع على سجل التدقيق"], people: ["a", "إدارة الصلاحيات وما يظهر للطلاب"] };
+const SY_GD_CAPS = ["refer", "counsel"];   /* only meaningful in the guidance system */
+const syCapList = sys => sys === "gd" ? [...SY_CAPS, ...SY_GD_CAPS] : SY_CAPS;
+const SY_CAP_INFO = { open: ["a", "الدخول إلى المنظومة (مغلقة على غير الإدارة حتى تُفعَّل)"], view: ["t", "الاطلاع على البرامج والأنشطة المسموحة"], propose: ["t", "اقتراح برامج جديدة وتعديل مقترحاته"], tasks: ["t", "تنفيذ المهام المسندة وإضافة مهام لبرامجه"], manage: ["s", "متابعة كل البرامج والمهام وإسنادها وتحريك مراحلها"], approve: ["a", "اعتماد البرامج ورفضها وأرشفتها"], reports: ["a", "لوحة القيادة والتقارير"], audit: ["a", "الاطلاع على سجل التدقيق"], people: ["a", "إدارة الصلاحيات وما يظهر للطلاب"], refer: ["t", "إحالة طالب إلى المرشد ومتابعة إحالاته فقط"], counsel: ["s", "العمل كمرشد: فتح حالات الطلاب وإدارة ملفاتها (لا يطّلع عليها غيره)"] };
 const SY_ROLE_DEF = { teacher: ["view", "propose", "tasks"], supervisor: ["view", "propose", "tasks", "manage", "reports"], deputy: ["view", "propose", "tasks", "manage", "approve", "reports"], principal: SY_CAPS.filter(c => c !== "open") };
+const SY_ROLE_DEF_GD = { teacher: [...SY_ROLE_DEF.teacher, "refer"], supervisor: [...SY_ROLE_DEF.supervisor, "refer"], deputy: [...SY_ROLE_DEF.deputy, "refer"], principal: [...SY_CAPS.filter(c => c !== "open"), "refer"] };   /* "counsel" is never given by default: the administration names the counselors */
 const SY_STATES = ["draft", "pending", "approved", "running", "done", "archived", "rejected"];
 /* from -> [to, who may]  (o = owner / creator, m = manage, a = approve) */
 const SY_MOVE = { "draft>pending": "om", "rejected>draft": "om", "pending>approved": "a", "pending>rejected": "a", "pending>draft": "oma", "approved>running": "om", "running>done": "om", "done>archived": "ma", "approved>draft": "a", "running>approved": "a", "archived>done": "a" };
-function syCaps(role, cfg, aid) {
-  if (role === "admin") return new Set(SY_CAPS);
-  const rc = cfg && cfg.roleCaps && Array.isArray(cfg.roleCaps[role]) ? cfg.roleCaps[role] : SY_ROLE_DEF[role] || SY_ROLE_DEF.teacher;
-  const s = new Set(rc.filter(c => SY_CAPS.includes(c)));
-  const u = cfg && cfg.users && aid && cfg.users[aid]; if (u) { for (const c of u.grant || []) if (SY_CAPS.includes(c)) s.add(c); for (const c of u.deny || []) s.delete(c); }
+function syCaps(role, cfg, aid, sys) {
+  const L = syCapList(sys);
+  if (role === "admin") return new Set(L);
+  const D = sys === "gd" ? SY_ROLE_DEF_GD : SY_ROLE_DEF;
+  const rc = cfg && cfg.roleCaps && Array.isArray(cfg.roleCaps[role]) ? cfg.roleCaps[role] : D[role] || D.teacher;
+  const s = new Set(rc.filter(c => L.includes(c)));
+  const u = cfg && cfg.users && aid && cfg.users[aid]; if (u) { for (const c of u.grant || []) if (L.includes(c)) s.add(c); for (const c of u.deny || []) s.delete(c); }
   if (role === "principal" && s.has("open")) s.add("people");   /* once open, the principal can always reach the permissions page */
   return s;
 }
@@ -5622,13 +5627,13 @@ async function syWho(env, u, sys) {
   if (u.badTok || u.fam || u.viewer || !u.tok) return null;
   const nm = String(u.tok.n || "");
   const mk = (base, caps) => ({ ...base, caps, can: c => caps.has(c) });
-  if (u.level >= LV.admin) return mk({ role: "admin", key: "adm", name: !nm || nm === "staff" ? "الإدارة" : nm }, syCaps("admin"));
+  if (u.level >= LV.admin) return mk({ role: "admin", key: "adm", name: !nm || nm === "staff" ? "الإدارة" : nm }, syCaps("admin", null, "", sys));
   if (u.level < LV.interact) return null;
   const aid = String(u.tok.aid || "").replace(/[^\w-]/g, "");
   const [a, cfg] = await Promise.all([aid ? getDoc(env, "accts/" + aid).catch(() => null) : null, getDoc(env, "sycfg/" + sys).catch(() => null)]);
   if (aid && a && a.status && a.status !== "active") return null;
   const ar = String((a && a.role) || ""); const role = ar === "principal" ? "principal" : ar === "deputy" ? "deputy" : ar === "supervisor" || (!ar && u.tok.r === "sup") ? "supervisor" : "teacher";
-  const caps = syCaps(role, cfg || {}, aid); if (!caps.has("open")) return null;
+  const caps = syCaps(role, cfg || {}, aid, sys); if (!caps.has("open")) return null;
   return mk({ role, key: aid || cbKey(nm), aid, name: nm || (a && a.name) || "" }, caps);
 }
 const syId = (col, sys) => col + "/" + sys + "/" + new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14) + "_" + Math.random().toString(36).slice(2, 8);
@@ -5647,6 +5652,42 @@ function syProg(sys, b) {
   return { v: { title: t, type, goals: syStr(b.goals, 1200), grades, start, end, place: syStr(b.place, 120), owner: syPerson(b.owner), supervisor: syPerson(b.supervisor), budget, fee, stages, result: syStr(b.result, 1500), showStudents: !!b.showStudents, staffShow: b.staffShow !== false } };
 }
 const syProgress = p => { const s = p.stages || []; return s.length ? Math.round(100 * s.filter(x => x.done).length / s.length) : (p.status === "done" || p.status === "archived" ? 100 : 0); };
+/* ===== guidance cases (sys "gd" only). Privacy model: the file of a case is readable ONLY by the counselor it is assigned to, by people the
+   counselor named explicitly, and by the administration. Whoever referred the student sees his own referral and its status; a person who only
+   assigns cases sees who/what/status but never the reason or the notes. Every opening of a file is written to the audit trail. ===== */
+const GD_CAT = { beh: "سلوكي", aca: "دراسي", soc: "اجتماعي", fam: "أسري", emo: "نفسي وانفعالي", hea: "صحي", att: "غياب وتأخر", oth: "أخرى" };
+const GD_PRIO = { low: "عادية", mid: "مهمة", high: "عاجلة" };
+const GD_ST = { new: "جديدة", open: "مفتوحة", follow: "قيد المتابعة", refd: "محالة للخارج", closed: "مغلقة" };
+const GD_KIND = { session: "جلسة إرشادية", note: "ملاحظة", obs: "ملاحظة سلوكية" };
+const GD_MODE = { call: "اتصال", meet: "لقاء", msg: "رسالة" };
+const PR = p => ({ low: 0, mid: 1, high: 2 })[p] || 0;
+const gdRid = () => Math.random().toString(36).slice(2, 9);
+async function syAcctCaps(env, cfg, key, sys) {
+  const k = String(key || "").replace(/[^\w-]/g, ""); if (!k) return null; const a = await getDoc(env, "accts/" + k).catch(() => null); if (!a || (a.status && a.status !== "active")) return null;
+  const ar = String(a.role || ""); const role = ar === "principal" ? "principal" : ar === "deputy" ? "deputy" : ar === "supervisor" ? "supervisor" : "teacher";
+  return { key: k, name: String(a.name || ""), caps: syCaps(role, cfg || {}, k, sys) };
+}
+/* "full" = counselor / administration (read + write) · "read" = named by the counselor · "ref" = the person who referred · "meta" = can assign · "" = nothing */
+function gdLevel(x, W) {
+  if (W.role === "admin") return "full";
+  if (x.counselor && x.counselor.key === W.key && W.can("counsel")) return "full";
+  if ((x.grants || []).some(g => g.key === W.key)) return "read";
+  if ((x.rfs || []).some(r => r.key === W.key)) return "ref";
+  if (W.can("manage")) return "meta";
+  return "";
+}
+const gdStu = s => ({ id: s.id, name: s.name, grade: s.grade || "", cls: s.cls || "" });
+function gdCard(x, level, W) {
+  const base = { id: x.id, cat: x.cat, catName: GD_CAT[x.cat] || x.cat, prio: x.prio, prioName: GD_PRIO[x.prio] || x.prio, status: x.status, statusName: GD_ST[x.status] || x.status, counselor: x.counselor || null, at: x.at, level };
+  if (level === "full" || level === "read") {
+    const meets = (x.meets || []).filter(m => !m.done && m.date).map(m => m.date).sort();
+    const st = (x.plan && x.plan.steps) || [];
+    return { ...base, student: x.student, refBy: (x.rfs && x.rfs[0]) ? { name: x.rfs[0].name } : null, nNotes: (x.notes || []).length, nMeets: (x.meets || []).length, nextMeet: meets[0] || "", plan: st.length ? Math.round(100 * st.filter(s => s.done).length / st.length) : null, upd: x.upd || x.at };
+  }
+  if (level === "ref") return { ...base, student: { name: x.student.name, grade: x.student.grade, cls: x.student.cls }, reason: ((x.rfs || []).find(r => r.key === W.key) || {}).reason || "", refBy: { name: W.name } };
+  return { ...base, student: { name: x.student.name, grade: x.student.grade, cls: x.student.cls }, refBy: (x.rfs && x.rfs[0]) ? { name: x.rfs[0].name } : null };
+}
+function gdFull(d, lv, W) { return { ...gdCard(d, lv, W), student: d.student, rfs: d.rfs || [], summary: d.summary || "", outcome: d.outcome || "", notes: [...(d.notes || [])].reverse(), plan: d.plan || { goals: "", steps: [] }, meets: [...(d.meets || [])].sort((a, c) => String(c.date).localeCompare(String(a.date))), ext: d.ext || [], parents: [...(d.parents || [])].reverse(), grants: d.grants || [], hist: [...(d.hist || [])].reverse().slice(0, 40) }; }
 async function handleSY(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   const m = p.match(/^\/api\/sy\/(ac|gd)\/([A-Za-z]+)$/); if (!m) return bad("op", 404);
@@ -5669,7 +5710,7 @@ async function handleSY(req, env, ctx, p) {
   const seeAll = W.can("manage") || W.can("approve") || W.can("reports");
   const canSee = x => seeAll || isMine(x) || (W.can("view") && x.staffShow !== false && ["approved", "running", "done"].includes(x.status));
   const pub = x => ({ id: x.id, title: x.title, type: x.type, typeName: SY[sys].types[x.type] || x.type, goals: x.goals, grades: x.grades || [], start: x.start, end: x.end, place: x.place, owner: x.owner, supervisor: x.supervisor, budget: x.budget, fee: x.fee, stages: x.stages || [], result: x.result, showStudents: !!x.showStudents, staffShow: x.staffShow !== false, status: x.status, note: x.note || "", by: x.by, at: x.at, mine: !!isMine(x), progress: syProgress(x), hist: (x.hist || []).slice(-12) });
-  if (op === "me") return json({ ok: true, sys, name: SY[sys].name, types: SY[sys].types, me: { name: W.name, key: W.key, role: W.role, caps: [...W.caps] }, today, stu: cfg.stu || { on: false, show: {} } });
+  if (op === "me") return json({ ok: true, sys, name: SY[sys].name, types: SY[sys].types, me: { name: W.name, key: W.key, role: W.role, caps: [...W.caps], reader: sys === "gd" && W.role !== "admin" ? (await syAll(env, "sycase", "gd")).filter(x => (x.grants || []).some(g => g.key === W.key)).length : 0 }, today, stu: cfg.stu || { on: false, show: {} } });
   if (op === "users") {
     if (!W.can("manage") && !W.can("propose") && !W.can("tasks")) return bad("forbidden", 403);
     const rows = (await sbRows(env, "col", ["accts"], "id,data")).map(r => ({ id: r.id.split("/").pop(), d: r.data || {} })).filter(x => x.d.status === "active" && x.d.name && ["teacher", "supervisor", "deputy", "principal", "subjsup", "coordinator", "staff"].includes(x.d.role));
@@ -5720,6 +5761,109 @@ async function handleSY(req, env, ctx, p) {
     if (res.missing) return bad("missing", 404); if (res.err) return bad(res.err, res.err === "forbidden" ? 403 : 409);
     await syLog(env, sys, { act: "stage", ref: id, note: (res.d.stages[i] || {}).t, by: W.name }); return json({ ok: true, progress: syProgress(res.d) });
   }
+  /* ---- guidance: student cases ---- */
+  if (sys === "gd" && /^(stuFind|caseList|caseOpen|caseRefer|caseAssign|counselors|caseSave|caseNote|planSave|meetSave|refOut|parentLog|grantSave|caseDash)$/.test(op)) {
+    const CID = "sycase/gd/";
+    if (op === "stuFind") {
+      if (!W.can("refer") && !W.can("counsel")) return bad("forbidden", 403);
+      const q = syStr(b.q, 60).replace(/\s+/g, " "); if (q.length < 2) return json({ ok: true, list: [] });
+      const rows = await sbRows(env, "col", ["students"], "id,data");
+      const list = rows.filter(r => r.data && r.data.status !== "deleted" && String(r.data.name || "").includes(q)).slice(0, 15).map(r => gdStu({ id: r.id.split("/").pop(), name: String(r.data.name || ""), grade: r.data.grade, cls: r.data.cls }));
+      return json({ ok: true, list });
+    }
+    if (op === "caseList") {
+      const all = await syAll(env, "sycase", "gd"); const out = [];
+      for (const x of all) { const lv = gdLevel(x, W); if (lv) out.push(gdCard(x, lv, W)); }
+      out.sort((a, c) => (a.status === "closed") - (c.status === "closed") || String(c.upd || c.at).localeCompare(String(a.upd || a.at)));
+      return json({ ok: true, list: out, cats: GD_CAT, prios: GD_PRIO, states: GD_ST });
+    }
+    if (op === "caseRefer") {
+      const own = W.can("counsel"); if (!W.can("refer") && !own) return bad("forbidden", 403);
+      const sid = String(b.sid || "").replace(/[^\w-]/g, ""); const st = sid ? await getDoc(env, "students/" + sid).catch(() => null) : null; if (!st || st.status === "deleted" || !String(st.name || "").trim()) return bad("student", 404);
+      const cat = GD_CAT[b.cat] ? b.cat : null, prio = GD_PRIO[b.prio] ? b.prio : "low"; if (!cat) return bad("cat", 400);
+      const reason = syStr(b.reason, 1200); if (reason.length < 5) return bad("reason", 400);
+      const stu = gdStu({ id: sid, name: String(st.name), grade: st.grade, cls: st.cls });
+      const ex = (await syAll(env, "sycase", "gd")).find(x => x.student && x.student.id === sid && x.status !== "closed");
+      const rf = { key: W.key, name: W.name, at: now, reason };
+      if (ex) {   /* no duplicate file: the new referral is attached to the open one (the teacher is not told anything about it) */
+        const res = await cbUpd(env, ex.id, d => { d.rfs = [...(d.rfs || []), rf].slice(-20); if (PR(b.prio) > PR(d.prio)) d.prio = prio; d.upd = now; d.hist = [...(d.hist || []), { at: now, by: W.name, act: "إحالة إضافية" }].slice(-80); });
+        if (res.missing) return bad("missing", 404); await syLog(env, "gd", { act: "case+ref", ref: ex.id, note: "إحالة إضافية", by: W.name }); return json({ ok: true, id: ex.id, merged: true });
+      }
+      const nid = syId("sycase", "gd"); const d = { student: stu, cat, prio, status: own ? "open" : "new", counselor: own ? { key: W.key, name: W.name } : null, rfs: own ? [] : [rf], notes: [], plan: { goals: "", steps: [] }, meets: [], ext: [], parents: [], grants: [], by: W.name, ckey: W.key, at: now, upd: now, hist: [{ at: now, by: W.name, act: own ? "فتح ملف" : "إحالة" }] };
+      await upsert(env, [{ id: nid, col: "sycase", data: d, updated_at: now }]); await syLog(env, "gd", { act: own ? "case+" : "case+ref", ref: nid, note: stu.name, by: W.name });
+      return json({ ok: true, id: nid });
+    }
+    if (op === "counselors") {
+      if (!W.can("manage")) return bad("forbidden", 403);
+      const rows = (await sbRows(env, "col", ["accts"], "id,data")).map(r => ({ id: r.id.split("/").pop(), d: r.data || {} })).filter(x => x.d.status === "active" && x.d.name);
+      const cases = await syAll(env, "sycase", "gd"); const list = [];
+      for (const r of rows) { const ar = String(r.d.role || ""); const role = ar === "principal" ? "principal" : ar === "deputy" ? "deputy" : ar === "supervisor" ? "supervisor" : "teacher"; if (!syCaps(role, cfg, r.id, "gd").has("open") || !syCaps(role, cfg, r.id, "gd").has("counsel")) continue; list.push({ key: r.id, name: String(r.d.name), open: cases.filter(x => x.counselor && x.counselor.key === r.id && x.status !== "closed").length }); }
+      return json({ ok: true, list: list.sort((a, c) => a.open - c.open || a.name.localeCompare(c.name, "ar")) });
+    }
+    if (op === "caseAssign") {
+      if (!W.can("manage")) return bad("forbidden", 403);
+      const id = String(b.id || ""); if (!id.startsWith(CID)) return bad("missing", 404);
+      const T = await syAcctCaps(env, cfg, b.to, "gd"); if (!T || !T.caps.has("open") || !T.caps.has("counsel")) return bad("notcounselor", 400);
+      const res = await cbUpd(env, id, d => { if (d.status === "closed") return { err: "state" }; d.counselor = { key: T.key, name: T.name }; if (d.status === "new") d.status = "open"; d.upd = now; d.hist = [...(d.hist || []), { at: now, by: W.name, act: "إسناد إلى " + T.name }].slice(-80); });
+      if (res.missing) return bad("missing", 404); if (res.err) return bad(res.err, 409);
+      await syLog(env, "gd", { act: "case>assign", ref: id, note: res.d.student.name + " ← " + T.name, by: W.name }); return json({ ok: true });
+    }
+    if (op === "caseOpen") {
+      const id = String(b.id || ""); if (!id.startsWith(CID)) return bad("missing", 404); const d = await getDoc(env, id).catch(() => null); if (!d) return bad("missing", 404); d.id = id;
+      const lv = gdLevel(d, W); if (!lv) return bad("forbidden", 403);
+      if (lv === "full" || lv === "read") { await syLog(env, "gd", { act: "case:open", ref: id, note: d.student.name + (lv === "read" ? " (اطلاع)" : ""), by: W.name }); return json({ ok: true, level: lv, canWrite: lv === "full", case: gdFull(d, lv, W) }); }
+      return json({ ok: true, level: lv, canWrite: false, case: gdCard(d, lv, W) });
+    }
+    if (op === "caseDash") {
+      if (!W.can("reports") && !W.can("manage")) return bad("forbidden", 403);
+      const all = await syAll(env, "sycase", "gd"); const st = {}; for (const k of Object.keys(GD_ST)) st[k] = all.filter(x => x.status === k).length;
+      const cat = {}; for (const x of all) if (x.status !== "closed") cat[GD_CAT[x.cat] || x.cat] = (cat[GD_CAT[x.cat] || x.cat] || 0) + 1;
+      const load = {}; for (const x of all) if (x.status !== "closed" && x.counselor) load[x.counselor.name] = (load[x.counselor.name] || 0) + 1;
+      const waitDays = x => Math.floor((Date.parse(today) - Date.parse(String(x.at).slice(0, 10))) / 864e5);
+      const meets = all.reduce((a, x) => a + (x.meets || []).filter(m => !m.done && m.date && m.date >= today).length, 0);
+      return json({ ok: true, total: all.length, status: st, cat, load: Object.entries(load).map(([name, n]) => ({ name, n })).sort((a, c) => c.n - a.n), waiting: all.filter(x => x.status === "new").length, waitingLong: all.filter(x => x.status === "new" && waitDays(x) >= 3).length, urgent: all.filter(x => x.status !== "closed" && x.prio === "high").length, meetings: meets });
+    }
+    /* ---- everything below changes a file: counselor / administration only ---- */
+    const id = String(b.id || ""); if (!id.startsWith(CID)) return bad("missing", 404);
+    const mut = async (act, fn, logNote) => {
+      const res = await cbUpd(env, id, d => { if (gdLevel(d, W) !== "full") return { err: "forbidden" }; const r = fn(d); if (r && r.err) return r; d.upd = now; d.hist = [...(d.hist || []), { at: now, by: W.name, act }].slice(-80); });
+      if (res.missing) return bad("missing", 404); if (res.err) return bad(res.err, res.err === "forbidden" ? 403 : 400);
+      await syLog(env, "gd", { act: "case~", ref: id, note: res.d.student.name + " — " + (logNote || act), by: W.name }); return json({ ok: true, case: res.d });
+    };
+    if (op === "caseSave") {
+      const cat = GD_CAT[b.cat] ? b.cat : null, prio = GD_PRIO[b.prio] ? b.prio : null, status = GD_ST[b.status] && b.status !== "new" ? b.status : null; if (!cat || !prio || !status) return bad("state", 400);
+      const summary = syStr(b.summary, 1500), outcome = syStr(b.outcome, 1000); if (status === "closed" && outcome.length < 3) return bad("outcome", 400);
+      return (mut("تحديث الملف", d => { d.cat = cat; d.prio = prio; d.summary = summary; d.outcome = outcome; d.status = status; }, status === "closed" ? "إغلاق" : "تحديث"));
+    }
+    if (op === "caseNote") {
+      const text = syStr(b.text, 2000); if (text.length < 2) return bad("text", 400); const kind = GD_KIND[b.kind] ? b.kind : "note";
+      return (mut("إضافة " + GD_KIND[kind], d => { if (d.status === "closed") return { err: "state" }; d.notes = [...(d.notes || []), { id: gdRid(), at: now, by: W.name, kind, text }].slice(-300); if (d.status === "open" && kind === "session") d.status = "follow"; }, GD_KIND[kind]));
+    }
+    if (op === "planSave") {
+      const goals = syStr(b.goals, 1500); const steps = (Array.isArray(b.steps) ? b.steps : []).slice(0, 15).map(s => ({ id: syStr(s && s.id, 12).replace(/[^\w]/g, "") || gdRid(), t: syStr(s && s.t, 200), due: s && cbIsDate(String(s.due || "")) ? String(s.due) : "", done: !!(s && s.done) })).filter(s => s.t);
+      if (!goals && !steps.length) return bad("plan", 400);
+      return (mut("تحديث الخطة", d => { d.plan = { goals, steps, at: now, by: W.name }; }, "الخطة العلاجية"));
+    }
+    if (op === "meetSave") {
+      const date = String(b.date || ""); if (!cbIsDate(date)) return bad("date", 400); const topic = syStr(b.topic, 200), wit = syStr(b.with, 80), time = /^\d{2}:\d{2}$/.test(String(b.time || "")) ? String(b.time) : "";
+      return (mut("اجتماع", d => { d.meets = d.meets || []; const mid = syStr(b.mid, 12).replace(/[^\w]/g, ""); const m = mid ? d.meets.find(x => x.id === mid) : null; if (mid && !m) return { err: "missing" };
+        const v = { date, time, with: wit, topic, done: !!b.done, outcome: syStr(b.outcome, 1000) }; if (m) Object.assign(m, v); else d.meets.push({ id: gdRid(), ...v, by: W.name }); d.meets = d.meets.slice(-100); }, "اجتماع"));
+    }
+    if (op === "refOut") {
+      const to = syStr(b.to, 100), reason = syStr(b.reason, 600), status = ["sent", "recv", "done"].includes(b.status) ? b.status : "sent"; if (to.length < 2 || reason.length < 3) return bad("text", 400);
+      return (mut("إحالة خارجية", d => { d.ext = d.ext || []; const rid = syStr(b.rid, 12).replace(/[^\w]/g, ""); const x = rid ? d.ext.find(e => e.id === rid) : null; if (rid && !x) return { err: "missing" };
+        const v = { to, reason, status, result: syStr(b.result, 600) }; if (x) Object.assign(x, v); else { d.ext.push({ id: gdRid(), at: now, by: W.name, ...v }); if (d.status !== "closed") d.status = "refd"; } d.ext = d.ext.slice(-30); }, "إحالة خارجية"));
+    }
+    if (op === "parentLog") {
+      const note = syStr(b.note, 1000); if (note.length < 2) return bad("text", 400); const mode = GD_MODE[b.mode] ? b.mode : "call";
+      return (mut("تواصل مع ولي الأمر", d => { d.parents = [...(d.parents || []), { id: gdRid(), at: now, by: W.name, mode, who: syStr(b.who, 60), note }].slice(-100); }, "تواصل مع ولي الأمر"));
+    }
+    if (op === "grantSave") {
+      const keys = [...new Set((Array.isArray(b.keys) ? b.keys : []).map(k => String(k).replace(/[^\w-]/g, "")).filter(Boolean))].slice(0, 10); const list = [];
+      for (const k of keys) { const T = await syAcctCaps(env, cfg, k, "gd"); if (!T || !T.caps.has("open")) return bad("user", 400); list.push({ key: T.key, name: T.name }); }
+      return (mut("تحديث من يطّلع على الملف", d => { d.grants = list; }, "من يطّلع: " + (list.map(x => x.name).join("، ") || "لا أحد")));
+    }
+  }
   /* ---- tasks ---- */
   if (op === "taskList") {
     const all = (await syAll(env, "sytask", sys)).filter(x => seeAll || (x.to && x.to.key === W.key) || x.ckey === W.key).sort((a, c) => String(a.due || "9").localeCompare(String(c.due || "9")));
@@ -5769,7 +5913,7 @@ async function handleSY(req, env, ctx, p) {
     if (!W.can("people")) return bad("forbidden", 403);
     let c0 = { ...cfg };
     if (op === "permSave") {
-      const okc = a => [...new Set((Array.isArray(a) ? a : []).map(String).filter(c => SY_CAPS.includes(c)))];
+      const okc = a => [...new Set((Array.isArray(a) ? a : []).map(String).filter(c => syCapList(sys).includes(c)))];
       if (b.roleCaps && typeof b.roleCaps === "object") { c0.roleCaps = { ...(c0.roleCaps || {}) }; for (const r of ["teacher", "supervisor", "deputy", "principal"]) if (Array.isArray(b.roleCaps[r])) { let l = okc(b.roleCaps[r]); if (r === "principal" && c0.roleCaps.principal && c0.roleCaps.principal.includes("open") && !l.includes("open") && W.role !== "admin") l.push("open"); c0.roleCaps[r] = l; } }
       if (b.user && typeof b.user === "object") { const id = String(b.user.id || "").replace(/[^\w-]/g, ""); if (!id) return bad("user", 400); const acc = await getDoc(env, "accts/" + id).catch(() => null); if (!acc) return bad("user", 404);
         const grant = okc(b.user.grant), deny = okc(b.user.deny).filter(c => !grant.includes(c)); c0.users = { ...(c0.users || {}) }; if (!grant.length && !deny.length) delete c0.users[id]; else c0.users[id] = { grant, deny }; }
@@ -5784,9 +5928,9 @@ async function handleSY(req, env, ctx, p) {
     const cfg2 = (await getDoc(env, "sycfg/" + sys).catch(() => null)) || {};
     const rows = (await sbRows(env, "col", ["accts"], "id,data")).map(r => ({ id: r.id.split("/").pop(), d: r.data || {} })).filter(x => x.d.status === "active" && x.d.name && ["teacher", "supervisor", "deputy", "principal", "subjsup", "coordinator", "staff"].includes(x.d.role));
     const roleOf = a => a.role === "principal" ? "principal" : a.role === "deputy" ? "deputy" : a.role === "supervisor" ? "supervisor" : "teacher";
-    const roles = {}; for (const r of ["teacher", "supervisor", "deputy", "principal"]) roles[r] = [...syCaps(r, cfg2, "")];
-    return json({ ok: true, caps: SY_CAPS.map(c => ({ key: c, portal: SY_CAP_INFO[c][0], label: SY_CAP_INFO[c][1] })), roles, custom: !!(cfg2.roleCaps && Object.keys(cfg2.roleCaps).length), stu: cfg2.stu || { on: false, show: {} },
-      users: rows.map(x => { const role = roleOf(x.d); const uc = (cfg2.users || {})[x.id] || {}; return { id: x.id, name: String(x.d.name), role, grant: uc.grant || [], deny: uc.deny || [], effective: [...syCaps(role, cfg2, x.id)] }; }).sort((a, c) => a.name.localeCompare(c.name, "ar")) });
+    const roles = {}; for (const r of ["teacher", "supervisor", "deputy", "principal"]) roles[r] = [...syCaps(r, cfg2, "", sys)];
+    return json({ ok: true, caps: syCapList(sys).map(c => ({ key: c, portal: SY_CAP_INFO[c][0], label: SY_CAP_INFO[c][1] })), roles, custom: !!(cfg2.roleCaps && Object.keys(cfg2.roleCaps).length), stu: cfg2.stu || { on: false, show: {} },
+      users: rows.map(x => { const role = roleOf(x.d); const uc = (cfg2.users || {})[x.id] || {}; return { id: x.id, name: String(x.d.name), role, grant: uc.grant || [], deny: uc.deny || [], effective: [...syCaps(role, cfg2, x.id, sys)] }; }).sort((a, c) => a.name.localeCompare(c.name, "ar")) });
   }
   return bad("op", 404);
 }
