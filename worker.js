@@ -747,7 +747,7 @@ async function handleINT(req, env, p, H) {
 return { handleINT, INT_RULES, INT_COLS };
 })();
 
-const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbrtc", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"]];
+const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbrtc", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"], ["syprog", "admin", "admin"], ["sytask", "admin", "admin"], ["sycfg", "admin", "admin"], ["sylog", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
 /* «شطرنج أندلس» lives under chess/… with the rules it had on Claude ("owner" → platform admin). */
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
@@ -840,8 +840,8 @@ async function who(req, env) {
    its API routes answer 403 «closed», and its collections can be neither read nor written by that user.
    RULE FOR EVERY FUTURE ADDITION: a new API route or collection that belongs to a page/service is added to UX_API / UX_COLS
    under that page's registry key (the same key as the page's data-nav in index.html), so the central switch governs it too. */
-const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/cb/", "cb"], ["/api/ld/", "ld"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
-const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg", "cbrtc"] };
+const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/cb/", "cb"], ["/api/sy/", "sy"], ["/api/ld/", "ld"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
+const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], sy: ["syprog", "sytask", "sycfg", "sylog"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg", "cbrtc"] };
 /* the audiences a mapped key is NEVER open to, whatever the settings (staff-only services refuse parents and visitors) */
 const UX_NEVER = { cb: ["par", "pub"], cv: ["par", "pub"], wpss: ["par", "pub"], ctl: ["par", "pub"], cards: ["par", "pub"] };
 let UX_CFG = null, UX_CFG_AT = 0;
@@ -5596,6 +5596,200 @@ async function cbdView(env, n, d, today) {
   if (L.sret) return { v: { st: "done", name: L.name, sec: live.secLabel }, live, key, L };
   return { v: { st: "run", name: L.name, sec: live.secLabel, activity: live.activity || "", link: live.link || "" }, live, key, L };
 }
+/* ============ build 297: the student-activity (ac) and student-guidance (gd) systems — phase 1: the shared foundation ============
+   One engine, two isolated instances. Everything lives in app_docs (collections syprog, sytask, sycfg, sylog) and is reached ONLY through
+   /api/sy/<ac|gd>/*; the collections are admin-only in RULES so no page can read or write them directly. Students / teachers / classes are
+   referred to by id and are never copied. The system stays hidden from everyone but the administration until it is switched on ("open"). */
+const SY = {
+  ac: { name: "النشاط الطلابي", types: { cul: "ثقافي", sci: "علمي", spo: "رياضي", soc: "اجتماعي", art: "فني", vol: "تطوعي", cmp: "مسابقة", trip: "رحلة", evt: "فعالية", ini: "مبادرة", exh: "معرض" } },
+  gd: { name: "الإرشاد الطلابي", types: { pre: "وقائي", the: "علاجي", awa: "توعوي", gui: "إرشادي", edu: "تربوي" } },
+};
+const SY_CAPS = ["open", "view", "propose", "tasks", "manage", "approve", "reports", "audit", "people"];
+const SY_CAP_INFO = { open: ["a", "الدخول إلى المنظومة (مغلقة على غير الإدارة حتى تُفعَّل)"], view: ["t", "الاطلاع على البرامج والأنشطة المسموحة"], propose: ["t", "اقتراح برامج جديدة وتعديل مقترحاته"], tasks: ["t", "تنفيذ المهام المسندة وإضافة مهام لبرامجه"], manage: ["s", "متابعة كل البرامج والمهام وإسنادها وتحريك مراحلها"], approve: ["a", "اعتماد البرامج ورفضها وأرشفتها"], reports: ["a", "لوحة القيادة والتقارير"], audit: ["a", "الاطلاع على سجل التدقيق"], people: ["a", "إدارة الصلاحيات وما يظهر للطلاب"] };
+const SY_ROLE_DEF = { teacher: ["view", "propose", "tasks"], supervisor: ["view", "propose", "tasks", "manage", "reports"], deputy: ["view", "propose", "tasks", "manage", "approve", "reports"], principal: SY_CAPS.filter(c => c !== "open") };
+const SY_STATES = ["draft", "pending", "approved", "running", "done", "archived", "rejected"];
+/* from -> [to, who may]  (o = owner / creator, m = manage, a = approve) */
+const SY_MOVE = { "draft>pending": "om", "rejected>draft": "om", "pending>approved": "a", "pending>rejected": "a", "pending>draft": "oma", "approved>running": "om", "running>done": "om", "done>archived": "ma", "approved>draft": "a", "running>approved": "a", "archived>done": "a" };
+function syCaps(role, cfg, aid) {
+  if (role === "admin") return new Set(SY_CAPS);
+  const rc = cfg && cfg.roleCaps && Array.isArray(cfg.roleCaps[role]) ? cfg.roleCaps[role] : SY_ROLE_DEF[role] || SY_ROLE_DEF.teacher;
+  const s = new Set(rc.filter(c => SY_CAPS.includes(c)));
+  const u = cfg && cfg.users && aid && cfg.users[aid]; if (u) { for (const c of u.grant || []) if (SY_CAPS.includes(c)) s.add(c); for (const c of u.deny || []) s.delete(c); }
+  if (role === "principal" && s.has("open")) s.add("people");   /* once open, the principal can always reach the permissions page */
+  return s;
+}
+async function syWho(env, u, sys) {
+  if (u.badTok || u.fam || u.viewer || !u.tok) return null;
+  const nm = String(u.tok.n || "");
+  const mk = (base, caps) => ({ ...base, caps, can: c => caps.has(c) });
+  if (u.level >= LV.admin) return mk({ role: "admin", key: "adm", name: !nm || nm === "staff" ? "الإدارة" : nm }, syCaps("admin"));
+  if (u.level < LV.interact) return null;
+  const aid = String(u.tok.aid || "").replace(/[^\w-]/g, "");
+  const [a, cfg] = await Promise.all([aid ? getDoc(env, "accts/" + aid).catch(() => null) : null, getDoc(env, "sycfg/" + sys).catch(() => null)]);
+  if (aid && a && a.status && a.status !== "active") return null;
+  const ar = String((a && a.role) || ""); const role = ar === "principal" ? "principal" : ar === "deputy" ? "deputy" : ar === "supervisor" || (!ar && u.tok.r === "sup") ? "supervisor" : "teacher";
+  const caps = syCaps(role, cfg || {}, aid); if (!caps.has("open")) return null;
+  return mk({ role, key: aid || cbKey(nm), aid, name: nm || (a && a.name) || "" }, caps);
+}
+const syId = (col, sys) => col + "/" + sys + "/" + new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14) + "_" + Math.random().toString(36).slice(2, 8);
+async function syAll(env, col, sys) { return ((await env.DB.prepare("SELECT id, data FROM app_docs WHERE col = ? AND id LIKE ?").bind(col, col + "/" + sys + "/%").all()).results || []).map(r => { let d = {}; try { d = JSON.parse(r.data); } catch (e) { } d.id = r.id; return d; }); }
+async function syLog(env, sys, e) { const at = new Date().toISOString(); const id = "sylog/" + sys + "/" + at.replace(/[-:.TZ]/g, "") + "_" + Math.random().toString(36).slice(2, 6); await env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, 'sylog', ?, ?)").bind(id, JSON.stringify({ ...e, sys, at }), at).run().catch(() => { }); }
+const syStr = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, n);
+const syInt = v => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= 1e9 ? n : null; };
+const syPerson = v => v && typeof v === "object" && syStr(v.name, 80) ? { key: syStr(v.key, 60).replace(/[^\w-]/g, ""), name: syStr(v.name, 80) } : { key: "", name: "" };
+function syProg(sys, b) {
+  const t = syStr(b.title, 120); if (t.length < 3) return { err: "title" };
+  const type = SY[sys].types[b.type] ? b.type : null; if (!type) return { err: "type" };
+  const start = b.start ? String(b.start) : "", end = b.end ? String(b.end) : ""; if ((start && !cbIsDate(start)) || (end && !cbIsDate(end))) return { err: "date" }; if (start && end && end < start) return { err: "date" };
+  const budget = b.budget == null || b.budget === "" ? 0 : syInt(b.budget), fee = b.fee == null || b.fee === "" ? 0 : syInt(b.fee); if (budget == null || fee == null) return { err: "money" };
+  const stages = (Array.isArray(b.stages) ? b.stages : []).slice(0, 12).map(x => ({ t: syStr(x && x.t, 100), date: x && cbIsDate(String(x.date || "")) ? String(x.date) : "", done: !!(x && x.done) })).filter(x => x.t);
+  const grades = (Array.isArray(b.grades) ? b.grades : []).map(x => syStr(x, 30)).filter(Boolean).slice(0, 12);
+  return { v: { title: t, type, goals: syStr(b.goals, 1200), grades, start, end, place: syStr(b.place, 120), owner: syPerson(b.owner), supervisor: syPerson(b.supervisor), budget, fee, stages, result: syStr(b.result, 1500), showStudents: !!b.showStudents, staffShow: b.staffShow !== false } };
+}
+const syProgress = p => { const s = p.stages || []; return s.length ? Math.round(100 * s.filter(x => x.done).length / s.length) : (p.status === "done" || p.status === "archived" ? 100 : 0); };
+async function handleSY(req, env, ctx, p) {
+  const u = await who(req, env); if (u.badTok) return bad("session", 401);
+  const m = p.match(/^\/api\/sy\/(ac|gd)\/([A-Za-z]+)$/); if (!m) return bad("op", 404);
+  const sys = m[1], op = m[2];
+  if (!(await d1On(env))) return bad("d1", 503);
+  const b = await req.json().catch(() => ({}));
+  const today = exToday(); const now = new Date().toISOString();
+  /* ---- the student's own page: only what the administration chose to show, and only when it is switched on ---- */
+  if (op === "stuList") {
+    if (!u.fam) return bad("forbidden", 403);
+    const cfg = (await getDoc(env, "sycfg/" + sys).catch(() => null)) || {}; const st = cfg.stu || {}; if (!st.on) return json({ ok: true, on: false, list: [] });
+    const show = st.show || {}; const list = (await syAll(env, "syprog", sys)).filter(x => x.showStudents && ["approved", "running", "done"].includes(x.status))
+      .map(x => ({ id: x.id, title: x.title, type: SY[sys].types[x.type], goals: show.goals ? x.goals : "", start: show.date ? x.start : "", end: show.date ? x.end : "", place: show.place ? x.place : "", fee: show.fee ? x.fee : null, owner: show.owner ? (x.owner || {}).name : "", status: x.status }))
+      .sort((a, c) => String(c.start).localeCompare(String(a.start)));
+    return json({ ok: true, on: true, list });
+  }
+  const W = await syWho(env, u, sys); if (!W) return bad("forbidden", 403);
+  const cfg = (await getDoc(env, "sycfg/" + sys).catch(() => null)) || {};
+  const isMine = x => W.key && ((x.owner && x.owner.key === W.key) || (x.supervisor && x.supervisor.key === W.key) || x.ckey === W.key);
+  const seeAll = W.can("manage") || W.can("approve") || W.can("reports");
+  const canSee = x => seeAll || isMine(x) || (W.can("view") && x.staffShow !== false && ["approved", "running", "done"].includes(x.status));
+  const pub = x => ({ id: x.id, title: x.title, type: x.type, typeName: SY[sys].types[x.type] || x.type, goals: x.goals, grades: x.grades || [], start: x.start, end: x.end, place: x.place, owner: x.owner, supervisor: x.supervisor, budget: x.budget, fee: x.fee, stages: x.stages || [], result: x.result, showStudents: !!x.showStudents, staffShow: x.staffShow !== false, status: x.status, note: x.note || "", by: x.by, at: x.at, mine: !!isMine(x), progress: syProgress(x), hist: (x.hist || []).slice(-12) });
+  if (op === "me") return json({ ok: true, sys, name: SY[sys].name, types: SY[sys].types, me: { name: W.name, key: W.key, role: W.role, caps: [...W.caps] }, today, stu: cfg.stu || { on: false, show: {} } });
+  if (op === "users") {
+    if (!W.can("manage") && !W.can("propose") && !W.can("tasks")) return bad("forbidden", 403);
+    const rows = (await sbRows(env, "col", ["accts"], "id,data")).map(r => ({ id: r.id.split("/").pop(), d: r.data || {} })).filter(x => x.d.status === "active" && x.d.name && ["teacher", "supervisor", "deputy", "principal", "subjsup", "coordinator", "staff"].includes(x.d.role));
+    return json({ ok: true, users: rows.map(x => ({ key: x.id, name: String(x.d.name), role: x.d.role })).sort((a, c) => a.name.localeCompare(c.name, "ar")) });
+  }
+  /* ---- programs ---- */
+  if (op === "progList") {
+    const all = (await syAll(env, "syprog", sys)).filter(canSee).sort((a, c) => String(c.start || c.at).localeCompare(String(a.start || a.at)));
+    return json({ ok: true, list: all.map(pub) });
+  }
+  if (op === "progSave") {
+    if (!W.can("propose") && !W.can("manage") && !W.can("approve")) return bad("forbidden", 403);
+    const r = syProg(sys, b); if (r.err) return bad(r.err, 400);
+    const id = String(b.id || "");
+    if (!id) {
+      const direct = b.direct === true && W.can("approve"); const d = { ...r.v, status: direct ? "approved" : "draft", ckey: W.key, by: W.name, at: now, hist: [{ at: now, by: W.name, to: direct ? "approved" : "draft", note: direct ? "إنشاء واعتماد مباشر" : "إنشاء" }] };
+      if (!d.owner.name) d.owner = { key: W.key, name: W.name };
+      const nid = syId("syprog", sys); await upsert(env, [{ id: nid, col: "syprog", data: d, updated_at: now }]); await syLog(env, sys, { act: "prog+", ref: nid, note: d.title, by: W.name });
+      return json({ ok: true, id: nid });
+    }
+    if (!id.startsWith("syprog/" + sys + "/")) return bad("missing", 404);
+    const res = await cbUpd(env, id, d => {
+      const mine = isMine(d), full = W.can("manage") || W.can("approve");
+      if (!(full || (mine && W.can("propose") && ["draft", "rejected"].includes(d.status)) || (mine && ["done"].includes(d.status) && W.can("tasks")))) return { err: "locked" };
+      const v = r.v;
+      if (!full && d.status === "done") { d.result = v.result; } else { Object.assign(d, v); }
+      d.hist = [...(d.hist || []), { at: now, by: W.name, to: d.status, note: "تعديل" }].slice(-50);
+    });
+    if (res.missing) return bad("missing", 404); if (res.err) return bad(res.err, res.err === "locked" ? 403 : 409);
+    await syLog(env, sys, { act: "prog~", ref: id, note: res.d.title, by: W.name }); return json({ ok: true, id });
+  }
+  if (op === "progMove") {
+    const id = String(b.id || ""), to = String(b.to || ""); if (!id.startsWith("syprog/" + sys + "/") || !SY_STATES.includes(to)) return bad("state", 400);
+    const note = syStr(b.note, 300); let from = "";
+    const res = await cbUpd(env, id, d => {
+      const rule = SY_MOVE[d.status + ">" + to]; if (!rule) return { err: "state" };
+      const ok = (rule.includes("o") && isMine(d) && W.can("propose")) || (rule.includes("m") && W.can("manage")) || (rule.includes("a") && W.can("approve")); if (!ok) return { err: "forbidden" };
+      if (to === "rejected" && !note) return { err: "note" };
+      if (to === "pending" && (!d.start || !d.end || !(d.goals || "").trim())) return { err: "incomplete" };
+      from = d.status; d.status = to; d.note = note || (to === "approved" ? "" : d.note || ""); d.hist = [...(d.hist || []), { at: now, by: W.name, from, to, note }].slice(-50);
+    });
+    if (res.missing) return bad("missing", 404); if (res.err) return bad(res.err, res.err === "forbidden" ? 403 : res.err === "state" ? 409 : 400);
+    await syLog(env, sys, { act: "prog>" + to, ref: id, note: res.d.title + (note ? " — " + note : ""), by: W.name }); return json({ ok: true, status: to });
+  }
+  if (op === "stageDone") {
+    const id = String(b.id || ""), i = Number(b.i); if (!id.startsWith("syprog/" + sys + "/") || !Number.isInteger(i)) return bad("state", 400);
+    const res = await cbUpd(env, id, d => { if (!(isMine(d) || W.can("manage"))) return { err: "forbidden" }; if (!["approved", "running"].includes(d.status)) return { err: "state" }; const s = (d.stages || [])[i]; if (!s) return { err: "state" }; s.done = b.done !== false; });
+    if (res.missing) return bad("missing", 404); if (res.err) return bad(res.err, res.err === "forbidden" ? 403 : 409);
+    await syLog(env, sys, { act: "stage", ref: id, note: (res.d.stages[i] || {}).t, by: W.name }); return json({ ok: true, progress: syProgress(res.d) });
+  }
+  /* ---- tasks ---- */
+  if (op === "taskList") {
+    const all = (await syAll(env, "sytask", sys)).filter(x => seeAll || (x.to && x.to.key === W.key) || x.ckey === W.key).sort((a, c) => String(a.due || "9").localeCompare(String(c.due || "9")));
+    return json({ ok: true, list: all.map(x => ({ id: x.id, title: x.title, prog: x.prog, progTitle: x.progTitle || "", to: x.to, due: x.due, status: x.status, note: x.note, by: x.by, late: x.status !== "done" && x.due && x.due < today, mine: !!(x.to && x.to.key === W.key) })) });
+  }
+  if (op === "taskSave") {
+    if (!W.can("tasks") && !W.can("manage")) return bad("forbidden", 403);
+    const title = syStr(b.title, 140); if (title.length < 3) return bad("title", 400); const due = b.due ? String(b.due) : ""; if (due && !cbIsDate(due)) return bad("date", 400);
+    const to = syPerson(b.to); let prog = "", progTitle = "";
+    if (b.prog) { const pr = await getDoc(env, String(b.prog)).catch(() => null); if (!pr || !String(b.prog).startsWith("syprog/" + sys + "/")) return bad("missing", 404); pr.id = b.prog; if (!W.can("manage") && !isMine(pr)) return bad("forbidden", 403); prog = b.prog; progTitle = pr.title; }
+    else if (!W.can("manage")) return bad("prog", 400);
+    if (b.id) {
+      const id = String(b.id); if (!id.startsWith("sytask/" + sys + "/")) return bad("missing", 404);
+      const res = await cbUpd(env, id, d => { if (!(W.can("manage") || d.ckey === W.key)) return { err: "forbidden" }; d.title = title; d.due = due; d.note = syStr(b.note, 400); if (to.name) d.to = to; });
+      if (res.missing) return bad("missing", 404); if (res.err) return bad(res.err, 403); await syLog(env, sys, { act: "task~", ref: id, note: title, by: W.name }); return json({ ok: true, id });
+    }
+    const nid = syId("sytask", sys); await upsert(env, [{ id: nid, col: "sytask", data: { title, prog, progTitle, to: to.name ? to : { key: W.key, name: W.name }, due, note: syStr(b.note, 400), status: "open", ckey: W.key, by: W.name, at: now }, updated_at: now }]);
+    await syLog(env, sys, { act: "task+", ref: nid, note: title, by: W.name }); return json({ ok: true, id: nid });
+  }
+  if (op === "taskDone") {
+    const id = String(b.id || ""); if (!id.startsWith("sytask/" + sys + "/")) return bad("missing", 404);
+    const res = await cbUpd(env, id, d => { if (!(W.can("manage") || (d.to && d.to.key === W.key) || d.ckey === W.key)) return { err: "forbidden" }; d.status = b.done === false ? "open" : "done"; d.doneAt = d.status === "done" ? now : ""; });
+    if (res.missing) return bad("missing", 404); if (res.err) return bad(res.err, 403); await syLog(env, sys, { act: "task" + (res.d.status === "done" ? "✓" : "↺"), ref: id, note: res.d.title, by: W.name }); return json({ ok: true, status: res.d.status });
+  }
+  /* ---- the administration board ---- */
+  if (op === "dash") {
+    if (!W.can("reports") && !W.can("approve") && !W.can("manage")) return bad("forbidden", 403);
+    const progs = await syAll(env, "syprog", sys), tasks = await syAll(env, "sytask", sys);
+    const st = {}; for (const s of SY_STATES) st[s] = progs.filter(x => x.status === s).length;
+    const cur = progs.filter(x => ["approved", "running"].includes(x.status) && x.start && x.start <= today && (!x.end || x.end >= today)).length;
+    const up = progs.filter(x => x.status === "approved" && x.start && x.start > today).length; const fin = progs.filter(x => ["done", "archived"].includes(x.status)).length;
+    const byType = {}; for (const x of progs) if (!["draft", "rejected"].includes(x.status)) byType[SY[sys].types[x.type] || x.type] = (byType[SY[sys].types[x.type] || x.type] || 0) + 1;
+    const late = tasks.filter(x => x.status !== "done" && x.due && x.due < today);
+    const stalled = progs.filter(x => x.status === "running" && x.end && x.end < today);
+    const pend = progs.filter(x => x.status === "pending").map(x => ({ id: x.id, title: x.title, by: x.by, at: x.at }));
+    const avg = (() => { const l = progs.filter(x => ["approved", "running", "done", "archived"].includes(x.status)); return l.length ? Math.round(l.reduce((a, x) => a + syProgress(x), 0) / l.length) : 0; })();
+    return json({ ok: true, today, total: progs.length, status: st, current: cur, upcoming: up, finished: fin, byType, tasksOpen: tasks.filter(x => x.status !== "done").length, tasksDone: tasks.filter(x => x.status === "done").length, late: late.map(x => ({ id: x.id, title: x.title, to: (x.to || {}).name, due: x.due, prog: x.progTitle })), stalled: stalled.map(x => ({ id: x.id, title: x.title, end: x.end })), pending: pend, avg,
+      owners: (() => { const o = {}; for (const x of progs) { const n = (x.owner || {}).name; if (n && !["draft", "rejected"].includes(x.status)) o[n] = (o[n] || 0) + 1; } return Object.entries(o).sort((a, c) => c[1] - a[1]).slice(0, 8).map(([name, n]) => ({ name, n })); })() });
+  }
+  if (op === "audit") {
+    if (!W.can("audit")) return bad("forbidden", 403);
+    const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'sylog' AND id LIKE ? ORDER BY id DESC LIMIT 300").bind("sylog/" + sys + "/%").all()).results || []).map(r => { try { return JSON.parse(r.data); } catch (e) { return null; } }).filter(Boolean);
+    return json({ ok: true, list: rows });
+  }
+  /* ---- permissions and what students see ---- */
+  if (op === "perms" || op === "permSave" || op === "stuSave") {
+    if (!W.can("people")) return bad("forbidden", 403);
+    let c0 = { ...cfg };
+    if (op === "permSave") {
+      const okc = a => [...new Set((Array.isArray(a) ? a : []).map(String).filter(c => SY_CAPS.includes(c)))];
+      if (b.roleCaps && typeof b.roleCaps === "object") { c0.roleCaps = { ...(c0.roleCaps || {}) }; for (const r of ["teacher", "supervisor", "deputy", "principal"]) if (Array.isArray(b.roleCaps[r])) { let l = okc(b.roleCaps[r]); if (r === "principal" && c0.roleCaps.principal && c0.roleCaps.principal.includes("open") && !l.includes("open") && W.role !== "admin") l.push("open"); c0.roleCaps[r] = l; } }
+      if (b.user && typeof b.user === "object") { const id = String(b.user.id || "").replace(/[^\w-]/g, ""); if (!id) return bad("user", 400); const acc = await getDoc(env, "accts/" + id).catch(() => null); if (!acc) return bad("user", 404);
+        const grant = okc(b.user.grant), deny = okc(b.user.deny).filter(c => !grant.includes(c)); c0.users = { ...(c0.users || {}) }; if (!grant.length && !deny.length) delete c0.users[id]; else c0.users[id] = { grant, deny }; }
+      if (b.resetRoles) delete c0.roleCaps;
+      c0.by = W.name; c0.at = now; await upsert(env, [{ id: "sycfg/" + sys, col: "sycfg", data: c0, updated_at: now }]);
+      await syLog(env, sys, { act: "perm", note: b.user ? "صلاحيات مستخدم: " + String(b.user.id || "").slice(0, 30) : b.resetRoles ? "إعادة صلاحيات الفئات للافتراضي" : "تعديل صلاحيات الفئات", by: W.name });
+    }
+    if (op === "stuSave") {
+      const s = b.stu || {}, sh = s.show || {}; c0.stu = { on: !!s.on, show: { date: !!sh.date, place: !!sh.place, goals: !!sh.goals, fee: !!sh.fee, owner: !!sh.owner } };
+      c0.by = W.name; c0.at = now; await upsert(env, [{ id: "sycfg/" + sys, col: "sycfg", data: c0, updated_at: now }]); await syLog(env, sys, { act: "stu", note: c0.stu.on ? "تفعيل عرض البرامج للطلاب" : "إيقاف عرض البرامج للطلاب", by: W.name });
+    }
+    const cfg2 = (await getDoc(env, "sycfg/" + sys).catch(() => null)) || {};
+    const rows = (await sbRows(env, "col", ["accts"], "id,data")).map(r => ({ id: r.id.split("/").pop(), d: r.data || {} })).filter(x => x.d.status === "active" && x.d.name && ["teacher", "supervisor", "deputy", "principal", "subjsup", "coordinator", "staff"].includes(x.d.role));
+    const roleOf = a => a.role === "principal" ? "principal" : a.role === "deputy" ? "deputy" : a.role === "supervisor" ? "supervisor" : "teacher";
+    const roles = {}; for (const r of ["teacher", "supervisor", "deputy", "principal"]) roles[r] = [...syCaps(r, cfg2, "")];
+    return json({ ok: true, caps: SY_CAPS.map(c => ({ key: c, portal: SY_CAP_INFO[c][0], label: SY_CAP_INFO[c][1] })), roles, custom: !!(cfg2.roleCaps && Object.keys(cfg2.roleCaps).length), stu: cfg2.stu || { on: false, show: {} },
+      users: rows.map(x => { const role = roleOf(x.d); const uc = (cfg2.users || {})[x.id] || {}; return { id: x.id, name: String(x.d.name), role, grant: uc.grant || [], deny: uc.deny || [], effective: [...syCaps(role, cfg2, x.id)] }; }).sort((a, c) => a.name.localeCompare(c.name, "ar")) });
+  }
+  return bad("op", 404);
+}
 async function handleCBD(req, env, ctx, p) {
   if (!(await d1On(env))) return bad("d1", 503);
   const b = await req.json().catch(() => ({})); const op = p.slice("/api/cbd/".length); const A = await cbDevAuth(req, env, b); if (A.err) return A.err;
@@ -7076,6 +7270,7 @@ export default {
     if (p.startsWith("/api/ctl/")) return await handleCTL(req, env, ctx, p);
     if (p.startsWith("/api/cbd/")) return await handleCBD(req, env, ctx, p);
     if (p.startsWith("/api/cb/")) return await handleCB(req, env, ctx, p);
+    if (p.startsWith("/api/sy/")) return await handleSY(req, env, ctx, p);
     if (p.startsWith("/api/ld/")) return await handleLD(req, env, p);
     if (p === "/api/ntf/sync") { const u = await who(req, env); if (u.badTok || !(u.tok && u.tok.id)) return json({ removed: 0 }); return json(await ntfValidateFeed(env, String(u.tok.id), await ntfCtx(env))); }
         if (p === "/api/login") return await handleLogin(req, env);
