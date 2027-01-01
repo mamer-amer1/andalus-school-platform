@@ -5505,7 +5505,7 @@ async function cbDevices(env) {
   const rows = ((await env.DB.prepare("SELECT id, data FROM app_docs WHERE col = 'cbdev' ORDER BY id").all()).results || []);
   return rows.map(r => { let d = {}; try { d = JSON.parse(r.data); } catch (e) { } const c = d.cust || {};
     const st = d.status === "maint" ? "maint" : c.st === "out" ? "out" : "cart";
-    return { n: +d.n || +r.id.slice(6), rack: d.rack || cbRackOf(+d.n), serial: d.serial || "", st, note: d.note || "", hasNote: !!d.note, holder: st === "out" ? (c.holder || {}) : null, bookId: st === "out" ? (c.bookId || "") : "", at: c.at || "", by: c.by || "", last: d.last || null, mAt: d.mAt || "" }; });
+    return { n: +d.n || +r.id.slice(6), rack: d.rack || cbRackOf(+d.n), serial: d.serial || "", st, note: d.note || "", hasNote: !!d.note, holder: st === "out" ? (c.holder || {}) : null, bookId: st === "out" ? (c.bookId || "") : "", at: c.at || "", by: c.by || "", last: d.last || null, mAt: d.mAt || "", hasKey: !!d.keyHash }; });
 }
 /* read-modify-write of one device with a compare-and-swap on updated_at (two supervisors can never overwrite each other) */
 async function cbUpd(env, id, fn) {
@@ -5525,7 +5525,90 @@ async function cbBookings(env, from, to) {
   const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbbook' AND json_extract(data, '$.date') BETWEEN ? AND ? ORDER BY json_extract(data, '$.date'), json_extract(data, '$.period')").bind(from, to).all()).results || []);
   return rows.map(r => { try { return JSON.parse(r.data); } catch (e) { return null; } }).filter(x => x && x.status !== "cancelled");
 }
-const cbPub = (b, W, mine) => { const seeAll = W.sup || W.view || mine; return { id: b.id, date: b.date, period: b.period, racks: b.racks, count: b.racks.length * CB_PER, teacher: b.teacher, sec: b.sec, secLabel: b.secLabel, subj: b.subj || "", status: b.status, mine, ...(seeAll ? { activity: b.activity || "", link: b.link || "", by: b.by || "", at: b.at || "" } : {}) }; };
+const cbPub = (b, W, mine, sm) => { const seeAll = W.sup || W.view || mine; return { id: b.id, date: b.date, period: b.period, racks: b.racks, count: b.racks.length * CB_PER, teacher: b.teacher, sec: b.sec, secLabel: b.secLabel, subj: b.subj || "", status: b.status, mine, sess: (sm && sm.get(b.id)) || null, ...(seeAll ? { activity: b.activity || "", link: b.link || "", by: b.by || "", at: b.at || "" } : {}) }; };
+/* ---------- phase 2: the session (teacher) and the device screen (public, per-device secret) ---------- */
+const cbRand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => "abcdefghjkmnpqrstuvwxyz23456789"[x % 31]).join(""); };
+const cbCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
+const cbJ = s => { try { return JSON.parse(s); } catch (e) { return null; } };
+async function cbSessMap(env, from, to) {
+  const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbsess' AND json_extract(data, '$.date') BETWEEN ? AND ?").bind(from, to).all()).results || []);
+  return new Map(rows.map(r => cbJ(r.data)).filter(Boolean).map(s => [s.book, { st: s.status, round: s.round || 1 }]));
+}
+async function cbSessGet(env, id) { const r = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbsess/" + id).first(); return r ? cbJ(r.data) : null; }
+async function cbSessPut(env, s) { const at = new Date().toISOString(); await env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, 'cbsess', ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at").bind("cbsess/" + s.id, JSON.stringify(s), at).run(); }
+async function cbLiveAll(env, today) { return ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbsess' AND json_extract(data, '$.date') = ? AND json_extract(data, '$.status') = 'live'").bind(today).all()).results || []).map(r => cbJ(r.data)).filter(Boolean); }
+async function cbLive(env, rack, today) { return (await cbLiveAll(env, today)).filter(s => (s.racks || []).includes(rack)).sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))[0] || null; }
+const cbSKey = s => s.id + "_" + (s.round || 1);
+async function cbLinks(env, s) { const pre = "cblink/" + cbSKey(s) + "_D"; return ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblink' AND substr(id, 1, ?) = ?").bind(pre.length, pre).all()).results || []).map(r => cbJ(r.data)).filter(Boolean); }
+async function cbLinkClose(env, dev, checks, at) {
+  const rows = ((await env.DB.prepare("SELECT id, data FROM app_docs WHERE col = 'cblink' AND json_extract(data, '$.dev') = ? AND json_extract(data, '$.retAt') IS NULL AND json_extract(data, '$.lock') IS NULL ORDER BY json_extract(data, '$.pickedAt') DESC LIMIT 1").bind(dev).all()).results || []);
+  if (!rows.length) return; const d = cbJ(rows[0].data); d.ret = checks; d.retAt = at;
+  await env.DB.prepare("UPDATE app_docs SET data = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(d), at, rows[0].id).run();
+}
+function cbSessPub(s, full) { return { id: s.id, status: s.status, round: s.round || 1, startedAt: s.startedAt, endedAt: s.endedAt || "", ...(full ? { code: s.code } : {}) }; }
+async function cbDevAuth(req, env, b) {
+  const n = Math.floor(+b.n || 0), k = String(b.k || "").slice(0, 80);
+  if (n < 1 || n > CB_N || !/^[a-z0-9]{16,64}$/.test(k)) return { err: bad("key", 403) };
+  const ak = await authKeys(req, "");   /* per internet address only: a stranger guessing keys must never be able to lock a real device */ if (await authBlocked(env, ak)) return { err: bad("too many", 429) };
+  const row = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbdev/" + cbDev(n)).first(); const d = row ? cbJ(row.data) : null;
+  if (!d || !d.keyHash || !sameSecret(await sha256hex("cbd|" + n + "|" + k), d.keyHash)) { await authFailed(env, ak); return { err: bad("key", 403) }; }
+  return { n, d };
+}
+async function cbdView(env, n, d, today) {
+  const live = await cbLive(env, cbRackOf(n), today); if (!live) return { v: { st: "wait" } };
+  const key = cbSKey(live), lk = d.dlock && d.dlock.until && d.dlock.until > new Date().toISOString() ? d.dlock.until : "";
+  if (!d.unl || d.unl.key !== key) return { v: { st: "code", lock: lk }, live, key };
+  const link = ((await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cblink/" + key + "_D" + n).first()) || {}).data; const L = link ? cbJ(link) : null;
+  if (!L) return { v: { st: "pick", sec: live.secLabel }, live, key };
+  if (!L.recv) return { v: { st: "check", name: L.name, sec: live.secLabel }, live, key, L };
+  return { v: { st: "run", name: L.name, sec: live.secLabel, activity: live.activity || "", link: live.link || "" }, live, key, L };
+}
+async function handleCBD(req, env, ctx, p) {
+  if (!(await d1On(env))) return bad("d1", 503);
+  const b = await req.json().catch(() => ({})); const op = p.slice("/api/cbd/".length); const A = await cbDevAuth(req, env, b); if (A.err) return A.err;
+  const { n, d } = A; const today = exToday(); const now = new Date().toISOString(); const id = "cbdev/" + cbDev(n);
+  const V = await cbdView(env, n, d, today);
+  if (op === "state") return json({ ok: true, n, ...V.v });
+  if (V.v.st === "wait") return json({ error: "wait", st: "wait" }, 409);
+  if (op === "code") {
+    if (V.v.st !== "code") return json({ ok: true, ...V.v });
+    if (V.v.lock) return json({ error: "locked", until: V.v.lock }, 429);
+    const given = String(b.code == null ? "" : b.code).replace(/\D/g, "").slice(0, 4);
+    if (given.length === 4 && sameSecret(given, V.live.code)) { await cbUpd(env, id, x => { x.unl = { key: V.key, at: now }; x.dlock = null; }); return json({ ok: true, st: "pick" }); }
+    let left = 5; await cbUpd(env, id, x => { const dl = x.dlock || {}; const fails = dl.until && dl.until <= now ? 1 : (dl.fails || 0) + 1; left = Math.max(0, 5 - fails); x.dlock = { fails, until: fails >= 5 ? new Date(Date.now() + 300e3).toISOString() : "" }; });
+    return json({ error: "code", left }, 403);
+  }
+  if (op === "roster") {
+    if (V.v.st !== "pick") return json({ error: "state", st: V.v.st }, 409);
+    const taken = new Set((await cbLinks(env, V.live)).map(l => l.sid));
+    const rows = await sbRows(env, "col", ["students"], "id,data");
+    return json({ ok: true, students: rows.map(r => ({ id: r.id.split("/").pop(), d: r.data || {} })).filter(x => secOf(x.d) === V.live.sec && x.d.name && x.d.status !== "deleted" && !x.d.archived && !taken.has(x.id)).map(x => ({ id: x.id, name: String(x.d.name) })).sort((a, z) => a.name.localeCompare(z.name, "ar")) });
+  }
+  if (op === "pick") {
+    if (V.v.st !== "pick") return json({ error: "state", st: V.v.st }, 409);
+    const sid = String(b.sid || "").replace(/[^\w-]/g, ""); const row = sid ? await sbRows(env, "id", ["students/" + sid], "id,data") : []; const sd = row[0] && row[0].data;
+    if (!sd || secOf(sd) !== V.live.sec || sd.status === "deleted" || sd.archived || !sd.name) return bad("student", 400);
+    const link = { sess: V.live.id, round: V.live.round || 1, dev: n, sid, name: String(sd.name), sec: V.live.sec, pickedAt: now, recv: null };
+    const pre = "cblink/" + V.key; const ins = (i, data) => env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, 'cblink', ?, ?)").bind(i, JSON.stringify(data), now);
+    const r0 = await cbUpd(env, id, x => { if (x.status === "maint") return { err: "maint", status: 409 }; });   /* a device in maintenance is never handed out */
+    if (r0.err) return json({ error: r0.err }, 409);
+    try { await env.DB.batch([ins(pre + "_D" + n, link), ins(pre + "_S" + sid, { lock: true, dev: n, sid })]); }
+    catch (e) { if (/UNIQUE|constraint/i.test(String((e && e.message) || e))) return json({ error: "taken" }, 409); throw e; }
+    await cbUpd(env, id, x => { const c = x.cust || {}; if (c.st === "out" && c.holder) x.last = { ...c.holder, from: c.at || "", to: now, auto: true }; x.cust = { st: "out", holder: { sid, name: link.name, sec: link.sec, sess: V.key }, bookId: V.live.book, at: now, by: "الجهاز" }; });
+    await cbLog(env, { dev: n, act: "out", holder: { sid, name: link.name, sec: link.sec }, bookId: V.live.book, by: "الجهاز" });
+    return json({ ok: true, st: "check", name: link.name });
+  }
+  if (op === "recv") {
+    if (V.v.st !== "check") return json({ error: "state", st: V.v.st }, 409);
+    const ck = b.checks || {}; const checks = { screen: ck.screen !== false, keyboard: ck.keyboard !== false, body: ck.body !== false, charger: ck.charger !== false }; const badK = Object.keys(checks).filter(k => !checks[k]); const note = cbS(b.note, 200);
+    const L = { ...V.L, recv: checks, recvAt: now, recvNote: note };
+    await env.DB.prepare("UPDATE app_docs SET data = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(L), now, "cblink/" + V.key + "_D" + n).run();
+    if (badK.length || note) await cbUpd(env, id, x => { x.note = (badK.length ? "عند الاستلام: " + badK.map(k => ({ screen: "الشاشة", keyboard: "لوحة المفاتيح", body: "الهيكل", charger: "الشاحن" })[k]).join("، ") + " — به ملاحظة. " : "") + note + (L.name ? " (" + L.name + ")" : ""); });
+    await cbLog(env, { dev: n, act: "recv", holder: { name: L.name, sec: L.sec }, checks, note, by: "الجهاز" });
+    return json({ ok: true, st: "run", name: L.name, activity: V.live.activity || "", link: V.live.link || "", flagged: badK.length > 0 });
+  }
+  return bad("op", 404);
+}
 async function handleCB(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   const W = await cbWho(env, u); if (!W) return bad("forbidden", 403);
@@ -5537,12 +5620,12 @@ async function handleCB(req, env, ctx, p) {
   if (op === "week") {
     const T = await exTT(env); const days = cbDays(T);
     let from = cbIsDate(b.from) ? b.from : today; from = exAddD(from, -exDayIdx(from));   /* the Sunday of that week */
-    const to = exAddD(from, 6); const list = await cbBookings(env, from, to);
+    const to = exAddD(from, 6); const [list, sm] = await Promise.all([cbBookings(env, from, to), cbSessMap(env, from, to)]);
     const devs = await cbDevices(env); const rackMaint = { 1: 0, 2: 0, 3: 0 }; for (const d of devs) if (d.st === "maint") rackMaint[d.rack]++;
     const les = cbLessons(T, W.name); const all = W.sup;
     const week = []; for (let i = 0; i < 7; i++) { const date = exAddD(from, i), d = exDayIdx(date); if (days[d]) week.push({ date, d, periods: days[d] }); }
     return json({ ok: true, today, nowMin, from, to, week, maxDate: exAddD(today, CB_AHEAD), rackMaint,
-      bookings: list.map(x => cbPub(x, W, isMine(x))),
+      bookings: list.map(x => cbPub(x, W, isMine(x), sm)),
       me: { name: W.name, role: W.role, sup: W.sup, view: W.view, cfg: W.cfg },
       secs: all || W.role !== "teacher" ? T.secs.map(s => ({ id: s.id, label: s.label || s.id, grade: s.grade, subjs: [] })).sort((a, z) => a.grade - z.grade || String(a.label).localeCompare(String(z.label), "ar")) : les.secs,
       lessonAt: les.at, teachers: W.sup || W.role === "principal" ? cbTeachers(T) : [], noBell: !Object.values(days).some(x => x.length) });
@@ -5591,13 +5674,37 @@ async function handleCB(req, env, ctx, p) {
     await env.DB.batch(st); return json({ ok: true });
   }
   if (op === "mine") {
-    const list = (await cbBookings(env, today, exAddD(today, CB_AHEAD))).filter(x => isMine(x)); return json({ ok: true, bookings: list.map(x => cbPub(x, W, true)) });
+    const to = exAddD(today, CB_AHEAD); const [all, sm] = await Promise.all([cbBookings(env, today, to), cbSessMap(env, today, to)]); return json({ ok: true, bookings: all.filter(x => isMine(x)).map(x => cbPub(x, W, true, sm)) });
+  }
+  /* ---- the lesson itself: «ابدأ الحصة» gives the code the students type on their devices ---- */
+  if (op === "start" || op === "end" || op === "sess") {
+    const id = cbKey(b.id); const row = id ? await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbbook/" + id).first() : null; const bk = row && cbJ(row.data);
+    if (!bk || bk.status === "cancelled") return bad("missing", 404);
+    const own = isMine(bk); if (!(W.sup || own || (op === "sess" && W.view))) return bad("forbidden", 403);
+    const cur = await cbSessGet(env, id); const now = new Date().toISOString(); const seeCode = W.sup || own;
+    if (op === "sess") {
+      if (!cur) return json({ ok: true, sess: null, total: bk.racks.length * CB_PER, devices: [] });
+      const links = await cbLinks(env, cur); const devs = []; for (const r of bk.racks) for (let k = 1; k <= CB_PER; k++) { const n = (r - 1) * CB_PER + k; const l = links.find(x => x.dev === n);
+        devs.push({ n, rack: r, name: l ? l.name : "", at: l ? l.pickedAt : "", recv: l && l.recv ? l.recv : null, recvAt: l ? l.recvAt || "" : "", flagged: !!(l && l.recv && Object.values(l.recv).some(v => v === false)), ret: l && l.ret ? l.ret : null }); }
+      return json({ ok: true, sess: cbSessPub(cur, seeCode), total: devs.length, picked: devs.filter(x => x.name).length, received: devs.filter(x => x.recvAt).length, devices: devs });
+    }
+    if (op === "end") {
+      if (!cur || cur.status !== "live") return json({ ok: true, already: true });
+      cur.status = "ended"; cur.endedAt = now; cur.endedBy = W.name; await cbSessPut(env, cur); return json({ ok: true, sess: cbSessPub(cur, seeCode) });
+    }
+    if (bk.date !== today) return bad("notToday", 400);
+    if (!W.sup) { const T = await exTT(env); const per = (cbDays(T)[exDayIdx(bk.date)] || [])[bk.period - 1] || {}; const s0 = exHM(per.s), e0 = exHM(per.e);
+      if (s0 != null && nowMin < s0 - 20) return bad("early", 400); if (e0 != null && nowMin > e0 + 15) return bad("late", 400); }
+    if (cur && cur.status === "live") return json({ ok: true, sess: cbSessPub(cur, true), already: true });
+    for (const o of await cbLiveAll(env, today)) if (o.id !== id && (o.racks || []).some(r => bk.racks.includes(r))) { o.status = "ended"; o.endedAt = now; o.endedBy = "auto"; await cbSessPut(env, o); }
+    const s = { id, book: id, date: bk.date, period: bk.period, racks: bk.racks, teacher: bk.teacher, tkey: bk.tkey, sec: bk.sec, secLabel: bk.secLabel, subj: bk.subj || "", activity: bk.activity || "", link: bk.link || "", status: "live", round: cur ? (cur.round || 1) + 1 : 1, code: cbCode(), startedAt: now, startedBy: W.name, endedAt: "" };
+    await cbSessPut(env, s); await cbLog(env, { dev: 0, act: "sess", note: "بدء الحصة " + bk.period + " — " + bk.secLabel, by: W.name }); return json({ ok: true, sess: cbSessPub(s, true) });
   }
   /* ---- everything below is for the people who run the cart ---- */
   if (!W.view) return bad("forbidden", 403);
   if (op === "overview") {
-    const [devs, list] = await Promise.all([cbDevices(env), cbBookings(env, today, exAddD(today, 14))]); const T = await exTT(env);
-    return json({ ok: true, today, nowMin, me: { name: W.name, role: W.role, sup: W.sup }, devices: devs, bookings: list.map(x => cbPub(x, W, isMine(x))), days: cbDays(T), counts: { cart: devs.filter(d => d.st === "cart").length, out: devs.filter(d => d.st === "out").length, maint: devs.filter(d => d.st === "maint").length, notes: devs.filter(d => d.hasNote).length } });
+    const [devs, list, sm] = await Promise.all([cbDevices(env), cbBookings(env, today, exAddD(today, 14)), cbSessMap(env, today, exAddD(today, 14))]); const T = await exTT(env);
+    return json({ ok: true, today, nowMin, me: { name: W.name, role: W.role, sup: W.sup }, devices: devs, bookings: list.map(x => cbPub(x, W, isMine(x), sm)), days: cbDays(T), counts: { cart: devs.filter(d => d.st === "cart").length, out: devs.filter(d => d.st === "out").length, maint: devs.filter(d => d.st === "maint").length, notes: devs.filter(d => d.hasNote).length } });
   }
   if (op === "devlog") {
     const n = Math.floor(+b.dev || 0); if (n < 1 || n > CB_N) return bad("dev", 400);
@@ -5611,6 +5718,12 @@ async function handleCB(req, env, ctx, p) {
     return json({ ok: true, students: rows.map(r => ({ id: r.id.split("/").pop(), d: r.data || {} })).filter(x => secOf(x.d) === sec && x.d.name && x.d.status !== "deleted" && !x.d.archived).map(x => ({ id: x.id, name: String(x.d.name) })).sort((a, z) => a.name.localeCompare(z.name, "ar")) });
   }
   const dn = Math.floor(+b.dev || 0);
+  if (op === "devkey") {      /* the only time a device secret exists in clear: returned once to the administration, stored as a hash */
+    if (!W.cfg) return bad("forbidden", 403); await cbEnsureDevices(env);
+    const list = b.all ? Array.from({ length: CB_N }, (_, i) => i + 1) : [dn]; if (list.some(n => n < 1 || n > CB_N)) return bad("dev", 400);
+    const out = []; for (const n of list) { const k = b.revoke ? "" : cbRand(20); const h = k ? await sha256hex("cbd|" + n + "|" + k) : ""; const r = await cbUpd(env, "cbdev/" + cbDev(n), x => { x.keyHash = h; x.unl = null; x.dlock = null; }); if (r.err) return json({ error: r.err }, r.status || 400); if (k) out.push({ n, k }); await cbLog(env, { dev: n, act: b.revoke ? "keyOff" : "key", by: W.name }); }
+    return json({ ok: true, keys: out });
+  }
   if (["handover", "return", "maint", "note", "clearNote", "serial"].includes(op)) {
     if (dn < 1 || dn > CB_N) return bad("dev", 400); await cbEnsureDevices(env); const id = "cbdev/" + cbDev(dn); const now = new Date().toISOString();
     if (op === "handover") {
@@ -5623,7 +5736,7 @@ async function handleCB(req, env, ctx, p) {
       const ck = b.checks || {}; const checks = { screen: ck.screen !== false, keyboard: ck.keyboard !== false, body: ck.body !== false, charger: ck.charger !== false }; const bad1 = Object.keys(checks).filter(k => !checks[k]); const note = cbS(b.note, 300);
       const r = await cbUpd(env, id, d => { const c = d.cust || {}; if (c.st !== "out") return { err: "notout", status: 409 }; d.last = { ...(c.holder || {}), from: c.at || "", to: now, checks }; d.cust = { st: "cart" };
         if (bad1.length || note) d.note = (bad1.length ? "عند الإرجاع: " + bad1.map(k => ({ screen: "الشاشة", keyboard: "لوحة المفاتيح", body: "الهيكل", charger: "الشاحن" })[k]).join("، ") + " — به ملاحظة. " : "") + note; });
-      if (r.err) return json({ error: r.err }, r.status || 400); await cbLog(env, { dev: dn, act: "in", holder: r.d.last, checks, note, by: W.name }); return json({ ok: true, flagged: bad1.length > 0 || !!note });
+      if (r.err) return json({ error: r.err }, r.status || 400); await cbLinkClose(env, dn, checks, now); await cbLog(env, { dev: dn, act: "in", holder: r.d.last, checks, note, by: W.name }); return json({ ok: true, flagged: bad1.length > 0 || !!note });
     }
     if (op === "maint") {
       const on = !!b.on; const note = cbS(b.note, 300);
@@ -6721,6 +6834,7 @@ export default {
         if (p.startsWith("/api/qn/")) return await handleQN(req, env, ctx, p);
         if (p.startsWith("/api/gb/")) return await handleGB(req, env, ctx, p);
     if (p.startsWith("/api/ctl/")) return await handleCTL(req, env, ctx, p);
+    if (p.startsWith("/api/cbd/")) return await handleCBD(req, env, ctx, p);
     if (p.startsWith("/api/cb/")) return await handleCB(req, env, ctx, p);
     if (p.startsWith("/api/ld/")) return await handleLD(req, env, p);
     if (p === "/api/ntf/sync") { const u = await who(req, env); if (u.badTok || !(u.tok && u.tok.id)) return json({ removed: 0 }); return json(await ntfValidateFeed(env, String(u.tok.id), await ntfCtx(env))); }
