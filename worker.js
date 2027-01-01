@@ -747,7 +747,7 @@ async function handleINT(req, env, p, H) {
 return { handleINT, INT_RULES, INT_COLS };
 })();
 
-const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"]];
+const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
 /* «شطرنج أندلس» lives under chess/… with the rules it had on Claude ("owner" → platform admin). */
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
@@ -841,7 +841,7 @@ async function who(req, env) {
    RULE FOR EVERY FUTURE ADDITION: a new API route or collection that belongs to a page/service is added to UX_API / UX_COLS
    under that page's registry key (the same key as the page's data-nav in index.html), so the central switch governs it too. */
 const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/cb/", "cb"], ["/api/ld/", "ld"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
-const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cblog", "cbcfg"] };
+const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg"] };
 /* the audiences a mapped key is NEVER open to, whatever the settings (staff-only services refuse parents and visitors) */
 const UX_NEVER = { cb: ["par", "pub"], cv: ["par", "pub"], wpss: ["par", "pub"], ctl: ["par", "pub"], cards: ["par", "pub"] };
 let UX_CFG = null, UX_CFG_AT = 0;
@@ -5505,7 +5505,7 @@ async function cbDevices(env) {
   const rows = ((await env.DB.prepare("SELECT id, data FROM app_docs WHERE col = 'cbdev' ORDER BY id").all()).results || []);
   return rows.map(r => { let d = {}; try { d = JSON.parse(r.data); } catch (e) { } const c = d.cust || {};
     const st = d.status === "maint" ? "maint" : c.st === "out" ? "out" : "cart";
-    return { n: +d.n || +r.id.slice(6), rack: d.rack || cbRackOf(+d.n), serial: d.serial || "", st, note: d.note || "", hasNote: !!d.note, holder: st === "out" ? (c.holder || {}) : null, bookId: st === "out" ? (c.bookId || "") : "", at: c.at || "", by: c.by || "", last: d.last || null, mAt: d.mAt || "" }; });
+    return { n: +d.n || +r.id.slice(6), rack: d.rack || cbRackOf(+d.n), serial: d.serial || "", st, note: d.note || "", hasNote: !!d.note, holder: st === "out" ? (c.holder || {}) : null, bookId: st === "out" ? (c.bookId || "") : "", at: c.at || "", by: c.by || "", last: d.last || null, mAt: d.mAt || "", hasKey: !!d.keyHash }; });
 }
 /* read-modify-write of one device with a compare-and-swap on updated_at (two supervisors can never overwrite each other) */
 async function cbUpd(env, id, fn) {
@@ -5525,7 +5525,103 @@ async function cbBookings(env, from, to) {
   const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbbook' AND json_extract(data, '$.date') BETWEEN ? AND ? ORDER BY json_extract(data, '$.date'), json_extract(data, '$.period')").bind(from, to).all()).results || []);
   return rows.map(r => { try { return JSON.parse(r.data); } catch (e) { return null; } }).filter(x => x && x.status !== "cancelled");
 }
-const cbPub = (b, W, mine) => { const seeAll = W.sup || W.view || mine; return { id: b.id, date: b.date, period: b.period, racks: b.racks, count: b.racks.length * CB_PER, teacher: b.teacher, sec: b.sec, secLabel: b.secLabel, subj: b.subj || "", status: b.status, mine, ...(seeAll ? { activity: b.activity || "", link: b.link || "", by: b.by || "", at: b.at || "" } : {}) }; };
+const cbPub = (b, W, mine, sm) => { const seeAll = W.sup || W.view || mine; return { id: b.id, date: b.date, period: b.period, racks: b.racks, count: b.racks.length * CB_PER, teacher: b.teacher, sec: b.sec, secLabel: b.secLabel, subj: b.subj || "", status: b.status, mine, sess: (sm && sm.get(b.id)) || null, ...(seeAll ? { activity: b.activity || "", link: b.link || "", by: b.by || "", at: b.at || "" } : {}) }; };
+/* ---------- phase 2: the session (teacher) and the device screen (public, per-device secret) ---------- */
+const cbRand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => "abcdefghjkmnpqrstuvwxyz23456789"[x % 31]).join(""); };
+const cbCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
+const cbJ = s => { try { return JSON.parse(s); } catch (e) { return null; } };
+async function cbSessMap(env, from, to) {
+  const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbsess' AND json_extract(data, '$.date') BETWEEN ? AND ?").bind(from, to).all()).results || []);
+  return new Map(rows.map(r => cbJ(r.data)).filter(Boolean).map(s => [s.book, { st: s.status, round: s.round || 1 }]));
+}
+async function cbSessGet(env, id) { const r = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbsess/" + id).first(); return r ? cbJ(r.data) : null; }
+async function cbSessPut(env, s) { const at = new Date().toISOString(); await env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, 'cbsess', ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at").bind("cbsess/" + s.id, JSON.stringify(s), at).run(); }
+async function cbLiveAll(env, today) { return ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbsess' AND json_extract(data, '$.date') = ? AND json_extract(data, '$.status') = 'live'").bind(today).all()).results || []).map(r => cbJ(r.data)).filter(Boolean); }
+async function cbLive(env, rack, today) { return (await cbLiveAll(env, today)).filter(s => (s.racks || []).includes(rack)).sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))[0] || null; }
+const cbSKey = s => s.id + "_" + (s.round || 1);
+async function cbLinks(env, s) { const pre = "cblink/" + cbSKey(s) + "_D"; return ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblink' AND substr(id, 1, ?) = ?").bind(pre.length, pre).all()).results || []).map(r => cbJ(r.data)).filter(Boolean); }
+async function cbLinkClose(env, dev, checks, at) {
+  const rows = ((await env.DB.prepare("SELECT id, data FROM app_docs WHERE col = 'cblink' AND json_extract(data, '$.dev') = ? AND json_extract(data, '$.retAt') IS NULL AND json_extract(data, '$.lock') IS NULL ORDER BY json_extract(data, '$.pickedAt') DESC LIMIT 1").bind(dev).all()).results || []);
+  if (!rows.length) return; const d = cbJ(rows[0].data); d.ret = checks; d.retAt = at;
+  await env.DB.prepare("UPDATE app_docs SET data = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(d), at, rows[0].id).run();
+}
+function cbSessPub(s, full) { return { id: s.id, status: s.status, round: s.round || 1, startedAt: s.startedAt, endedAt: s.endedAt || "", ...(full ? { code: s.code } : {}) }; }
+async function cbDevAuth(req, env, b) {
+  const n = Math.floor(+b.n || 0), k = String(b.k || "").slice(0, 80);
+  if (n < 1 || n > CB_N || !/^[a-z0-9]{16,64}$/.test(k)) return { err: bad("key", 403) };
+  const ak = await authKeys(req, "");   /* per internet address only: a stranger guessing keys must never be able to lock a real device */ if (await authBlocked(env, ak)) return { err: bad("too many", 429) };
+  const row = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbdev/" + cbDev(n)).first(); const d = row ? cbJ(row.data) : null;
+  if (!d || !d.keyHash || !sameSecret(await sha256hex("cbd|" + n + "|" + k), d.keyHash)) { await authFailed(env, ak); return { err: bad("key", 403) }; }
+  return { n, d };
+}
+async function cbdView(env, n, d, today) {
+  const live = await cbLive(env, cbRackOf(n), today); if (!live) return { v: { st: "wait" } };
+  const key = cbSKey(live), lk = d.dlock && d.dlock.until && d.dlock.until > new Date().toISOString() ? d.dlock.until : "";
+  if (!d.unl || d.unl.key !== key) return { v: { st: "code", lock: lk }, live, key };
+  const link = ((await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cblink/" + key + "_D" + n).first()) || {}).data; const L = link ? cbJ(link) : null;
+  if (!L) return { v: { st: "pick", sec: live.secLabel }, live, key };
+  if (!L.recv) return { v: { st: "check", name: L.name, sec: live.secLabel }, live, key, L };
+  return { v: { st: "run", name: L.name, sec: live.secLabel, activity: live.activity || "", link: live.link || "" }, live, key, L };
+}
+async function handleCBD(req, env, ctx, p) {
+  if (!(await d1On(env))) return bad("d1", 503);
+  const b = await req.json().catch(() => ({})); const op = p.slice("/api/cbd/".length); const A = await cbDevAuth(req, env, b); if (A.err) return A.err;
+  const { n, d } = A; const today = exToday(); const now = new Date().toISOString(); const id = "cbdev/" + cbDev(n);
+  const V = await cbdView(env, n, d, today);
+  if (op === "state") return json({ ok: true, n, ...V.v });
+  if (V.v.st === "wait") return json({ error: "wait", st: "wait" }, 409);
+  if (op === "code") {
+    if (V.v.st !== "code") return json({ ok: true, ...V.v });
+    if (V.v.lock) return json({ error: "locked", until: V.v.lock }, 429);
+    const given = String(b.code == null ? "" : b.code).replace(/\D/g, "").slice(0, 4);
+    if (given.length === 4 && sameSecret(given, V.live.code)) { await cbUpd(env, id, x => { x.unl = { key: V.key, at: now }; x.dlock = null; }); return json({ ok: true, st: "pick" }); }
+    let left = 5; await cbUpd(env, id, x => { const dl = x.dlock || {}; const fails = dl.until && dl.until <= now ? 1 : (dl.fails || 0) + 1; left = Math.max(0, 5 - fails); x.dlock = { fails, until: fails >= 5 ? new Date(Date.now() + 300e3).toISOString() : "" }; });
+    return json({ error: "code", left }, 403);
+  }
+  if (op === "roster") {
+    if (V.v.st !== "pick") return json({ error: "state", st: V.v.st }, 409);
+    const taken = new Set((await cbLinks(env, V.live)).map(l => l.sid));
+    const rows = await sbRows(env, "col", ["students"], "id,data");
+    return json({ ok: true, students: rows.map(r => ({ id: r.id.split("/").pop(), d: r.data || {} })).filter(x => secOf(x.d) === V.live.sec && x.d.name && x.d.status !== "deleted" && !x.d.archived && !taken.has(x.id)).map(x => ({ id: x.id, name: String(x.d.name) })).sort((a, z) => a.name.localeCompare(z.name, "ar")) });
+  }
+  if (op === "pick") {
+    if (V.v.st !== "pick") return json({ error: "state", st: V.v.st }, 409);
+    const sid = String(b.sid || "").replace(/[^\w-]/g, ""); const row = sid ? await sbRows(env, "id", ["students/" + sid], "id,data") : []; const sd = row[0] && row[0].data;
+    if (!sd || secOf(sd) !== V.live.sec || sd.status === "deleted" || sd.archived || !sd.name) return bad("student", 400);
+    const link = { sess: V.live.id, round: V.live.round || 1, dev: n, sid, name: String(sd.name), sec: V.live.sec, pickedAt: now, recv: null };
+    const pre = "cblink/" + V.key; const ins = (i, data) => env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, 'cblink', ?, ?)").bind(i, JSON.stringify(data), now);
+    const r0 = await cbUpd(env, id, x => { if (x.status === "maint") return { err: "maint", status: 409 }; });   /* a device in maintenance is never handed out */
+    if (r0.err) return json({ error: r0.err }, 409);
+    try { await env.DB.batch([ins(pre + "_D" + n, link), ins(pre + "_S" + sid, { lock: true, dev: n, sid })]); }
+    catch (e) { if (/UNIQUE|constraint/i.test(String((e && e.message) || e))) return json({ error: "taken" }, 409); throw e; }
+    await cbUpd(env, id, x => { const c = x.cust || {}; if (c.st === "out" && c.holder) x.last = { ...c.holder, from: c.at || "", to: now, auto: true }; x.cust = { st: "out", holder: { sid, name: link.name, sec: link.sec, sess: V.key }, bookId: V.live.book, at: now, by: "الجهاز" }; });
+    await cbLog(env, { dev: n, act: "out", holder: { sid, name: link.name, sec: link.sec }, bookId: V.live.book, by: "الجهاز" });
+    return json({ ok: true, st: "check", name: link.name });
+  }
+  if (op === "recv") {
+    if (V.v.st !== "check") return json({ error: "state", st: V.v.st }, 409);
+    const ck = b.checks || {}; const checks = { screen: ck.screen !== false, keyboard: ck.keyboard !== false, body: ck.body !== false, charger: ck.charger !== false }; const badK = Object.keys(checks).filter(k => !checks[k]); const note = cbS(b.note, 200);
+    const L = { ...V.L, recv: checks, recvAt: now, recvNote: note };
+    await env.DB.prepare("UPDATE app_docs SET data = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(L), now, "cblink/" + V.key + "_D" + n).run();
+    if (badK.length || note) await cbUpd(env, id, x => { x.note = (badK.length ? "عند الاستلام: " + badK.map(k => ({ screen: "الشاشة", keyboard: "لوحة المفاتيح", body: "الهيكل", charger: "الشاحن" })[k]).join("، ") + " — به ملاحظة. " : "") + note + (L.name ? " (" + L.name + ")" : ""); });
+    await cbLog(env, { dev: n, act: "recv", holder: { sid: L.sid, name: L.name, sec: L.sec }, checks, note, by: "الجهاز" });
+    return json({ ok: true, st: "run", name: L.name, activity: V.live.activity || "", link: V.live.link || "", flagged: badK.length > 0 });
+  }
+  return bad("op", 404);
+}
+/* ---------- phase 3: incidents, maintenance, reports and the custody log ---------- */
+const CB_INC_KIND = { damage: "تلف", loss: "فقد", fault: "عطل", other: "أخرى" };
+const CB_INC_CLS = { accident: "حادث عرضي", misuse: "سوء استخدام", wear: "اهتراء / عطل فني", nofault: "لا مسؤولية على الطالب", unknown: "غير محدد" };
+const cbIncPub = x => ({ id: x.id, dev: x.dev, kind: x.kind, desc: x.desc, hasPhoto: !!x.hasPhoto, by: x.by, byRole: x.byRole, at: x.at, sec: x.sec || "", holder: x.holder || null, recv: x.recv || null, ret: x.ret || null, status: x.status, cls: x.cls || "", action: x.action || "", reviewedBy: x.reviewedBy || "", reviewedAt: x.reviewedAt || "", approvedBy: x.approvedBy || "", approvedAt: x.approvedAt || "", notified: x.notified || null, closedBy: x.closedBy || "", closedAt: x.closedAt || "", hist: x.hist || [] });
+/* who held this device most recently, with the receipt / return checks we saved */
+async function cbHolderOf(env, n) {
+  const r = await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblink' AND json_extract(data, '$.dev') = ? AND json_extract(data, '$.lock') IS NULL ORDER BY json_extract(data, '$.pickedAt') DESC LIMIT 1").bind(n).first(); const L = r ? cbJ(r.data) : null;
+  if (L) return { sid: L.sid, name: L.name, sec: L.sec, sess: L.sess, recv: L.recv || null, ret: L.ret || null, at: L.pickedAt };
+  const d = await getDoc(env, "cbdev/" + cbDev(n)).catch(() => null); const h = d && ((d.cust && d.cust.st === "out" && d.cust.holder) || d.last);
+  return h ? { sid: h.sid || "", name: h.name || "", sec: h.sec || "", sess: "", recv: null, ret: (d.last && d.last.checks) || null, at: (d.cust && d.cust.at) || (d.last && d.last.from) || "" } : null;
+}
+async function cbIncGet(env, id) { id = String(id || "").replace(/[^\w-]/g, ""); if (!id) return null; const r = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbinc/" + id).first(); return r ? cbJ(r.data) : null; }
+async function cbIncPut(env, x) { const at = new Date().toISOString(); await env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, 'cbinc', ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at").bind("cbinc/" + x.id, JSON.stringify(x), at).run(); }
 async function handleCB(req, env, ctx, p) {
   const u = await who(req, env); if (u.badTok) return bad("session", 401);
   const W = await cbWho(env, u); if (!W) return bad("forbidden", 403);
@@ -5537,12 +5633,12 @@ async function handleCB(req, env, ctx, p) {
   if (op === "week") {
     const T = await exTT(env); const days = cbDays(T);
     let from = cbIsDate(b.from) ? b.from : today; from = exAddD(from, -exDayIdx(from));   /* the Sunday of that week */
-    const to = exAddD(from, 6); const list = await cbBookings(env, from, to);
+    const to = exAddD(from, 6); const [list, sm] = await Promise.all([cbBookings(env, from, to), cbSessMap(env, from, to)]);
     const devs = await cbDevices(env); const rackMaint = { 1: 0, 2: 0, 3: 0 }; for (const d of devs) if (d.st === "maint") rackMaint[d.rack]++;
     const les = cbLessons(T, W.name); const all = W.sup;
     const week = []; for (let i = 0; i < 7; i++) { const date = exAddD(from, i), d = exDayIdx(date); if (days[d]) week.push({ date, d, periods: days[d] }); }
     return json({ ok: true, today, nowMin, from, to, week, maxDate: exAddD(today, CB_AHEAD), rackMaint,
-      bookings: list.map(x => cbPub(x, W, isMine(x))),
+      bookings: list.map(x => cbPub(x, W, isMine(x), sm)),
       me: { name: W.name, role: W.role, sup: W.sup, view: W.view, cfg: W.cfg },
       secs: all || W.role !== "teacher" ? T.secs.map(s => ({ id: s.id, label: s.label || s.id, grade: s.grade, subjs: [] })).sort((a, z) => a.grade - z.grade || String(a.label).localeCompare(String(z.label), "ar")) : les.secs,
       lessonAt: les.at, teachers: W.sup || W.role === "principal" ? cbTeachers(T) : [], noBell: !Object.values(days).some(x => x.length) });
@@ -5591,18 +5687,123 @@ async function handleCB(req, env, ctx, p) {
     await env.DB.batch(st); return json({ ok: true });
   }
   if (op === "mine") {
-    const list = (await cbBookings(env, today, exAddD(today, CB_AHEAD))).filter(x => isMine(x)); return json({ ok: true, bookings: list.map(x => cbPub(x, W, true)) });
+    const to = exAddD(today, CB_AHEAD); const [all, sm] = await Promise.all([cbBookings(env, today, to), cbSessMap(env, today, to)]); return json({ ok: true, bookings: all.filter(x => isMine(x)).map(x => cbPub(x, W, true, sm)) });
+  }
+  /* ---- the lesson itself: «ابدأ الحصة» gives the code the students type on their devices ---- */
+  if (op === "start" || op === "end" || op === "sess") {
+    const id = cbKey(b.id); const row = id ? await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbbook/" + id).first() : null; const bk = row && cbJ(row.data);
+    if (!bk || bk.status === "cancelled") return bad("missing", 404);
+    const own = isMine(bk); if (!(W.sup || own || (op === "sess" && W.view))) return bad("forbidden", 403);
+    const cur = await cbSessGet(env, id); const now = new Date().toISOString(); const seeCode = W.sup || own;
+    if (op === "sess") {
+      if (!cur) return json({ ok: true, sess: null, total: bk.racks.length * CB_PER, devices: [] });
+      const links = await cbLinks(env, cur); const devs = []; for (const r of bk.racks) for (let k = 1; k <= CB_PER; k++) { const n = (r - 1) * CB_PER + k; const l = links.find(x => x.dev === n);
+        devs.push({ n, rack: r, name: l ? l.name : "", at: l ? l.pickedAt : "", recv: l && l.recv ? l.recv : null, recvAt: l ? l.recvAt || "" : "", flagged: !!(l && l.recv && Object.values(l.recv).some(v => v === false)), ret: l && l.ret ? l.ret : null }); }
+      return json({ ok: true, sess: cbSessPub(cur, seeCode), total: devs.length, picked: devs.filter(x => x.name).length, received: devs.filter(x => x.recvAt).length, devices: devs });
+    }
+    if (op === "end") {
+      if (!cur || cur.status !== "live") return json({ ok: true, already: true });
+      cur.status = "ended"; cur.endedAt = now; cur.endedBy = W.name; await cbSessPut(env, cur); return json({ ok: true, sess: cbSessPub(cur, seeCode) });
+    }
+    if (bk.date !== today) return bad("notToday", 400);
+    if (!W.sup) { const T = await exTT(env); const per = (cbDays(T)[exDayIdx(bk.date)] || [])[bk.period - 1] || {}; const s0 = exHM(per.s), e0 = exHM(per.e);
+      if (s0 != null && nowMin < s0 - 20) return bad("early", 400); if (e0 != null && nowMin > e0 + 15) return bad("late", 400); }
+    if (cur && cur.status === "live") return json({ ok: true, sess: cbSessPub(cur, true), already: true });
+    for (const o of await cbLiveAll(env, today)) if (o.id !== id && (o.racks || []).some(r => bk.racks.includes(r))) { o.status = "ended"; o.endedAt = now; o.endedBy = "auto"; await cbSessPut(env, o); }
+    const s = { id, book: id, date: bk.date, period: bk.period, racks: bk.racks, teacher: bk.teacher, tkey: bk.tkey, sec: bk.sec, secLabel: bk.secLabel, subj: bk.subj || "", activity: bk.activity || "", link: bk.link || "", status: "live", round: cur ? (cur.round || 1) + 1 : 1, code: cbCode(), startedAt: now, startedBy: W.name, endedAt: "" };
+    await cbSessPut(env, s); await cbLog(env, { dev: 0, act: "sess", note: "بدء الحصة " + bk.period + " — " + bk.secLabel, by: W.name }); return json({ ok: true, sess: cbSessPub(s, true) });
+  }
+  /* ---- incidents: any staff member may report on a device he used (teacher: only devices of his own lesson) ---- */
+  if (op === "incReport") {
+    const n = Math.floor(+b.dev || 0); if (n < 1 || n > CB_N) return bad("dev", 400);
+    const kind = CB_INC_KIND[b.kind] ? b.kind : "other"; const desc = cbS(b.desc, 600); if (desc.length < 3) return bad("desc", 400);
+    let photo = ""; if (b.photo) { photo = String(b.photo); if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo) || photo.length > 450000) return bad("photo", 400); }
+    const H = await cbHolderOf(env, n);
+    if (!W.view) {   /* a teacher reports only about a device that was in his own lesson */
+      const sv = H && H.sess ? await cbSessGet(env, String(H.sess).replace(/[^\w-]/g, "")) : null;
+      if (!sv || !(isMine(sv) || (sv.tkey && sv.tkey === W.key))) return bad("forbidden", 403);
+    }
+    const day = today.replace(/-/g, ""); const id = day + "_" + cbDev(n) + "_" + Math.random().toString(36).slice(2, 7); const at = new Date().toISOString();
+    const sessId = H && H.sess ? String(H.sess) : "";
+    const x = { id, dev: n, kind, desc, hasPhoto: !!photo, by: W.name, byRole: W.role, byKey: W.key, at, sec: H ? H.sec : "", sess: sessId, holder: H ? { sid: H.sid, name: H.name, sec: H.sec } : null, recv: H ? H.recv : null, ret: H ? H.ret : null, status: "new", hist: [{ at, by: W.name, act: "بلاغ جديد" }] };
+    const st = [env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, 'cbinc', ?, ?)").bind("cbinc/" + id, JSON.stringify(x), at)];
+    if (photo) st.push(env.DB.prepare("INSERT INTO app_docs (id, col, data, updated_at) VALUES (?, 'cbincp', ?, ?)").bind("cbincp/" + id, JSON.stringify({ photo }), at));
+    await env.DB.batch(st); await cbLog(env, { dev: n, act: "inc", note: CB_INC_KIND[kind] + ": " + desc.slice(0, 120), holder: x.holder, by: W.name });
+    return json({ ok: true, id });
+  }
+  if (op === "incMine") {
+    const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbinc' AND json_extract(data, '$.byKey') = ? ORDER BY id DESC LIMIT 40").bind(W.key).all()).results || []).map(r => cbJ(r.data)).filter(Boolean);
+    return json({ ok: true, list: rows.map(x => ({ id: x.id, dev: x.dev, kind: x.kind, desc: x.desc, at: x.at, status: x.status })) });
   }
   /* ---- everything below is for the people who run the cart ---- */
   if (!W.view) return bad("forbidden", 403);
   if (op === "overview") {
-    const [devs, list] = await Promise.all([cbDevices(env), cbBookings(env, today, exAddD(today, 14))]); const T = await exTT(env);
-    return json({ ok: true, today, nowMin, me: { name: W.name, role: W.role, sup: W.sup }, devices: devs, bookings: list.map(x => cbPub(x, W, isMine(x))), days: cbDays(T), counts: { cart: devs.filter(d => d.st === "cart").length, out: devs.filter(d => d.st === "out").length, maint: devs.filter(d => d.st === "maint").length, notes: devs.filter(d => d.hasNote).length } });
+    const [devs, list, sm] = await Promise.all([cbDevices(env), cbBookings(env, today, exAddD(today, 14)), cbSessMap(env, today, exAddD(today, 14))]); const T = await exTT(env);
+    return json({ ok: true, today, nowMin, me: { name: W.name, role: W.role, sup: W.sup }, devices: devs, bookings: list.map(x => cbPub(x, W, isMine(x), sm)), days: cbDays(T), counts: { cart: devs.filter(d => d.st === "cart").length, out: devs.filter(d => d.st === "out").length, maint: devs.filter(d => d.st === "maint").length, notes: devs.filter(d => d.hasNote).length } });
   }
   if (op === "devlog") {
     const n = Math.floor(+b.dev || 0); if (n < 1 || n > CB_N) return bad("dev", 400);
     const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblog' AND json_extract(data, '$.dev') = ? ORDER BY id DESC LIMIT 80").bind(n).all()).results || []);
     return json({ ok: true, log: rows.map(r => { try { return JSON.parse(r.data); } catch (e) { return null; } }).filter(Boolean) });
+  }
+  /* ---- phase 3: maintenance, incidents review, reports, custody log (supervision, deputy, principal, administration) ---- */
+  const dec = W.role === "admin" || W.role === "principal" || W.role === "deputy";   /* the people who review and approve */
+  if (op === "incList") {
+    const f = ["new", "reviewed", "approved", "closed"].includes(b.status) ? b.status : "";
+    const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbinc' ORDER BY id DESC LIMIT 300").all()).results || []).map(r => cbJ(r.data)).filter(Boolean).filter(x => !f || x.status === f);
+    const all = ((await env.DB.prepare("SELECT json_extract(data, '$.status') s, COUNT(*) c FROM app_docs WHERE col = 'cbinc' GROUP BY 1").all()).results || []); const cnt = { new: 0, reviewed: 0, approved: 0, closed: 0 }; for (const r of all) if (r.s in cnt) cnt[r.s] = r.c;
+    return json({ ok: true, list: rows.map(cbIncPub), counts: cnt, canReview: dec, cls: CB_INC_CLS });
+  }
+  if (op === "incPhoto") {
+    const id = String(b.id || "").replace(/[^\w-]/g, ""); if (!id) return bad("id", 400); const r = await env.DB.prepare("SELECT data FROM app_docs WHERE id = ?").bind("cbincp/" + id).first(); const d = r ? cbJ(r.data) : null;
+    return d && d.photo ? json({ ok: true, photo: d.photo }) : bad("none", 404);
+  }
+  if (["incReview", "incApprove", "incNotify", "incClose", "incReopen"].includes(op)) {
+    if (!dec) return bad("forbidden", 403); const x = await cbIncGet(env, b.id); if (!x) return bad("id", 404); const at = new Date().toISOString(); const H = (act) => x.hist.push({ at, by: W.name, act });
+    if (op === "incReview") {
+      if (x.status === "closed") return json({ error: "closed" }, 409); if (x.status === "approved") return json({ error: "approved" }, 409);
+      const cls = CB_INC_CLS[b.cls] ? b.cls : ""; if (!cls) return bad("cls", 400); x.cls = cls; x.action = cbS(b.action, 500); x.status = "reviewed"; x.reviewedBy = W.name; x.reviewedAt = at; H("مراجعة وتصنيف: " + CB_INC_CLS[cls]);
+    }
+    if (op === "incApprove") {
+      if (x.status !== "reviewed") return json({ error: "notReviewed" }, 409); x.status = "approved"; x.approvedBy = W.name; x.approvedAt = at; H("اعتماد الإدارة");
+    }
+    if (op === "incNotify") {   /* the parent hears only after approval, once, and with a neutral wording: no accusation, no automatic penalty */
+      if (x.status !== "approved" && x.status !== "closed") return json({ error: "notApproved", }, 409); if (!x.approvedAt) return json({ error: "notApproved" }, 409);
+      if (x.notified) return json({ error: "already" }, 409); if (!x.holder || !x.holder.sid) return json({ error: "noHolder" }, 409);
+      const res = await notifyUsers(env, { key: "cbinc:" + x.id, title: "📌 ملاحظة من إدارة المدرسة حول جهاز كروم بوك", body: `سجّلت الإدارة ملاحظة على الجهاز رقم ${x.dev} الذي استخدمه ابنكم ${String(x.holder.name || "").split(" ")[0]} (${CB_INC_KIND[x.kind] || "ملاحظة"}). نرجو التواصل مع الإدارة للاطلاع على التفاصيل.`, url: "#", kind: "admin", exp: exAddD(today, 14) }, { sids: [x.holder.sid] });
+      if (!res || res.none) return json({ error: "noParent" }, 409); if (res.dup) return json({ error: "already" }, 409);
+      x.notified = { at, by: W.name, n: res.n || 0 }; H("إشعار ولي الأمر");
+    }
+    if (op === "incClose") { if (x.status === "closed") return json({ ok: true }); x.status = "closed"; x.closedBy = W.name; x.closedAt = at; H("إغلاق البلاغ"); }
+    if (op === "incReopen") { if (x.status !== "closed") return json({ error: "state" }, 409); x.status = x.approvedAt ? "approved" : x.reviewedAt ? "reviewed" : "new"; H("إعادة فتح"); }
+    await cbIncPut(env, x); return json({ ok: true, inc: cbIncPub(x) });
+  }
+  if (op === "maintList") {
+    const devs = (await cbDevices(env)).filter(d => d.st === "maint" || d.hasNote);
+    const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblog' AND json_extract(data, '$.act') IN ('maint','fixed','note','noteOff','inc') ORDER BY id DESC LIMIT 150").all()).results || []).map(r => cbJ(r.data)).filter(Boolean);
+    return json({ ok: true, devices: devs.map(d => ({ n: d.n, rack: d.rack, st: d.st, note: d.note, mAt: d.mAt || "" })), history: rows });
+  }
+  if (op === "report" || op === "custody") {
+    const from = cbIsDate(b.from) ? b.from : exAddD(today, -30), to = cbIsDate(b.to) ? b.to : today; if (from > to) return bad("range", 400); if ((Date.parse(to) - Date.parse(from)) / 864e5 > 370) return bad("range", 400);
+    const dv = Math.floor(+b.dev || 0) || 0; const teacher = cbS(b.teacher, 80), sec = cbS(b.sec, 20);
+    if (op === "custody") {
+      const lo = "cblog/" + from.replace(/-/g, ""), hi = "cblog/" + to.replace(/-/g, "") + "999999999999999";
+      const rows = ((await env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblog' AND id >= ? AND id <= ? ORDER BY id DESC LIMIT 3000").bind(lo, hi).all()).results || []).map(r => cbJ(r.data)).filter(Boolean)
+        .filter(x => (!dv || x.dev === dv) && (!sec || (x.holder && x.holder.sec === sec)) && (!b.sid || (x.holder && x.holder.sid === cbKey(b.sid))));
+      return json({ ok: true, from, to, rows, truncated: rows.length >= 3000 });
+    }
+    const [books, sess, links, incs] = await Promise.all([cbBookings(env, from, to),
+      env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbsess' AND json_extract(data, '$.date') BETWEEN ? AND ?").bind(from, to).all().then(r => (r.results || []).map(x => cbJ(x.data)).filter(Boolean)),
+      env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cblink' AND substr(json_extract(data, '$.pickedAt'), 1, 10) BETWEEN ? AND ? AND json_extract(data, '$.lock') IS NULL").bind(from, to).all().then(r => (r.results || []).map(x => cbJ(x.data)).filter(Boolean)),
+      env.DB.prepare("SELECT data FROM app_docs WHERE col = 'cbinc' AND substr(json_extract(data, '$.at'), 1, 10) BETWEEN ? AND ?").bind(from, to).all().then(r => (r.results || []).map(x => cbJ(x.data)).filter(Boolean))]);
+    const sm = new Map(); for (const s of sess) { const o = sm.get(s.book) || { n: 0, rounds: 0 }; o.rounds++; o.st = s.status; sm.set(s.book, o); }
+    const lk = new Map(); for (const l of links) { const a = lk.get(String(l.sess)) || { recv: 0, flagged: 0, picked: 0 }; a.picked++; if (l.recv) { a.recv++; if (Object.values(l.recv).some(v => v === false) || l.recvNote) a.flagged++; } lk.set(String(l.sess), a); }
+    let bk = books.filter(x => (!teacher || exSameName(x.teacher, teacher)) && (!sec || x.sec === sec) && (!dv || (x.racks || []).includes(cbRackOf(dv))));
+    const rows = bk.map(x => { const s = sm.get(x.id) || null; const l = lk.get(x.id) || null; return { date: x.date, period: x.period, teacher: x.teacher, sec: x.sec, secLabel: x.secLabel, subj: x.subj || "", racks: x.racks, count: x.racks.length * CB_PER, started: !!s, picked: l ? l.picked : 0, recv: l ? l.recv : 0, flagged: l ? l.flagged : 0 }; });
+    const by = (k) => { const m = new Map(); for (const r of rows) { const key = r[k] || "—"; const a = m.get(key) || { key, bookings: 0, started: 0, devices: 0, recv: 0, flagged: 0 }; a.bookings++; if (r.started) a.started++; a.devices += r.count; a.recv += r.recv; a.flagged += r.flagged; m.set(key, a); } return [...m.values()].sort((p, q) => q.bookings - p.bookings); };
+    const devs = new Map(); for (const l of links) { if (dv && l.dev !== dv) continue; const a = devs.get(l.dev) || { dev: l.dev, uses: 0, flagged: 0, incidents: 0 }; a.uses++; if (l.recv && (Object.values(l.recv).some(v => v === false) || l.recvNote)) a.flagged++; devs.set(l.dev, a); }
+    for (const i of incs) { if (dv && i.dev !== dv) continue; const a = devs.get(i.dev) || { dev: i.dev, uses: 0, flagged: 0, incidents: 0 }; a.incidents++; devs.set(i.dev, a); }
+    return json({ ok: true, from, to, total: { bookings: rows.length, started: rows.filter(r => r.started).length, devices: rows.reduce((a, r) => a + r.count, 0), recv: rows.reduce((a, r) => a + r.recv, 0), flagged: rows.reduce((a, r) => a + r.flagged, 0), incidents: incs.filter(i => !dv || i.dev === dv).length }, rows, byTeacher: by("teacher"), byClass: by("secLabel"), byDevice: [...devs.values()].sort((p, q) => p.dev - q.dev) });
   }
   if (!W.sup) return bad("forbidden", 403);
   if (op === "roster") {
@@ -5611,6 +5812,12 @@ async function handleCB(req, env, ctx, p) {
     return json({ ok: true, students: rows.map(r => ({ id: r.id.split("/").pop(), d: r.data || {} })).filter(x => secOf(x.d) === sec && x.d.name && x.d.status !== "deleted" && !x.d.archived).map(x => ({ id: x.id, name: String(x.d.name) })).sort((a, z) => a.name.localeCompare(z.name, "ar")) });
   }
   const dn = Math.floor(+b.dev || 0);
+  if (op === "devkey") {      /* the only time a device secret exists in clear: returned once to the administration, stored as a hash */
+    if (!W.cfg) return bad("forbidden", 403); await cbEnsureDevices(env);
+    const list = b.all ? Array.from({ length: CB_N }, (_, i) => i + 1) : [dn]; if (list.some(n => n < 1 || n > CB_N)) return bad("dev", 400);
+    const out = []; for (const n of list) { const k = b.revoke ? "" : cbRand(20); const h = k ? await sha256hex("cbd|" + n + "|" + k) : ""; const r = await cbUpd(env, "cbdev/" + cbDev(n), x => { x.keyHash = h; x.unl = null; x.dlock = null; }); if (r.err) return json({ error: r.err }, r.status || 400); if (k) out.push({ n, k }); await cbLog(env, { dev: n, act: b.revoke ? "keyOff" : "key", by: W.name }); }
+    return json({ ok: true, keys: out });
+  }
   if (["handover", "return", "maint", "note", "clearNote", "serial"].includes(op)) {
     if (dn < 1 || dn > CB_N) return bad("dev", 400); await cbEnsureDevices(env); const id = "cbdev/" + cbDev(dn); const now = new Date().toISOString();
     if (op === "handover") {
@@ -5623,7 +5830,7 @@ async function handleCB(req, env, ctx, p) {
       const ck = b.checks || {}; const checks = { screen: ck.screen !== false, keyboard: ck.keyboard !== false, body: ck.body !== false, charger: ck.charger !== false }; const bad1 = Object.keys(checks).filter(k => !checks[k]); const note = cbS(b.note, 300);
       const r = await cbUpd(env, id, d => { const c = d.cust || {}; if (c.st !== "out") return { err: "notout", status: 409 }; d.last = { ...(c.holder || {}), from: c.at || "", to: now, checks }; d.cust = { st: "cart" };
         if (bad1.length || note) d.note = (bad1.length ? "عند الإرجاع: " + bad1.map(k => ({ screen: "الشاشة", keyboard: "لوحة المفاتيح", body: "الهيكل", charger: "الشاحن" })[k]).join("، ") + " — به ملاحظة. " : "") + note; });
-      if (r.err) return json({ error: r.err }, r.status || 400); await cbLog(env, { dev: dn, act: "in", holder: r.d.last, checks, note, by: W.name }); return json({ ok: true, flagged: bad1.length > 0 || !!note });
+      if (r.err) return json({ error: r.err }, r.status || 400); await cbLinkClose(env, dn, checks, now); await cbLog(env, { dev: dn, act: "in", holder: r.d.last, checks, note, by: W.name }); return json({ ok: true, flagged: bad1.length > 0 || !!note });
     }
     if (op === "maint") {
       const on = !!b.on; const note = cbS(b.note, 300);
@@ -6721,6 +6928,7 @@ export default {
         if (p.startsWith("/api/qn/")) return await handleQN(req, env, ctx, p);
         if (p.startsWith("/api/gb/")) return await handleGB(req, env, ctx, p);
     if (p.startsWith("/api/ctl/")) return await handleCTL(req, env, ctx, p);
+    if (p.startsWith("/api/cbd/")) return await handleCBD(req, env, ctx, p);
     if (p.startsWith("/api/cb/")) return await handleCB(req, env, ctx, p);
     if (p.startsWith("/api/ld/")) return await handleLD(req, env, p);
     if (p === "/api/ntf/sync") { const u = await who(req, env); if (u.badTok || !(u.tok && u.tok.id)) return json({ removed: 0 }); return json(await ntfValidateFeed(env, String(u.tok.id), await ntfCtx(env))); }
