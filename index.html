@@ -13506,7 +13506,9 @@ function syCss(){ if(document.getElementById("syCss")) return; const s=document.
 .sy-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}.sy-f{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.sy-f label{display:grid;gap:4px;font-size:.88rem;color:#33476e}
 .sy-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #edf1f9}.sy-row:last-child{border:0}
 @media(max-width:760px){.syx .cb-portals{grid-template-columns:repeat(2,minmax(0,1fr))}.sy-grid{grid-template-columns:1fr}}`; document.head.append(s); }
-async function syNavInit(){ const fresh=S.syNavAt&&Date.now()-S.syNavAt<120000; if(fresh) return; S.syNavAt=Date.now();
+async function syNavInit(){ const sig=(S.admin?"a":"")+(isStaff()?"s":""); const fresh=S.syNavSig===sig&&S.syNavAt&&Date.now()-S.syNavAt<120000; if(fresh) return;
+  if(!sig){ document.querySelectorAll("[data-sy]").forEach(a=>a.hidden=true); return; }   /* login not finished yet (or a visitor): hide, but do not remember it, so the next call after login re-checks at once */
+  S.syNavSig=sig; S.syNavAt=Date.now();
   for(const k of Object.keys(SY_SYS)){ const a=document.querySelector(`[data-nav="${k}"]`); if(!a) continue; if(S.admin){ a.hidden=false; continue; } if(!isStaff()){ a.hidden=true; continue; }
     try{ await syApi(k,"me"); a.hidden=false; }catch(e){ a.hidden=true; } } }
 async function renderSY(r){ cbCss(); syCss(); const key=r.split("-")[0], X=SY_SYS[key], app=$("#app"); let sub=r.split("-")[1]||"";
@@ -18775,7 +18777,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="298";
+const PLAT_VER="299";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
