@@ -3051,10 +3051,9 @@ document.addEventListener("keydown",e=>{ const hd=e.target.closest&&e.target.clo
 function admTog(hd){ const g=hd.parentNode, c=g.classList.toggle("sn-c"); hd.setAttribute("aria-expanded",c?"false":"true"); const st=admLoad(); st[hd.dataset.g]=c?0:1; try{ localStorage.setItem("admOpen",JSON.stringify(st)); }catch(e){} }
 (function(){ const s=document.createElement("style"); s.textContent=`
 .admin .rail .adm-grp{display:grid;gap:2px;padding:3px 0;border-top:1px solid var(--ds-line,#e2e8f0)}.admin .rail .adm-grp:first-of-type{border-top:0}
-.admin .rail .adm-gh{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;font-size:.9rem;font-weight:700;color:var(--ds-navy,#123885);padding:8px 10px;border-radius:9px}
+.admin .rail .adm-gh{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;font-size:.9rem;font-weight:inherit;color:var(--ds-ink-2,#334155);padding:8px 12px;border-radius:9px}
 .admin .rail .adm-gh:hover{background:rgba(18,56,133,.07)}.admin .rail .adm-gh:focus-visible{outline:2px solid var(--ds-navy,#123885);outline-offset:-2px}
-.admin .rail .adm-gh::before{content:attr(data-ic);width:1.4em;text-align:center}
-.admin .rail .adm-gh::after{content:"";margin-inline-start:auto;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s;opacity:.7}
+.admin .rail .adm-gh::after{content:"";display:block;flex:none;margin-inline-start:auto;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s;opacity:.6;box-sizing:content-box}
 .admin .rail .adm-grp.sn-c > .adm-gh::after{transform:rotate(135deg)}
 .admin .rail .adm-grp.sn-c > a{display:none!important}
 @media(prefers-reduced-motion:reduce){.admin .rail .adm-gh::after{transition:none}}
@@ -11686,12 +11685,12 @@ a.sn-card:hover{border-color:var(--ds-navy,#123885)}
 .sn-search input{width:100%;box-sizing:border-box;font:inherit;font-size:.9rem;padding:8px 12px;border:1px solid var(--ds-line-2,#cbd5e1);border-radius:10px;background:var(--ds-surface,#fff)}
 .sn-search input:focus{outline:2px solid var(--ds-navy,#123885);outline-offset:1px}
 .sn-none{font-size:.84rem;color:var(--ds-muted,#64748b);padding:4px 6px}
-.sidenav nav.main .navgrp-h{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;font-size:.92rem;font-weight:700;color:var(--ds-navy,#123885);padding:9px 12px 9px;border-radius:10px;transition:background .15s}
+body .sidenav nav.main .navgrp-h{display:flex!important;align-items:center;gap:6px;cursor:pointer;user-select:none;font-size:.93rem;font-weight:inherit;color:var(--ds-ink-2,#334155);padding:9px 12px;border-radius:10px;transition:background .15s;margin:0;text-transform:none}
 .sidenav nav.main .navgrp-h:hover{background:rgba(18,56,133,.07)}
 .sidenav nav.main .navgrp-h:focus-visible{outline:2px solid var(--ds-navy,#123885);outline-offset:-2px}
-.sidenav nav.main .navgrp-h::before{content:attr(data-ic);font-size:1.05rem;width:1.4em;text-align:center}
-.sidenav nav.main .navgrp-h::after{content:"";margin-inline-start:auto;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s;opacity:.7}
-.sidenav nav.main .navgrp.sn-c > .navgrp-h::after{transform:rotate(135deg)}
+
+.sidenav nav.main .navgrp-h::after{content:"";display:block;flex:none;margin-inline-start:auto;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s;opacity:.6;box-sizing:content-box}
+body .sidenav nav.main .navgrp.sn-c > .navgrp-h::after{transform:rotate(135deg)}
 .sidenav nav.main .navgrp.sn-c > a{display:none!important}
 .sidenav nav.main.sn-q .navgrp.sn-c > a:not([hidden]){display:flex!important}
 .sidenav nav.main.sn-q a.sn-nm{display:none!important}
@@ -11702,6 +11701,7 @@ a.sn-card:hover{border-color:var(--ds-navy,#123885)}
 @media(prefers-reduced-motion:reduce){.sidenav nav.main .navgrp:not(.sn-c) > a{animation:none}.sidenav nav.main .navgrp-h::after{transition:none}}
 @media(min-width:901px){
  body.side-off .sidenav nav.main .navgrp.sn-c > a:not([hidden]),body.on-admin:not(.adm-open) .sidenav nav.main .navgrp.sn-c > a:not([hidden]){display:flex!important}
+ body.side-off .sidenav nav.main .navgrp-h,body.on-admin:not(.adm-open) .sidenav nav.main .navgrp-h{display:none!important}
  body.side-off .sidenav .sn-tools,body.on-admin:not(.adm-open) .sidenav .sn-tools{display:none}
 }`; document.head.appendChild(st); })();
 const SN_SVG={int:'<path d="M5 15c-1.5 1-2 5-2 5s4-.5 5-2M9 12a14 14 0 0 1 11-9 14 14 0 0 1-9 11l-2 1-1-1zM9 12H5l2.500-4H11M12 15v4l4-2.500V13"/><circle cx="15" cy="8" r="1.500"/>',cb:'<rect x="4" y="5" width="16" height="11" rx="1.500"/><path d="M2 19h20"/>',cv:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m9 13 2 2 4-4"/>',ntf:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',bell:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 3h6"/>',home:'<path d="M3 11l9-7 9 7M5 9.5V20h14V9.5"/>',chess:'<path d="M12 3a2.5 2.5 0 0 1 1.6 4.4L15 12H9l1.4-4.6A2.5 2.5 0 0 1 12 3zM8 15h8l1 3H7zM6 20h12"/>',train:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>',contact:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',parent:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c2.8 0 5 2.2 5 5"/>',login:'<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/>',admin:'<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/>',pres:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',cmap:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/>',other:'<circle cx="12" cy="12" r="8"/>'};
@@ -18875,7 +18875,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="300";
+const PLAT_VER="301";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
