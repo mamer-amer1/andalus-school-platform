@@ -747,7 +747,7 @@ async function handleINT(req, env, p, H) {
 return { handleINT, INT_RULES, INT_COLS };
 })();
 
-const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbrtc", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"], ["syprog", "admin", "admin"], ["sytask", "admin", "admin"], ["sycfg", "admin", "admin"], ["sylog", "admin", "admin"], ["sycase", "admin", "admin"]];
+const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbrtc", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"], ["syprog", "admin", "admin"], ["sytask", "admin", "admin"], ["sycfg", "admin", "admin"], ["sylog", "admin", "admin"], ["sycase", "admin", "admin"], ["syreg", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
 /* «شطرنج أندلس» lives under chess/… with the rules it had on Claude ("owner" → platform admin). */
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
@@ -841,7 +841,7 @@ async function who(req, env) {
    RULE FOR EVERY FUTURE ADDITION: a new API route or collection that belongs to a page/service is added to UX_API / UX_COLS
    under that page's registry key (the same key as the page's data-nav in index.html), so the central switch governs it too. */
 const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/cb/", "cb"], ["/api/sy/", "sy"], ["/api/ld/", "ld"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
-const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], sy: ["syprog", "sytask", "sycfg", "sylog", "sycase"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg", "cbrtc"] };
+const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], sy: ["syprog", "sytask", "sycfg", "sylog", "sycase", "syreg"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg", "cbrtc"] };
 /* the audiences a mapped key is NEVER open to, whatever the settings (staff-only services refuse parents and visitors) */
 const UX_NEVER = { cb: ["par", "pub"], cv: ["par", "pub"], wpss: ["par", "pub"], ctl: ["par", "pub"], cards: ["par", "pub"] };
 let UX_CFG = null, UX_CFG_AT = 0;
@@ -5655,6 +5655,7 @@ const syProgress = p => { const s = p.stages || []; return s.length ? Math.round
 /* ===== guidance cases (sys "gd" only). Privacy model: the file of a case is readable ONLY by the counselor it is assigned to, by people the
    counselor named explicitly, and by the administration. Whoever referred the student sees his own referral and its status; a person who only
    assigns cases sees who/what/status but never the reason or the notes. Every opening of a file is written to the audit trail. ===== */
+const SY_RANK = { 1: "المركز الأول", 2: "المركز الثاني", 3: "المركز الثالث" };
 const GD_CAT = { beh: "سلوكي", aca: "دراسي", soc: "اجتماعي", fam: "أسري", emo: "نفسي وانفعالي", hea: "صحي", att: "غياب وتأخر", oth: "أخرى" };
 const GD_PRIO = { low: "عادية", mid: "مهمة", high: "عاجلة" };
 const GD_ST = { new: "جديدة", open: "مفتوحة", follow: "قيد المتابعة", refd: "محالة للخارج", closed: "مغلقة" };
@@ -5760,6 +5761,138 @@ async function handleSY(req, env, ctx, p) {
     const res = await cbUpd(env, id, d => { if (!(isMine(d) || W.can("manage"))) return { err: "forbidden" }; if (!["approved", "running"].includes(d.status)) return { err: "state" }; const s = (d.stages || [])[i]; if (!s) return { err: "state" }; s.done = b.done !== false; });
     if (res.missing) return bad("missing", 404); if (res.err) return bad(res.err, res.err === "forbidden" ? 403 : 409);
     await syLog(env, sys, { act: "stage", ref: id, note: (res.d.stages[i] || {}).t, by: W.name }); return json({ ok: true, progress: syProgress(res.d) });
+  }
+  /* ===== build 302 — activity system, phase 3: registration, teams, participation, achievements, certificates (sys "ac" only) =====
+     Each registration is its own document (syreg/ac/…). The student is referred to by id: name / grade / class are read from the existing students
+     collection at the moment of registration (a snapshot the certificate prints) and are never typed in again. Nothing is ever deleted: removing a
+     student marks the registration "out" and keeps its history; a certificate is withdrawn (revoked) with a reason, never erased. */
+  if (sys === "ac" && /^(stuClasses|stuFind|regList|regAdd|regRemove|teamSave|teamDel|regTeam|regMark|regResult|certIssue|certRevoke|certData|regStats|stuRecord)$/.test(op)) {
+    const canRun = p => W.can("manage") || W.can("approve") || (isMine(p) && (W.can("tasks") || W.can("propose")));
+    const canCert = W.can("manage") || W.can("approve");
+    const stuCap = W.can("manage") || W.can("approve") || W.can("reports") || W.can("propose") || W.can("tasks");
+    const loadProg = async id => { id = String(id || ""); if (!id.startsWith("syprog/ac/")) return null; const d = await getDoc(env, id).catch(() => null); return d ? { ...d, id } : null; };
+    const loadReg = async id => { id = String(id || ""); if (!id.startsWith("syreg/ac/")) return null; const d = await getDoc(env, id).catch(() => null); return d ? { ...d, id } : null; };
+    const stuRows = async () => (await sbRows(env, "col", ["students"], "id,data")).filter(r => r.data && r.data.status !== "deleted" && String(r.data.name || "").trim());
+    const stuOf = r => ({ id: r.id.split("/").pop(), name: String(r.data.name || "").trim(), grade: String(r.data.grade || ""), cls: String(r.data.cls || "") });
+    if (op === "stuClasses") {
+      if (!stuCap) return bad("forbidden", 403);
+      const g = new Map(); for (const r of await stuRows()) { const s = stuOf(r), k = s.grade + "|" + s.cls; g.set(k, { grade: s.grade, cls: s.cls, n: (g.get(k) || { n: 0 }).n + 1 }); }
+      return json({ ok: true, list: [...g.values()].sort((a, c) => (a.grade + a.cls).localeCompare(c.grade + c.cls, "ar", { numeric: true })) });
+    }
+    if (op === "stuFind") {
+      if (!stuCap) return bad("forbidden", 403);
+      const q = syStr(b.q, 60).replace(/\s+/g, " "), gr = syStr(b.grade, 40), cl = syStr(b.cls, 20); const rows = await stuRows();
+      if (q.length >= 2) return json({ ok: true, list: rows.map(stuOf).filter(s => s.name.includes(q)).slice(0, 30) });
+      if (gr || cl) return json({ ok: true, list: rows.map(stuOf).filter(s => (!gr || s.grade === gr) && (!cl || s.cls === cl)).sort((a, c) => a.name.localeCompare(c.name, "ar")).slice(0, 120) });
+      return json({ ok: true, list: [] });
+    }
+    if (op === "regStats") {
+      const progs = (await syAll(env, "syprog", "ac")).filter(canSee), ok = new Set(progs.map(x => x.id)); const out = {};
+      for (const p of progs) out[p.id] = { reg: 0, att: 0, awards: 0, certs: 0, teams: (p.teams || []).length };
+      for (const r of await syAll(env, "syreg", "ac")) { if (!ok.has(r.prog) || r.status !== "reg") continue; const o = out[r.prog]; o.reg++; if (r.att === true) o.att++; if (r.rank || r.award) o.awards++; if (r.cert && !r.cert.revoked) o.certs++; }
+      return json({ ok: true, stats: out });
+    }
+    if (op === "stuRecord") {
+      if (!(W.can("manage") || W.can("approve") || W.can("reports"))) return bad("forbidden", 403);
+      const sid = syStr(b.sid, 80); if (!sid) return bad("student", 400);
+      const progs = new Map((await syAll(env, "syprog", "ac")).map(x => [x.id, x]));
+      const list = (await syAll(env, "syreg", "ac")).filter(r => r.student && r.student.id === sid && progs.has(r.prog)).map(r => { const p = progs.get(r.prog); return { id: r.id, status: r.status, prog: { id: p.id, title: p.title, typeName: SY.ac.types[p.type] || p.type, start: p.start, end: p.end, status: p.status }, team: ((p.teams || []).find(t => t.id === r.team) || {}).name || "", att: r.att == null ? null : r.att, role: r.role || "", rank: r.rank || 0, award: r.award || "", cert: r.cert && !r.cert.revoked ? { no: r.cert.no, date: r.cert.date } : null }; }).sort((a, c) => String(c.prog.start || "").localeCompare(String(a.prog.start || "")));
+      return json({ ok: true, list });
+    }
+    /* ---- everything below works on one program ---- */
+    if (op === "regList") {
+      const p = await loadProg(b.prog); if (!p) return bad("missing", 404); if (!canSee(p)) return bad("forbidden", 403);
+      const all = (await syAll(env, "syreg", "ac")).filter(r => r.prog === p.id); const act = all.filter(r => r.status === "reg");
+      const counts = { reg: act.length, att: act.filter(r => r.att === true).length, absent: act.filter(r => r.att === false).length, awards: act.filter(r => r.rank || r.award).length, certs: act.filter(r => r.cert && !r.cert.revoked).length };
+      const run = canRun(p), seeReg = run || seeAll;
+      const regs = seeReg ? all.sort((a, c) => String((a.student || {}).name || "").localeCompare(String((c.student || {}).name || ""), "ar")).map(r => ({ id: r.id, student: r.student, status: r.status, team: r.team || "", att: r.att == null ? null : r.att, role: r.role || "", note: r.note || "", rank: r.rank || 0, award: r.award || "", cert: r.cert || null, by: r.by, at: r.at })) : [];
+      return json({ ok: true, prog: { id: p.id, title: p.title, typeName: SY.ac.types[p.type] || p.type, status: p.status, start: p.start, end: p.end, owner: p.owner }, teams: seeReg ? (p.teams || []) : [], regs, counts, can: { run, cert: canCert, open: ["approved", "running"].includes(p.status), mark: ["running", "done"].includes(p.status) } });
+    }
+    const regFirst = async () => { const rid = String(b.id || (Array.isArray(b.ids) && b.ids[0]) || (Array.isArray(b.items) && b.items[0] && b.items[0].id) || ""); const r = await loadReg(rid); return r ? loadProg(r.prog) : null; };
+    const P = b.prog ? await loadProg(b.prog) : (["regRemove", "regMark", "regResult", "regTeam", "certRevoke", "certData"].includes(op) ? await regFirst() : null); if (!P) return bad("missing", 404);
+    const regsOf = async () => (await syAll(env, "syreg", "ac")).filter(r => r.prog === P.id);
+    if (op === "certData") {
+      if (!(canRun(P) || canCert)) return bad("forbidden", 403);
+      const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).map(String).slice(0, 120); const out = [];
+      for (const id of ids) { const r = await loadReg(id); if (!r || r.prog !== P.id || !r.cert || r.cert.revoked) continue; out.push({ id: r.id, student: r.student, no: r.cert.no, date: r.cert.date, rank: r.rank || 0, rankName: SY_RANK[r.rank] || "", award: r.award || "", role: r.role || "", team: ((P.teams || []).find(t => t.id === r.team) || {}).name || "", att: r.att === true }); }
+      return json({ ok: true, prog: { id: P.id, title: P.title, typeName: SY.ac.types[P.type] || P.type, start: P.start, end: P.end, place: P.place }, list: out });
+    }
+    if (!canRun(P)) return bad("forbidden", 403);
+    if (op === "regAdd") {
+      if (!["approved", "running"].includes(P.status)) return bad("state", 409);
+      const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(x => syStr(x, 80).replace(/[^\w-]/g, "")).filter(Boolean))].slice(0, 120); if (!ids.length) return bad("student", 400);
+      const have = new Map((await regsOf()).map(r => [r.student && r.student.id, r])); const rows = []; const revive = []; let dup = 0, miss = 0;
+      for (const sid of ids) {
+        const ex = have.get(sid); if (ex && ex.status === "reg") { dup++; continue; }
+        const sd = await getDoc(env, "students/" + sid).catch(() => null); if (!sd || sd.status === "deleted" || !String(sd.name || "").trim()) { miss++; continue; }
+        const student = { id: sid, name: String(sd.name).trim(), grade: String(sd.grade || ""), cls: String(sd.cls || "") };
+        if (ex) { revive.push({ id: ex.id, student }); continue; }
+        rows.push({ id: syId("syreg", "ac"), col: "syreg", data: { prog: P.id, student, status: "reg", team: "", att: null, role: "", note: "", rank: 0, award: "", cert: null, by: W.name, at: now, hist: [{ at: now, by: W.name, to: "reg", note: "تسجيل" }] }, updated_at: now });
+      }
+      if (rows.length) await upsert(env, rows);
+      for (const v of revive) await cbUpd(env, v.id, d => { d.status = "reg"; d.student = v.student; d.hist = [...(d.hist || []), { at: now, by: W.name, to: "reg", note: "إعادة تسجيل" }].slice(-30); });
+      if (rows.length || revive.length) await syLog(env, "ac", { act: "reg+", ref: P.id, note: (rows.length + revive.length) + " طالب — " + P.title, by: W.name });
+      return json({ ok: true, added: rows.length + revive.length, dup, miss });
+    }
+    if (op === "regRemove") {
+      const r0 = await loadReg(b.id); if (!r0 || r0.prog !== P.id) return bad("missing", 404); const note = syStr(b.note, 200);
+      const res = await cbUpd(env, r0.id, d => { if (d.status !== "reg") return { err: "state" }; if (d.cert && !d.cert.revoked) return { err: "cert" }; d.status = "out"; d.team = ""; d.hist = [...(d.hist || []), { at: now, by: W.name, to: "out", note }].slice(-30); });
+      if (res.err) return bad(res.err, 409); await syLog(env, "ac", { act: "reg-", ref: r0.id, note: r0.student.name + " — " + P.title, by: W.name }); return json({ ok: true });
+    }
+    if (op === "teamSave") {
+      if (!["approved", "running", "done"].includes(P.status)) return bad("state", 409);
+      const name = syStr(b.name, 60); if (name.length < 2) return bad("title", 400); const tid = syStr(b.id, 20).replace(/[^\w-]/g, "") || ("t" + Math.random().toString(36).slice(2, 7));
+      let leader = null; if (b.leader) { const lr = (await regsOf()).find(r => r.status === "reg" && r.student.id === String(b.leader)); if (!lr) return bad("student", 400); leader = { id: lr.student.id, name: lr.student.name }; }
+      const res = await cbUpd(env, P.id, d => { const ts = Array.isArray(d.teams) ? d.teams : []; if (ts.some(t => t.id !== tid && t.name === name)) return { err: "dup" }; const i = ts.findIndex(t => t.id === tid); if (i < 0 && ts.length >= 40) return { err: "full" }; const v = { id: tid, name, leader }; if (i < 0) ts.push(v); else ts[i] = v; d.teams = ts; });
+      if (res.err) return bad(res.err, 409); await syLog(env, "ac", { act: "team", ref: P.id, note: name + " — " + P.title, by: W.name }); return json({ ok: true, id: tid });
+    }
+    if (op === "teamDel") {
+      const tid = String(b.id || ""); if (!(P.teams || []).some(t => t.id === tid)) return bad("missing", 404);
+      await cbUpd(env, P.id, d => { d.teams = (d.teams || []).filter(t => t.id !== tid); });
+      for (const r of (await regsOf()).filter(x => x.team === tid)) await cbUpd(env, r.id, d => { d.team = ""; });
+      await syLog(env, "ac", { act: "team-", ref: P.id, note: P.title, by: W.name }); return json({ ok: true });
+    }
+    if (op === "regTeam") {
+      const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 200); const team = String(b.team || ""); if (!ids.length) return bad("student", 400);
+      if (team && !(P.teams || []).some(t => t.id === team)) return bad("missing", 404); let n = 0;
+      for (const id of ids) { const res = await cbUpd(env, id, d => { if (d.prog !== P.id || d.status !== "reg") return { err: "state" }; d.team = team; }); if (res.ok) n++; }
+      if (n) await syLog(env, "ac", { act: "team~", ref: P.id, note: n + " — " + P.title, by: W.name }); return json({ ok: true, n });
+    }
+    if (op === "regMark" || op === "regResult") {
+      if (!["running", "done"].includes(P.status)) return bad("state", 409);
+      const items = (Array.isArray(b.items) ? b.items : []).filter(x => x && typeof x === "object").slice(0, 200); let n = 0, locked = 0;
+      if (op === "regResult" && b.team) { const tid = String(b.team); if (!(P.teams || []).some(t => t.id === tid)) return bad("missing", 404); for (const r of (await regsOf()).filter(x => x.status === "reg" && x.team === tid)) items.push({ id: r.id, rank: b.rank, award: b.award }); }
+      if (!items.length) return bad("student", 400);
+      for (const it of items) {
+        const res = await cbUpd(env, String((it && it.id) || ""), d => {
+          if (d.prog !== P.id || d.status !== "reg") return { err: "state" };
+          if (op === "regMark") { if (it.att !== undefined) d.att = it.att === true ? true : it.att === false ? false : null; if (it.role !== undefined) d.role = syStr(it.role, 40); if (it.note !== undefined) d.note = syStr(it.note, 200); if (d.att === false && d.cert && !d.cert.revoked) return { err: "cert" }; }
+          else { if (d.cert && !d.cert.revoked) return { err: "cert" }; const rk = Number(it.rank || 0); if (![0, 1, 2, 3].includes(rk)) return { err: "rank" }; d.rank = rk; d.award = syStr(it.award, 80); }
+        });
+        if (res.ok) n++; else if (res.err === "cert") locked++;
+      }
+      if (n) await syLog(env, "ac", { act: op === "regMark" ? "mark" : "res", ref: P.id, note: n + " — " + P.title, by: W.name });
+      return json({ ok: true, n, locked });
+    }
+    if (op === "certIssue" || op === "certRevoke") {
+      if (!canCert) return bad("forbidden", 403);
+      if (op === "certRevoke") {
+        const note = syStr(b.note, 200); if (!note) return bad("note", 400); const r0 = await loadReg(b.id); if (!r0 || r0.prog !== P.id) return bad("missing", 404);
+        const res = await cbUpd(env, r0.id, d => { if (!d.cert || d.cert.revoked) return { err: "state" }; d.cert.revoked = { at: now, by: W.name, note }; d.hist = [...(d.hist || []), { at: now, by: W.name, to: "cert-", note }].slice(-30); });
+        if (res.err) return bad(res.err, 409); await syLog(env, "ac", { act: "cert-", ref: r0.id, note: r0.student.name + " — " + note, by: W.name }); return json({ ok: true });
+      }
+      if (!["running", "done"].includes(P.status)) return bad("state", 409);
+      const want = Array.isArray(b.ids) ? new Set(b.ids.map(String)) : null; const okR = r => r.status === "reg" && (!r.cert || r.cert.revoked) && r.att !== false && (r.att === true || r.rank || r.award);
+      const todo = (await regsOf()).filter(r => (!want || want.has(r.id))).sort((a, c) => String(a.student.name).localeCompare(String(c.student.name), "ar")); const elig = todo.filter(okR); const skipped = todo.length - elig.length;
+      if (!elig.length) return json({ ok: true, issued: 0, skipped });
+      let start = 0; const rs = await cbUpd(env, P.id, d => { start = Number(d.certSeq) || 0; d.certSeq = start + elig.length; }); if (rs.err) return bad(rs.err, 409);
+      const yr = (P.start || today).slice(0, 4); let hh = 0; for (const ch of P.id) hh = (hh * 31 + ch.charCodeAt(0)) >>> 0; const code = hh.toString(36).toUpperCase().slice(-3).padStart(3, "0"); let issued = 0, i = 0;
+      for (const r of elig) { i++; const no = "AND-" + yr + "-" + code + "-" + String(start + i).padStart(3, "0");
+        const res = await cbUpd(env, r.id, d => { if (!okR(d)) return { err: "state" }; if (d.cert) d.certOld = [...(d.certOld || []), d.cert]; d.cert = { no, at: now, date: today, by: W.name }; d.hist = [...(d.hist || []), { at: now, by: W.name, to: "cert", note: no }].slice(-30); });
+        if (res.ok) issued++; }
+      if (issued) await syLog(env, "ac", { act: "cert+", ref: P.id, note: issued + " — " + P.title, by: W.name });
+      return json({ ok: true, issued, skipped: skipped + (elig.length - issued) });
+    }
   }
   /* ---- guidance: student cases ---- */
   if (sys === "gd" && /^(stuFind|caseList|caseOpen|caseRefer|caseAssign|counselors|caseSave|caseNote|planSave|meetSave|refOut|parentLog|grantSave|caseDash)$/.test(op)) {
