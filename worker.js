@@ -5984,6 +5984,56 @@ async function handleSY(req, env, ctx, p) {
       if (res.err) return bad(res.err, 409); await syLog(env, sys, { act: "due~", ref: r0.id, note: r0.student.name + " — " + (due / 100) + " ﷼ — " + note, by: W.name }); return json({ ok: true });
     }
   }
+  /* ===== build 304 — phase 5: reports and export (both systems) =====
+     One read-only op gathers everything a report needs for the programs the caller is allowed to see, filtered by dates / type / state.
+     Money is in halalas. The guidance system reports programs, expenses and ONLY aggregate numbers about cases (no student names, no notes).
+     «repLog» writes one audit line each time a report is exported (nothing else is written by this phase). */
+  if (op === "repData" || op === "repLog") {
+    if (!(W.can("reports") || W.can("manage") || W.can("approve"))) return bad("forbidden", 403);
+    if (op === "repLog") {
+      const fmt = { xlsx: "Excel", docx: "Word", pdf: "PDF" }[String(b.fmt || "")]; if (!fmt) return bad("fmt", 400);
+      await syLog(env, sys, { act: "export", ref: "", note: fmt + " — " + syStr(b.title, 80), by: W.name }); return json({ ok: true });
+    }
+    const okD = v => v && cbIsDate(String(v)) ? String(v) : "";
+    const from = okD(b.from), to = okD(b.to), type = SY[sys].types[b.type] ? String(b.type) : "", stf = SY_STATES.includes(b.status) ? String(b.status) : "";
+    const inR = d => { d = String(d || "").slice(0, 10); return (!from || (d && d >= from)) && (!to || (d && d <= to)); };
+    const REP_LIVE = ["approved", "running", "done", "archived"];
+    const all = (await syAll(env, "syprog", sys)).filter(canSee);
+    const progs = all.filter(x => (stf ? x.status === stf : REP_LIVE.includes(x.status)) && (!type || x.type === type) && ((!from && !to) || inR(x.start || x.at))).sort((a, c) => String(a.start || "").localeCompare(String(c.start || "")) || String(a.title).localeCompare(String(c.title), "ar"));
+    const ids = new Set(progs.map(x => x.id));
+    const exps = (await syAll(env, "syexp", sys)).filter(x => ids.has(x.prog));
+    const regs = sys === "ac" ? (await syAll(env, "syreg", "ac")).filter(r => ids.has(r.prog) && r.status === "reg") : [];
+    const netOf = r => (r.pays || []).reduce((a, x) => x.void ? a : a + (x.kind === "refund" ? -x.amt : x.amt), 0);
+    const rows = progs.map(p => {
+      const e = exps.filter(x => x.prog === p.id), sp = e.filter(x => x.status === "approved").reduce((a, x) => a + x.amt, 0), pe = e.filter(x => x.status === "pending").reduce((a, x) => a + x.amt, 0);
+      const o = { id: p.id, title: p.title, type: p.type, typeName: SY[sys].types[p.type] || p.type, status: p.status, start: p.start || "", end: p.end || "", owner: (p.owner || {}).name || p.by || "", progress: syProgress(p), budget: Number(p.budget) || 0, spent: sp, pending: pe };
+      if (sys === "ac") { const rr = regs.filter(r => r.prog === p.id); const due = rr.reduce((a, r) => a + (r.due != null ? r.due : (Number(p.fee) || 0)), 0), paid = rr.reduce((a, r) => a + netOf(r), 0);
+        Object.assign(o, { reg: rr.length, att: rr.filter(r => r.att === true).length, awards: rr.filter(r => r.rank || r.award).length, certs: rr.filter(r => r.cert && !r.cert.revoked).length, due, paid }); }
+      return o;
+    });
+    const sum = k => rows.reduce((a, x) => a + (x[k] || 0), 0);
+    const byStatus = {}; for (const x of rows) byStatus[x.status] = (byStatus[x.status] || 0) + 1;
+    const byType = {}; for (const x of rows) { const o = byType[x.typeName] = byType[x.typeName] || { programs: 0, reg: 0, spent: 0 }; o.programs++; o.reg += x.reg || 0; o.spent += x.spent; }
+    const budget = sum("budget"), spent = sum("spent");
+    const out = { ok: true, sys, today, types: SY[sys].types, filters: { from, to, type, status: stf }, totals: { programs: rows.length, byStatus, byType: Object.entries(byType).map(([name, v]) => ({ name, ...v })).sort((a, c) => c.programs - a.programs), progress: rows.length ? Math.round(sum("progress") / rows.length) : 0 },
+      fin: { budget, spent, pending: sum("pending"), left: budget > 0 ? budget - spent : null, over: rows.filter(x => x.budget > 0 && x.spent > x.budget).length }, programs: rows };
+    if (sys === "ac") {
+      const nm = r => r.student || {}; const uniq = new Map(); for (const r of regs) { const st = nm(r); if (!st.id) continue; const u = uniq.get(st.id) || { id: st.id, name: st.name, grade: st.grade || "", cls: st.cls || "", n: 0, att: 0, awards: 0 }; u.n++; if (r.att === true) u.att++; if (r.rank || r.award) u.awards++; uniq.set(st.id, u); }
+      const started = new Set(progs.filter(x => ["running", "done", "archived"].includes(x.status)).map(x => x.id)), rs = regs.filter(r => started.has(r.prog)), attN = rs.filter(r => r.att === true).length;
+      const byGrade = {}; for (const u of uniq.values()) byGrade[u.grade || "—"] = (byGrade[u.grade || "—"] || 0) + 1;
+      const pt = id => progs.find(x => x.id === id) || {};
+      out.people = { regs: regs.length, students: uniq.size, attended: attN, attRate: rs.length ? Math.round(100 * attN / rs.length) : null, byGrade: Object.entries(byGrade).map(([grade, n]) => ({ grade, n })).sort((a, c) => String(a.grade).localeCompare(String(c.grade), "ar", { numeric: true })),
+        top: [...uniq.values()].sort((a, c) => c.n - a.n || c.awards - a.awards || String(a.name).localeCompare(String(c.name), "ar")).slice(0, 15) };
+      out.awards = regs.filter(r => r.rank || r.award).sort((a, c) => (Number(a.rank) || 99) - (Number(c.rank) || 99) || String(pt(a.prog).title).localeCompare(String(pt(c.prog).title), "ar")).slice(0, 300).map(r => ({ student: nm(r).name, grade: nm(r).grade || "", cls: nm(r).cls || "", prog: pt(r.prog).title || "", rank: r.rank ? (SY_RANK[r.rank] || "المركز " + r.rank) : "", award: r.award || "" }));
+      out.certs = { issued: regs.filter(r => r.cert && !r.cert.revoked).length, revoked: regs.filter(r => r.cert && r.cert.revoked).length };
+      const due = sum("due"), paid = sum("paid"); out.fees = { due, paid, left: due - paid, n: regs.length }; out.fin.fees = paid; out.fin.net = paid - spent;
+    } else if (W.can("reports") || W.can("manage")) {
+      const cs = (await syAll(env, "sycase", "gd")).filter(x => inR(String(x.at || "").slice(0, 10)));
+      const st = {}; for (const k of Object.keys(GD_ST)) st[GD_ST[k]] = cs.filter(x => x.status === k).length; const cat = {}; for (const x of cs) cat[GD_CAT[x.cat] || x.cat] = (cat[GD_CAT[x.cat] || x.cat] || 0) + 1;
+      out.cases = { total: cs.length, status: Object.entries(st).map(([name, n]) => ({ name, n })), cat: Object.entries(cat).map(([name, n]) => ({ name, n })).sort((a, c) => c.n - a.n), open: cs.filter(x => x.status !== "closed").length, closed: cs.filter(x => x.status === "closed").length };
+    }
+    return json(out);
+  }
   /* ---- guidance: student cases ---- */
   if (sys === "gd" && /^(stuFind|caseList|caseOpen|caseRefer|caseAssign|counselors|caseSave|caseNote|planSave|meetSave|refOut|parentLog|grantSave|caseDash)$/.test(op)) {
     const CID = "sycase/gd/";
