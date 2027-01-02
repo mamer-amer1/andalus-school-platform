@@ -747,7 +747,7 @@ async function handleINT(req, env, p, H) {
 return { handleINT, INT_RULES, INT_COLS };
 })();
 
-const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbrtc", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"], ["syprog", "admin", "admin"], ["sytask", "admin", "admin"], ["sycfg", "admin", "admin"], ["sylog", "admin", "admin"], ["sycase", "admin", "admin"], ["syreg", "admin", "admin"]];
+const RULES = [["", "view", "admin"], ["students", "admin", "admin"], ["stubak", "admin", "admin"], ["stubakmeta", "admin", "admin"], ["accbak", "admin", "admin"], ["accbakmeta", "admin", "admin"], ["gbb", "admin", "admin"], ["gbd", "admin", "admin"], ["gblog", "admin", "admin"], ["gbpre", "admin", "admin"], ["gbpre_del", "admin", "admin"], ["gbcfg", "admin", "admin"], ["gbplan", "admin", "admin"], ["gbplan_del", "admin", "admin"], ["gbhon", "admin", "admin"], ["gbhon_del", "admin", "admin"], ["gbarch", "admin", "admin"], ["gbbak", "admin", "admin"], ["requests", "admin", "admin"], ["achievements", "admin", "admin"], ["outbox", "admin", "admin"], ["templates", "admin", "admin"], ["secure", "admin", "admin"], ["registrations", "admin", "admin"], ["registrations/{self}", "interact", "interact"], ["practice", "admin", "admin"], ["practice/{self}", "interact", "interact"], ["qzp", "admin", "admin"], ["qzp/{self}", "interact", "interact"], ["roomplay", "view", "admin"], ["roomplay/{self}", "interact", "interact"], ["wpsec", "admin", "admin"], ["wplog", "admin", "admin"], ["wpt", "interact", "admin"], ["wpt/{self}", "interact", "interact"], ["wpsub", "admin", "admin"], ["wpsubcfg", "admin", "admin"], ["wpswap", "admin", "admin"], ["rwpsec", "admin", "admin"], ["rwplog", "admin", "admin"], ["rwpt", "interact", "admin"], ["rwpt/{self}", "interact", "interact"], ["rwpsub", "admin", "admin"], ["rwpsubcfg", "admin", "admin"], ["rwpswap", "admin", "admin"], ["accts", "admin", "admin"], ["acctreq", "admin", "admin"], ["acctreq/{self}", "interact", "interact"], ["commap", "interact", "interact"], ["plans", "view", "interact"], ["pln", "view", "interact"], ["pcfg", "view", "admin"], ["usage", "admin", "admin"], ["usage/{self}", "interact", "interact"], ["calendar", "view", "interact"], ["exams", "view", "interact"], ["rltt", "view", "interact"], ["rllinks", "view", "interact"], ["rlcfg", "view", "interact"], ["rllog", "interact", "interact"], ["rlatt", "admin", "admin"], ["rlatt/{self}", "interact", "interact"], ["gax", "admin", "admin"], ["gar", "admin", "admin"], ["gastu", "admin", "admin"], ["gaplan", "admin", "admin"], ["gacfg", "admin", "admin"], ["gat", "view", "admin"], ["gap", "view", "admin"], ["gaprog", "admin", "admin"], ["gaprog/{self}", "interact", "interact"], ["gaent", "admin", "admin"], ["gaent/{self}", "interact", "interact"], ["ttarch", "admin", "admin"], ["ttlog", "admin", "admin"], ["cbdev", "admin", "admin"], ["cbrtc", "admin", "admin"], ["cbbook", "admin", "admin"], ["cbslot", "admin", "admin"], ["cbsess", "admin", "admin"], ["cblink", "admin", "admin"], ["cbinc", "admin", "admin"], ["cbincp", "admin", "admin"], ["cblog", "admin", "admin"], ["cbcfg", "admin", "admin"], ["syprog", "admin", "admin"], ["sytask", "admin", "admin"], ["sycfg", "admin", "admin"], ["sylog", "admin", "admin"], ["sycase", "admin", "admin"], ["syreg", "admin", "admin"], ["syexp", "admin", "admin"]];
 const LV = { view: 0, interact: 1, admin: 2 };
 /* «شطرنج أندلس» lives under chess/… with the rules it had on Claude ("owner" → platform admin). */
 const CHESS_RULES = [["", "view", "admin"], ["private", "admin", "admin"], ["members", "admin", "admin"], ["finance", "admin", "admin"], ["roles", "admin", "admin"], ["backups", "admin", "admin"], ["audit", "interact", "admin"], ["incidents", "interact", "admin"], ["requests", "admin", "admin"], ["survey", "admin", "admin"]];
@@ -841,7 +841,7 @@ async function who(req, env) {
    RULE FOR EVERY FUTURE ADDITION: a new API route or collection that belongs to a page/service is added to UX_API / UX_COLS
    under that page's registry key (the same key as the page's data-nav in index.html), so the central switch governs it too. */
 const UX_API = [["/api/gb/parent", "gbp"], ["/api/gb/pon", "gbp"], ["/api/gb/", "gb"], ["/api/cv/", "cv"], ["/api/ss/", "wpss"], ["/api/qn/", "qn"], ["/api/ex/", "ex"], ["/api/ctl/", "ctl"], ["/api/cb/", "cb"], ["/api/sy/", "sy"], ["/api/ld/", "ld"], ["/api/pm", "pm"], ["/api/card/staff", "cards"], ["/api/int/", "int"]];
-const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], sy: ["syprog", "sytask", "sycfg", "sylog", "sycase", "syreg"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg", "cbrtc"] };
+const UX_COLS = { gb: ["gbb", "gbd", "gblog", "gbpre", "gbcfg", "gbplan", "gbhon", "gbarch"], ga: ["gax", "gar", "gastu", "gaplan", "gacfg", "gat", "gap", "gaprog", "gaent"], subs: ["wpsub", "wpsubcfg", "wpswap"], rl: ["rltt", "rllinks", "rlcfg", "rllog", "rlatt"], int: INT_COLS, exams: ["exams"], cal: ["calendar"], wp: ["wpt", "wplog", "wpsec"], rev: ["rwpt", "rwplog", "rwpsec"], tp: ["wptt"], ld: ["ld"], sy: ["syprog", "sytask", "sycfg", "sylog", "sycase", "syreg", "syexp"], cb: ["cbdev", "cbbook", "cbslot", "cbsess", "cblink", "cbinc", "cbincp", "cblog", "cbcfg", "cbrtc"] };
 /* the audiences a mapped key is NEVER open to, whatever the settings (staff-only services refuse parents and visitors) */
 const UX_NEVER = { cb: ["par", "pub"], cv: ["par", "pub"], wpss: ["par", "pub"], ctl: ["par", "pub"], cards: ["par", "pub"] };
 let UX_CFG = null, UX_CFG_AT = 0;
@@ -5655,6 +5655,10 @@ const syProgress = p => { const s = p.stages || []; return s.length ? Math.round
 /* ===== guidance cases (sys "gd" only). Privacy model: the file of a case is readable ONLY by the counselor it is assigned to, by people the
    counselor named explicitly, and by the administration. Whoever referred the student sees his own referral and its status; a person who only
    assigns cases sees who/what/status but never the reason or the notes. Every opening of a file is written to the audit trail. ===== */
+const SY_EXP_CAT = { sup: "مستلزمات وأدوات", priz: "جوائز وهدايا", trn: "نقل ورحلات", food: "ضيافة وإعاشة", prn: "طباعة وتصميم", ven: "قاعات ومرافق", oth: "أخرى" };
+const SY_PAY_M = { cash: "نقدًا", tr: "تحويل بنكي", card: "شبكة / بطاقة", oth: "أخرى" };
+/* would approving one more expense of this amount stay inside the program's budget? (no budget set = always fine) */
+async function syBudgetOk(env, sys, P, amt) { const budget = Number(P.budget) || 0; if (!budget) return true; const spent = (await syAll(env, "syexp", sys)).filter(x => x.prog === P.id && x.status === "approved").reduce((a, x) => a + x.amt, 0); return spent + amt <= budget; }
 const SY_RANK = { 1: "المركز الأول", 2: "المركز الثاني", 3: "المركز الثالث" };
 const GD_CAT = { beh: "سلوكي", aca: "دراسي", soc: "اجتماعي", fam: "أسري", emo: "نفسي وانفعالي", hea: "صحي", att: "غياب وتأخر", oth: "أخرى" };
 const GD_PRIO = { low: "عادية", mid: "مهمة", high: "عاجلة" };
@@ -5827,7 +5831,7 @@ async function handleSY(req, env, ctx, p) {
         const sd = await getDoc(env, "students/" + sid).catch(() => null); if (!sd || sd.status === "deleted" || !String(sd.name || "").trim()) { miss++; continue; }
         const student = { id: sid, name: String(sd.name).trim(), grade: String(sd.grade || ""), cls: String(sd.cls || "") };
         if (ex) { revive.push({ id: ex.id, student }); continue; }
-        rows.push({ id: syId("syreg", "ac"), col: "syreg", data: { prog: P.id, student, status: "reg", team: "", att: null, role: "", note: "", rank: 0, award: "", cert: null, by: W.name, at: now, hist: [{ at: now, by: W.name, to: "reg", note: "تسجيل" }] }, updated_at: now });
+        rows.push({ id: syId("syreg", "ac"), col: "syreg", data: { prog: P.id, student, status: "reg", due: Number(P.fee) || 0, pays: [], team: "", att: null, role: "", note: "", rank: 0, award: "", cert: null, by: W.name, at: now, hist: [{ at: now, by: W.name, to: "reg", note: "تسجيل" }] }, updated_at: now });
       }
       if (rows.length) await upsert(env, rows);
       for (const v of revive) await cbUpd(env, v.id, d => { d.status = "reg"; d.student = v.student; d.hist = [...(d.hist || []), { at: now, by: W.name, to: "reg", note: "إعادة تسجيل" }].slice(-30); });
@@ -5892,6 +5896,92 @@ async function handleSY(req, env, ctx, p) {
         if (res.ok) issued++; }
       if (issued) await syLog(env, "ac", { act: "cert+", ref: P.id, note: issued + " — " + P.title, by: W.name });
       return json({ ok: true, issued, skipped: skipped + (elig.length - issued) });
+    }
+  }
+  /* ===== build 303 — phase 4: finance, per system =====
+     Money is always an integer number of halalas. Expenses (both systems) go through pending → approved / rejected (the approvers are the holders of
+     «approve»); student fees (activity system) are recorded per registration as a ledger of payments and refunds, each with a numbered receipt.
+     Nothing is ever deleted or edited in place: a wrong payment is VOIDED with a reason by an approver, a refund is its own entry, the due amount
+     is changed only by an approver with a reason. Every action is written to the audit trail. */
+  if (/^(finSum|expSave|expMove|payAdd|payVoid|payRefund|dueSet|recData)$/.test(op) && (sys === "ac" || /^(finSum|expSave|expMove)$/.test(op))) {
+    const loadProg = async id => { id = String(id || ""); if (!id.startsWith("syprog/" + sys + "/")) return null; const d = await getDoc(env, id).catch(() => null); return d ? { ...d, id } : null; };
+    const P = await loadProg(b.prog); if (!P) return bad("missing", 404); if (!canSee(P)) return bad("forbidden", 403);
+    const run = W.can("manage") || W.can("approve") || (isMine(P) && (W.can("tasks") || W.can("propose"))), appr = W.can("approve");
+    if (!(run || W.can("reports"))) return bad("forbidden", 403);
+    const live = ["approved", "running", "done"].includes(P.status);
+    const amtOf = v => { const n = Number(v); return Number.isInteger(n) && n > 0 && n <= 1e9 ? n : null; };
+    const dueOf = r => r.due != null ? r.due : (Number(P.fee) || 0);
+    const netOf = r => (r.pays || []).reduce((a, x) => x.void ? a : a + (x.kind === "refund" ? -x.amt : x.amt), 0);
+    const code = (() => { let hh = 0; for (const ch of P.id) hh = (hh * 31 + ch.charCodeAt(0)) >>> 0; return hh.toString(36).toUpperCase().slice(-3).padStart(3, "0"); })();
+    const nextNo = async (pre, n) => { let start = 0; const r = await cbUpd(env, P.id, d => { start = Number(d.rcSeq) || 0; d.rcSeq = start + n; }); if (r.err) return null; return i => pre + "-" + (P.start || today).slice(0, 4) + "-" + code + "-" + String(start + i).padStart(3, "0"); };
+    const loadReg = async id => { id = String(id || ""); if (!id.startsWith("syreg/ac/")) return null; const d = await getDoc(env, id).catch(() => null); return d && d.prog === P.id ? { ...d, id } : null; };
+    const expPub = x => ({ id: x.id, title: x.title, cat: x.cat, catName: SY_EXP_CAT[x.cat] || x.cat, amt: x.amt, date: x.date, vendor: x.vendor || "", note: x.note || "", status: x.status, by: x.by, at: x.at, decide: x.decide || null });
+    if (op === "finSum") {
+      const exps = (await syAll(env, "syexp", sys)).filter(x => x.prog === P.id).sort((a, c) => String(c.at).localeCompare(String(a.at)));
+      const sum = st => exps.filter(x => x.status === st).reduce((a, x) => a + x.amt, 0); const budget = Number(P.budget) || 0, spent = sum("approved");
+      const out = { ok: true, sys, prog: { id: P.id, title: P.title, status: P.status, typeName: SY[sys].types[P.type] || P.type, fee: Number(P.fee) || 0 }, budget: { total: budget, spent, pending: sum("pending"), left: budget > 0 ? budget - spent : null, over: budget > 0 && spent > budget }, expenses: exps.map(expPub), cats: SY_EXP_CAT, methods: SY_PAY_M, can: { run, approve: appr, live } };
+      if (sys === "ac") {
+        const regs = (await syAll(env, "syreg", "ac")).filter(r => r.prog === P.id && r.status === "reg").sort((a, c) => String(a.student.name).localeCompare(String(c.student.name), "ar"));
+        const ledger = regs.map(r => { const due = dueOf(r), paid = netOf(r); return { id: r.id, student: r.student, due, paid, left: due - paid, state: due <= 0 ? "free" : paid >= due ? "paid" : paid > 0 ? "part" : "none", pays: (r.pays || []).map(x => ({ id: x.id, kind: x.kind, amt: x.amt, method: x.method, ref: x.ref || "", note: x.note || "", no: x.no, date: x.date, by: x.by, void: x.void || null })), dueNote: r.dueNote || "" }; });
+        const due = ledger.reduce((a, x) => a + x.due, 0), paid = ledger.reduce((a, x) => a + x.paid, 0);
+        out.fees = { due, paid, left: due - paid, n: ledger.length, full: ledger.filter(x => x.state === "paid").length, part: ledger.filter(x => x.state === "part").length, none: ledger.filter(x => x.state === "none").length, free: ledger.filter(x => x.state === "free").length };
+        out.ledger = ledger; out.net = paid - spent;
+      }
+      return json(out);
+    }
+    if (op === "expSave") {
+      if (!run) return bad("forbidden", 403); if (!live) return bad("state", 409);
+      const title = syStr(b.title, 100); if (title.length < 3) return bad("title", 400); if (!SY_EXP_CAT[b.cat]) return bad("ecat", 400); const amt = amtOf(b.amt); if (amt == null) return bad("money", 400);
+      const date = b.date && cbIsDate(String(b.date)) ? String(b.date) : today; const v = { title, cat: b.cat, amt, date, vendor: syStr(b.vendor, 80), note: syStr(b.note, 300) };
+      const id = String(b.id || "");
+      if (!id) { const direct = b.direct === true && appr; const nid = syId("syexp", sys); const d = { ...v, prog: P.id, status: direct ? "approved" : "pending", ckey: W.key, by: W.name, at: now, decide: direct ? { at: now, by: W.name, note: "إنشاء واعتماد مباشر" } : null };
+        if (direct) { const okb = await syBudgetOk(env, sys, P, amt); if (!okb && !syStr(b.over, 300)) return bad("overbudget", 409); if (!okb) d.decide.note = "تجاوز الميزانية: " + syStr(b.over, 300); }
+        await upsert(env, [{ id: nid, col: "syexp", data: d, updated_at: now }]); await syLog(env, sys, { act: "exp+", ref: nid, note: title + " — " + (amt / 100) + " ﷼", by: W.name }); return json({ ok: true, id: nid }); }
+      if (!id.startsWith("syexp/" + sys + "/")) return bad("missing", 404);
+      const res = await cbUpd(env, id, d => { if (d.prog !== P.id) return { err: "missing" }; if (d.status !== "pending") return { err: "locked" }; if (!(d.ckey === W.key || appr || W.can("manage"))) return { err: "forbidden" }; Object.assign(d, v); });
+      if (res.missing || res.err === "missing") return bad("missing", 404); if (res.err) return bad(res.err, res.err === "forbidden" ? 403 : 409); await syLog(env, sys, { act: "exp~", ref: id, note: title, by: W.name }); return json({ ok: true, id });
+    }
+    if (op === "expMove") {
+      if (!appr) return bad("forbidden", 403); const id = String(b.id || ""), to = String(b.to || ""), note = syStr(b.note, 300); if (!id.startsWith("syexp/" + sys + "/") || !["approved", "rejected", "void"].includes(to)) return bad("state", 400);
+      if ((to === "rejected" || to === "void") && !note) return bad("note", 400);
+      const cur = await getDoc(env, id).catch(() => null); if (!cur || cur.prog !== P.id) return bad("missing", 404);
+      if (to === "approved" && !(await syBudgetOk(env, sys, P, cur.amt)) && !note) return bad("overbudget", 409);
+      const res = await cbUpd(env, id, d => { const okT = (d.status === "pending" && (to === "approved" || to === "rejected")) || (d.status === "approved" && to === "void"); if (!okT) return { err: "state" }; d.status = to; d.decide = { at: now, by: W.name, note }; });
+      if (res.err) return bad(res.err, 409); await syLog(env, sys, { act: "exp>" + to, ref: id, note: cur.title + (note ? " — " + note : ""), by: W.name }); return json({ ok: true, status: to });
+    }
+    /* ---- student fees (activity system) ---- */
+    if (op === "recData") {
+      const r = await loadReg(b.id); if (!r) return bad("missing", 404); const want = Array.isArray(b.pids) ? new Set(b.pids.map(String)) : null; const due = dueOf(r), paid = netOf(r);
+      return json({ ok: true, prog: { id: P.id, title: P.title, typeName: SY.ac.types[P.type] || P.type }, student: r.student, due, paid, left: due - paid, list: (r.pays || []).filter(x => !x.void && (!want || want.has(x.id))).map(x => ({ id: x.id, kind: x.kind, amt: x.amt, method: SY_PAY_M[x.method] || x.method, ref: x.ref || "", note: x.note || "", no: x.no, date: x.date, by: x.by })) });
+    }
+    if (op === "payAdd") {
+      if (!run) return bad("forbidden", 403); if (!live) return bad("state", 409);
+      const amt = amtOf(b.amt); if (amt == null) return bad("money", 400); const method = SY_PAY_M[b.method] ? b.method : "cash"; const rid = syStr(b.rid, 40).replace(/[^\w-]/g, "");
+      const r0 = await loadReg(b.id); if (!r0 || r0.status !== "reg") return bad("missing", 404);
+      const dup = rid && (r0.pays || []).find(x => x.rid === rid); if (dup) return json({ ok: true, dup: true, id: dup.id, no: dup.no });
+      const due = dueOf(r0); if (due <= 0) return bad("free", 409); if (netOf(r0) + amt > due) return bad("over", 409);
+      const mk = await nextNo("R", 1); if (!mk) return bad("busy", 409); const no = mk(1); const pid = "p" + Math.random().toString(36).slice(2, 9); let dupNow = null;
+      const res = await cbUpd(env, r0.id, d => { if (d.status !== "reg") return { err: "state" }; const f = rid && (d.pays || []).find(x => x.rid === rid); if (f) { dupNow = f; return; } if (netOf(d) + amt > dueOf(d)) return { err: "over" }; d.pays = [...(d.pays || []), { id: pid, rid, kind: "pay", amt, method, ref: syStr(b.ref, 40), note: syStr(b.note, 200), no, date: today, at: now, by: W.name }]; });
+      if (res.err) return bad(res.err, 409); if (dupNow) return json({ ok: true, dup: true, id: dupNow.id, no: dupNow.no });
+      await syLog(env, sys, { act: "pay+", ref: r0.id, note: no + " — " + r0.student.name + " — " + (amt / 100) + " ﷼", by: W.name }); return json({ ok: true, id: pid, no });
+    }
+    if (op === "payVoid" || op === "payRefund" || op === "dueSet") {
+      if (!appr) return bad("forbidden", 403); const note = syStr(b.note, 200); if (!note) return bad("note", 400); if (!live) return bad("state", 409);
+      const r0 = await loadReg(b.id); if (!r0 || r0.status !== "reg") return bad("missing", 404);
+      if (op === "payVoid") {
+        const res = await cbUpd(env, r0.id, d => { const x = (d.pays || []).find(y => y.id === String(b.pid || "")); if (!x) return { err: "missing" }; if (x.void) return { err: "state" }; x.void = { at: now, by: W.name, note }; if (netOf(d) < 0) { x.void = null; return { err: "refund" }; } });
+        if (res.err) return bad(res.err, res.err === "missing" ? 404 : 409); await syLog(env, sys, { act: "pay-", ref: r0.id, note: r0.student.name + " — " + note, by: W.name }); return json({ ok: true });
+      }
+      if (op === "payRefund") {
+        const amt = amtOf(b.amt); if (amt == null) return bad("money", 400); if (amt > netOf(r0)) return bad("over", 409); const method = SY_PAY_M[b.method] ? b.method : "cash"; const rid = syStr(b.rid, 40).replace(/[^\w-]/g, "");
+        const dup = rid && (r0.pays || []).find(x => x.rid === rid); if (dup) return json({ ok: true, dup: true, id: dup.id, no: dup.no });
+        const mk = await nextNo("F", 1); if (!mk) return bad("busy", 409); const no = mk(1); const pid = "p" + Math.random().toString(36).slice(2, 9);
+        const res = await cbUpd(env, r0.id, d => { if (amt > netOf(d)) return { err: "over" }; d.pays = [...(d.pays || []), { id: pid, rid, kind: "refund", amt, method, ref: syStr(b.ref, 40), note, no, date: today, at: now, by: W.name }]; });
+        if (res.err) return bad(res.err, 409); await syLog(env, sys, { act: "refund", ref: r0.id, note: no + " — " + r0.student.name + " — " + (amt / 100) + " ﷼ — " + note, by: W.name }); return json({ ok: true, id: pid, no });
+      }
+      const due = b.due === 0 || b.due === "0" ? 0 : amtOf(b.due); if (due == null) return bad("money", 400);
+      const res = await cbUpd(env, r0.id, d => { if (due < netOf(d)) return { err: "paid" }; d.due = due; d.dueNote = note; d.dueHist = [...(d.dueHist || []), { at: now, by: W.name, due, note }].slice(-20); });
+      if (res.err) return bad(res.err, 409); await syLog(env, sys, { act: "due~", ref: r0.id, note: r0.student.name + " — " + (due / 100) + " ﷼ — " + note, by: W.name }); return json({ ok: true });
     }
   }
   /* ---- guidance: student cases ---- */
