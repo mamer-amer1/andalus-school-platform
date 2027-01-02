@@ -5709,6 +5709,40 @@ async function handleSY(req, env, ctx, p) {
       .sort((a, c) => String(c.start).localeCompare(String(a.start)));
     return json({ ok: true, on: true, list });
   }
+  /* ===== build 305 — phase 6: the student's own activity record (activity system only) =====
+     A family / student session sees ONLY the registrations of its own children, and only the parts the administration switched on
+     (mine / att / awards / certs / fees — all off by default). The administration can preview any student. The guidance system has no such op:
+     students never see case files, only the programs listed by «stuList». */
+  if (op === "stuMine" || op === "stuCert") {
+    if (sys !== "ac") return bad("op", 404);
+    const adm = !u.fam && !u.viewer && u.level >= LV.admin; if (!u.fam && !adm) return bad("forbidden", 403);
+    const cfg = (await getDoc(env, "sycfg/ac").catch(() => null)) || {}; const st = cfg.stu || {}, show = st.show || {};
+    if (!st.on || !show.mine) return json({ ok: true, on: false, kids: [] });
+    const sids = adm ? [String(b.sid || "").replace(/[^\w-]/g, "")].filter(Boolean) : ((u.fam && u.fam.sids) || []).map(String).slice(0, 12);
+    if (!sids.length) return json({ ok: true, on: true, kids: [] });
+    const LIVE = ["approved", "running", "done", "archived"]; const progs = new Map((await syAll(env, "syprog", "ac")).filter(x => LIVE.includes(x.status)).map(x => [x.id, x]));
+    const regs = (await syAll(env, "syreg", "ac")).filter(r => r.status === "reg" && r.student && sids.includes(String(r.student.id)) && progs.has(r.prog));
+    const netOf = r => (r.pays || []).reduce((a, x) => x.void ? a : a + (x.kind === "refund" ? -x.amt : x.amt), 0);
+    if (op === "stuCert") {
+      if (!show.certs) return bad("forbidden", 403);
+      const r = regs.find(x => x.id === String(b.id || "")); if (!r || !r.cert || r.cert.revoked) return bad("missing", 404); const P = progs.get(r.prog);
+      return json({ ok: true, prog: { id: P.id, title: P.title, typeName: SY.ac.types[P.type] || P.type, start: P.start, end: P.end, place: P.place }, list: [{ id: r.id, student: r.student, no: r.cert.no, date: r.cert.date, rank: r.rank || 0, rankName: SY_RANK[r.rank] || "", award: r.award || "", role: r.role || "", team: ((P.teams || []).find(t => t.id === r.team) || {}).name || "", att: r.att === true }] });
+    }
+    const kids = [];
+    for (const sid of sids) {
+      const sd = await getDoc(env, "students/" + sid).catch(() => null); const mine = regs.filter(r => String(r.student.id) === sid); if (!sd && !mine.length) continue;
+      const items = mine.map(r => { const P = progs.get(r.prog), due = r.due != null ? r.due : (Number(P.fee) || 0), paid = netOf(r);
+        const o = { reg: r.id, prog: P.id, title: P.title, typeName: SY.ac.types[P.type] || P.type, status: P.status, start: show.date ? (P.start || "") : "", end: show.date ? (P.end || "") : "", place: show.place ? (P.place || "") : "" };
+        if (show.att) o.att = r.att === true ? true : r.att === false ? false : null;
+        if (show.awards) { o.rank = r.rank ? (SY_RANK[r.rank] || "المركز " + r.rank) : ""; o.award = r.award || ""; o.role = r.role || ""; }
+        if (show.certs) o.cert = r.cert && !r.cert.revoked ? { no: r.cert.no, date: r.cert.date } : null;
+        if (show.fees) o.fees = { due, paid, left: due - paid };
+        return o; }).sort((a, c) => String(c.start).localeCompare(String(a.start)) || String(a.title).localeCompare(String(c.title), "ar"));
+      const stc = sd || mine[0].student || {};
+      kids.push({ sid, name: stc.name || (mine[0] && mine[0].student.name) || "", grade: stc.grade || "", cls: stc.cls || "", items, sum: { n: items.length, att: show.att ? items.filter(x => x.att === true).length : null, awards: show.awards ? items.filter(x => x.rank || x.award).length : null, certs: show.certs ? items.filter(x => x.cert).length : null, left: show.fees ? items.reduce((a, x) => a + Math.max(0, x.fees.left), 0) : null } });
+    }
+    return json({ ok: true, on: true, show: { att: !!show.att, awards: !!show.awards, certs: !!show.certs, fees: !!show.fees }, kids });
+  }
   const W = await syWho(env, u, sys); if (!W) return bad("forbidden", 403);
   const cfg = (await getDoc(env, "sycfg/" + sys).catch(() => null)) || {};
   const isMine = x => W.key && ((x.owner && x.owner.key === W.key) || (x.supervisor && x.supervisor.key === W.key) || x.ckey === W.key);
@@ -6195,7 +6229,7 @@ async function handleSY(req, env, ctx, p) {
       await syLog(env, sys, { act: "perm", note: b.user ? "صلاحيات مستخدم: " + String(b.user.id || "").slice(0, 30) : b.resetRoles ? "إعادة صلاحيات الفئات للافتراضي" : "تعديل صلاحيات الفئات", by: W.name });
     }
     if (op === "stuSave") {
-      const s = b.stu || {}, sh = s.show || {}; c0.stu = { on: !!s.on, show: { date: !!sh.date, place: !!sh.place, goals: !!sh.goals, fee: !!sh.fee, owner: !!sh.owner } };
+      const s = b.stu || {}, sh = s.show || {}; c0.stu = { on: !!s.on, show: { date: !!sh.date, place: !!sh.place, goals: !!sh.goals, fee: !!sh.fee, owner: !!sh.owner, mine: !!sh.mine, att: !!sh.att, awards: !!sh.awards, certs: !!sh.certs, fees: !!sh.fees } };
       c0.by = W.name; c0.at = now; await upsert(env, [{ id: "sycfg/" + sys, col: "sycfg", data: c0, updated_at: now }]); await syLog(env, sys, { act: "stu", note: c0.stu.on ? "تفعيل عرض البرامج للطلاب" : "إيقاف عرض البرامج للطلاب", by: W.name });
     }
     const cfg2 = (await getDoc(env, "sycfg/" + sys).catch(() => null)) || {};

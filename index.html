@@ -1993,6 +1993,7 @@ nav.main a .badge.an{background:var(--ds-coral)!important}
       <a href="#syg" data-nav="syg" data-sy hidden>🧭 الإرشاد الطلابي</a>
       <a href="#tt" data-nav="tt" data-adminonly hidden>🗓️ جدول الحصص والجدول الزمني</a>
       <a href="#pres" data-nav="pres" id="navPres" hidden>📊 نتائج ابني</a>
+      <a href="#sact" data-nav="sact" id="navSact" hidden>🎯 نشاط أبنائي</a>
       <a href="#cal" data-nav="cal">📆 الأجندة المدرسية</a>
       <a href="#bell" data-nav="bell">⏰ الجدول الزمني للحصص</a>
       <a href="#pm" data-nav="pm" id="navPm" hidden>✉️ الرسائل <span class="badge" hidden>0</span></a>
@@ -2305,6 +2306,7 @@ function render0(){
   else if(r==="tt"||r.startsWith("tt-")) renderTTC(r==="tt"?"cls":r.slice(3));
   else if(r==="ld"||r.startsWith("ld-")) renderLD(r);
   else if(r==="pres") renderPres();
+  else if(r==="sact") renderSact();
   else if(/^rl(-|$)/.test(r)) renderRL(r.split("-")[1]||"");
   else if(r==="exams"||r==="exams-manage") renderExams(r==="exams-manage"?"manage":"");
   else if(r==="tmk") renderTmk();
@@ -7943,6 +7945,7 @@ const pubOn=k=>!pubAsParent()||pubSecOn(k);
 function pubKeyOf(r){ if(r==="pres") return pubSecOn("gares")||!pubSecOn("plans")?"gares":"plans"; const m=PUB_SECS.find(x=>x[2]!=="pres"&&(r===x[2]||r.startsWith(x[2]+"-"))); return m?m[0]:null; }
 const PUB_STAFF_RX=/^(ga|tt|studio|tp)(-|$)|^(wp-admin|wp-teacher|rev-(my|manage|subj|design|all|admin|ss)|tsk-(my|manage|subj|design|all|admin|ss)|rl-(teacher|admin)|exams-manage)/;
 function pubGate(r,app){ pubBanner(); document.querySelectorAll("nav.main a[data-nav]").forEach(a=>{ const k=pubKeyOf(a.dataset.nav); if(k&&pubAsParent()&&!a.hasAttribute("data-staffonly")&&!a.hasAttribute("data-adminonly")) a.hidden=!pubOn(k); });
+  const sa=document.getElementById("navSact"); if(sa) sa.hidden=!(S.admin||(!isStaff()&&S.session));
   const pr=document.getElementById("navPres"); if(pr) pr.hidden=!(pubAsParent()?(pubSecOn("gares")||pubSecOn("plans")):true)||(!S.admin&&!isStaff()&&!S.session);
   if(S.asParent&&PUB_STAFF_RX.test(r)){ app.innerHTML='<div class="empty">هذه الصفحة للمعلمين والإدارة ولا تظهر لولي الأمر.</div>'; return false; }
   const k=r==="pres"?((pubOn("gares")||pubOn("plans"))?null:"gares"):pubKeyOf(r); if(!k||pubOn(k)) return true;
@@ -11448,7 +11451,7 @@ function qzBoot(db){
 const SN_GROUPS=[
   [null,["home"]],
   ["التعليم والتعلم",["int","wp","rev","tsk","rl","train"]],
-  ["شؤون الطلاب وأولياء الأمور",["parent","gbp","pres","qn","cmap","cards","sya","syg"]],
+  ["شؤون الطلاب وأولياء الأمور",["parent","gbp","pres","sact","qn","cmap","cards","sya","syg"]],
   ["المسابقات والتميز",["chess","ex"]],
   ["المعلمون والإشراف",["tp","gb","cv","wpss","subs","ld"]],
   ["الاختبارات والكنترول",["exams","ctl","ga"]],
@@ -11473,7 +11476,7 @@ const PERM_REG={
   int:{l:"انطلاقة — رحلتك نحو التفوق",g:"التعلّم والخطط",a:P_ALL},
   wp:{l:"الخطة الأسبوعية",g:"التعلّم والخطط",a:P_ALL}, rev:{l:"خطة المراجعة",g:"التعلّم والخطط",a:P_ALL}, tsk:{l:"المهام الأدائية",g:"التعلّم والخطط",a:P_ALL}, cb:{l:"أجهزة كروم بوك",g:"التعلّم والخطط",a:P_STAFF}, rl:{l:"التعليم عن بُعد",g:"التعلّم والخطط",a:P_ALL}, exams:{l:"جداول الاختبارات",g:"التعلّم والخطط",a:P_ALL}, train:{l:"التدريب الذاتي",g:"التعلّم والخطط",a:P_ALL},
   ann:{l:"الإعلانات",g:"الأخبار والمواعيد",a:P_ALL}, circ:{l:"التعاميم",g:"الأخبار والمواعيد",a:P_STAFF}, cal:{l:"الأجندة المدرسية",g:"الأخبار والمواعيد",a:P_ALL}, bell:{l:"الجدول الزمني للحصص",g:"الأخبار والمواعيد",a:P_ALL},
-  parent:{l:"بوابة ولي الأمر",g:"أولياء الأمور",a:["adm","par","stu","pub"]}, gbp:{l:"المتابعة الدراسية لأبنائي",g:"أولياء الأمور",a:["adm","par"]}, pres:{l:"نتائج ابني",g:"أولياء الأمور",a:P_FAM}, qn:{l:"ورتّل القرآن ترتيلاً",g:"أولياء الأمور",a:P_ALL}, ex:{l:"رحلة التميز – الأندلس",g:"أولياء الأمور",a:P_ALL}, cmap:{l:"خريطة التواصل",g:"المعلمون والإدارة",a:P_STAFF},
+  parent:{l:"بوابة ولي الأمر",g:"أولياء الأمور",a:["adm","par","stu","pub"]}, gbp:{l:"المتابعة الدراسية لأبنائي",g:"أولياء الأمور",a:["adm","par"]}, pres:{l:"نتائج ابني",g:"أولياء الأمور",a:P_FAM}, sact:{l:"نشاط أبنائي",g:"أولياء الأمور",a:P_FAM}, qn:{l:"ورتّل القرآن ترتيلاً",g:"أولياء الأمور",a:P_ALL}, ex:{l:"رحلة التميز – الأندلس",g:"أولياء الأمور",a:P_ALL}, cmap:{l:"خريطة التواصل",g:"المعلمون والإدارة",a:P_STAFF},
   tt:{l:"جدول الحصص والجدول الزمني",g:"المعلمون والإدارة",a:["adm"]}, tp:{l:"بوابة المعلم",g:"المعلمون والإدارة",a:["adm","sup","tea"]}, gb:{l:"سجل المتابعة",g:"المعلمون والإدارة",a:["adm","sup","ss","tea"]}, ctl:{l:"أعمال الكنترول",g:"المعلمون والإدارة",a:P_STAFF}, cv:{l:"الزيارات الصفية",g:"المعلمون والإدارة",a:P_STAFF}, cards:{l:"بطاقات الطلاب (للموظفين)",g:"المعلمون والإدارة",a:P_STAFF},
   wpss:{l:"المشرفون التخصصيون",g:"المعلمون والإدارة",a:["adm","sup","ss"]}, subs:{l:"حصص الانتظار",g:"المعلمون والإدارة",a:["adm","sup","tea"]}, ld:{l:"توزيع الأنصبة",g:"المعلمون والإدارة",a:["adm"]}, studio:{l:"استوديو التصميم",g:"المعلمون والإدارة",a:["adm","sup","tea"]}, ga:{l:"تحليل درجات الاختبارات",g:"المعلمون والإدارة",a:["adm","sup","ss","tea"]}, sya:{l:"النشاط الطلابي",g:"المعلمون والإدارة",a:["adm","sup","ss","tea"]}, syg:{l:"الإرشاد الطلابي",g:"المعلمون والإدارة",a:["adm","sup","ss","tea"]},
   contact:{l:"التواصل",g:"الحساب",a:P_ALL}, login:{l:"الدخول",g:"الحساب",a:P_ALL}, admin:{l:"بوابة الإدارة",g:"الحساب",a:P_ALL},
@@ -13769,6 +13772,33 @@ table.dt{width:100%;border-collapse:collapse;font-size:9.5pt;margin-bottom:3mm}t
 <table class="lay"><thead><tr><td><div class="hd">${lg?`<img src="${esc(lg)}" alt="">`:""}<div><b>مدارس الأندلس الأهلية</b><span>المرحلة المتوسطة • ${esc(X.name)}</span></div><div class="r">${bdi(title)}</div></div></td></tr></thead>
 <tfoot><tr><td><div class="ft">مدارس الأندلس الأهلية — ${esc(X.name)}</div></td></tr></tfoot>
 <tbody><tr><td><h1>${bdi(title)}</h1><div class="sub">${bdi(syRepFilterText(D))}</div>${body}</td></tr></tbody></table><script>onload=function(){setTimeout(function(){print()},700)}<\/script></body></html>`; }
+/* ===== build 305 — المرحلة 6: صفحة الطالب وولي الأمر «نشاط أبنائي» =====
+   يرى الطالب/ولي الأمر: برامج النشاط والإرشاد التي أظهرتها الإدارة، وسجل مشاركات أبنائه هو فقط بالأجزاء التي فعّلتها الإدارة (الحضور، الإنجازات،
+   الشهادات مع الطباعة، حالة الرسوم). الإرشاد: برامج فقط — لا ملفات حالات ولا أي بيانات شخصية. */
+function syStuMineHtml(D,preview){ if(!D||!D.on) return `<section class="panel" style="text-align:center;padding:16px"><b>${preview?"العرض الشخصي للطلاب متوقف حسب الإعدادات الحالية":"لم تفعّل المدرسة عرض سجل المشاركات بعد"}</b><p class="muted small" style="margin:6px 0 0">${preview?"فعّل «عرض البرامج للطلاب» و«عرض سجل مشاركاتي» ثم احفظ.":"ستظهر مشاركات أبنائك هنا عندما تتيحها الإدارة."}</p></section>`;
+  if(!D.kids.length) return '<section class="panel" style="text-align:center;padding:16px"><b>لا توجد مشاركات مسجّلة</b><p class="muted small" style="margin:6px 0 0">لم يُسجَّل الطالب في أي برنامج معتمد حتى الآن.</p></section>';
+  const Dt=v=>v?`<bdi dir="ltr">${esc(v)}</bdi>`:"", sh=D.show||{};
+  return D.kids.map(k=>`<section class="panel stack" style="gap:8px"><div class="row" style="justify-content:space-between;gap:8px"><b>🎒 ${esc(k.name)} <span class="small muted">${esc(syCls(k))}</span></b><span class="small muted">${k.sum.n} برنامج${sh.att?` • حضر ${k.sum.att}`:""}${sh.awards?` • ${k.sum.awards} إنجاز`:""}${sh.certs?` • ${k.sum.certs} شهادة`:""}</span></div>
+    ${sh.fees&&k.sum.left>0?`<div class="sy-pill sy-wa" style="width:fit-content">المتبقي من الرسوم: ${esc(syRiyal(k.sum.left))}</div>`:""}
+    <div class="sy-grid">${k.items.map(x=>`<article class="sy-card"><div class="r" style="justify-content:space-between"><h4>${esc(x.title)}</h4>${syPill(x.status)}</div><div class="r small muted"><span>${esc(x.typeName)}</span>${x.start?`<span>📅 ${Dt(x.start)}${x.end&&x.end!==x.start?" — "+Dt(x.end):""}</span>`:""}${x.place?`<span>📍 ${esc(x.place)}</span>`:""}</div>
+      ${x.att===true?'<div><span class="sy-pill sy-ok">حضر</span></div>':x.att===false?'<div><span class="sy-pill sy-bd">غاب</span></div>':""}
+      ${x.rank||x.award?`<div class="small">🏅 <b>${esc([x.rank,x.award].filter(Boolean).join(" — "))}</b></div>`:""}${x.role?`<div class="small muted">الدور: ${esc(x.role)}</div>`:""}
+      ${x.fees?`<div class="small">الرسوم: المستحق <b>${esc(syRiyal(x.fees.due))}</b> • المدفوع <b>${esc(syRiyal(x.fees.paid))}</b>${x.fees.left>0?` • المتبقي <b>${esc(syRiyal(x.fees.left))}</b>`:""}</div>`:""}
+      ${x.cert?`<div class="r" style="justify-content:space-between"><span class="small muted">شهادة رقم <bdi dir="ltr">${esc(x.cert.no)}</bdi></span><button class="btn sm primary" data-cert="${esc(x.reg)}">🖨️ طباعة الشهادة</button></div>`:""}</article>`).join("")}</div></section>`).join(""); }
+function syStuBind(root){ root.querySelectorAll("[data-cert]").forEach(b=>b.onclick=async()=>{ const w=window.open("","_blank"); if(!w){ toast("اسمح بالنوافذ المنبثقة للطباعة","bad"); return; }
+  try{ w.document.write('<!doctype html><meta charset="utf-8"><body dir="rtl" style="font-family:Tahoma,sans-serif;padding:30px">جارٍ تجهيز الشهادة…</body>'); const d=await window.andalusApi("/api/sy/ac/stuCert",{id:b.dataset.cert}); const lg=await syLogoData(); w.document.open(); w.document.write(syCertHtml(d,lg)); w.document.close(); }catch(e){ try{ w.close(); }catch(_){} toast(syErr(e),"bad"); } }); }
+async function renderSact(){ cbCss(); syCss(); const app=$("#app");
+  if(S.admin){ app.innerHTML=`<section class="panel stack" style="gap:8px;max-width:640px;margin:auto"><b>🎯 نشاط أبنائي — معاينة الإدارة</b><p class="small muted" style="margin:0">هذه صفحة الطالب وولي الأمر. لمعاينة ما يراه أي طالب بالضبط، استخدم «معاينة كطالب» في النشاط الطلابي ← ما يظهر للطلاب.</p><div><a class="btn primary" href="#sya-stu">فتح ما يظهر للطلاب</a></div></section>`; return; }
+  if(!S.session||isStaff()){ app.innerHTML=`<section class="panel stack" style="text-align:center;gap:10px;padding:26px;max-width:620px;margin:auto"><b>🎯 نشاط أبنائي</b><p class="muted" style="margin:0">هذه الصفحة لأولياء الأمور والطلاب. سجّل الدخول بحسابك.</p><div><a class="btn primary" href="#login">تسجيل الدخول</a></div></section>`; return; }
+  app.innerHTML='<section class="panel" style="text-align:center;padding:18px"><span class="muted">جارٍ التحميل…</span></section>';
+  const call=(sys,op)=>window.andalusApi("/api/sy/"+sys+"/"+op,{}).catch(()=>null);
+  const [A,G,M]=await Promise.all([call("ac","stuList"),call("gd","stuList"),call("ac","stuMine")]);
+  const prog=(L,sys)=>L&&L.on&&L.list.length?`<div class="sy-grid">${L.list.map(x=>`<article class="sy-card"><div class="r" style="justify-content:space-between"><h4>${esc(x.title)}</h4>${syPill(x.status)}</div><div class="r small muted"><span>${esc(x.type||"")}</span>${x.start?`<span>📅 <bdi dir="ltr">${esc(x.start)}</bdi>${x.end&&x.end!==x.start?` — <bdi dir="ltr">${esc(x.end)}</bdi>`:""}</span>`:""}${x.place?`<span>📍 ${esc(x.place)}</span>`:""}${x.owner?`<span>👤 ${esc(x.owner)}</span>`:""}${x.fee?`<span>الرسوم: ${esc(syRiyal(x.fee))}</span>`:""}</div>${x.goals?`<div class="small">${esc(x.goals)}</div>`:""}</article>`).join("")}</div>`:'<div class="muted small">لا توجد برامج معروضة حاليًا.</div>';
+  const none=!(A&&A.on)&&!(G&&G.on)&&!(M&&M.on);
+  app.innerHTML=`<div class="stack syx" style="gap:12px;max-width:980px;margin:auto"><section class="cb-hero"><div><small>مدارس الأندلس الأهلية • المرحلة المتوسطة</small><h2>🎯 نشاط أبنائي</h2><p>برامج المدرسة ومشاركات أبنائك وإنجازاتهم وشهاداتهم.</p></div><img src="${logoSrc("h")}" alt="شعار مدارس الأندلس الأهلية"></section>
+    ${none?'<section class="panel" style="text-align:center;padding:18px"><b>لا توجد بيانات معروضة الآن</b><p class="muted small" style="margin:6px 0 0">ستظهر هنا عندما تتيحها الإدارة.</p></section>':`${M&&M.on?`<div id="sactMine" class="stack" style="gap:10px">${syStuMineHtml(M,false)}</div>`:""}
+    ${A&&A.on?`<section class="panel stack" style="gap:8px"><b>🎯 برامج النشاط الطلابي</b>${prog(A,"ac")}</section>`:""}${G&&G.on?`<section class="panel stack" style="gap:8px"><b>🧭 برامج الإرشاد الطلابي</b>${prog(G,"gd")}</section>`:""}`}</div>`;
+  const m=app.querySelector("#sactMine"); if(m) syStuBind(m); }
 async function syFinPick(el){ const C=S.sy; const d=await syApi(C.key,"progList"); const L=d.list.filter(x=>["approved","running","done","archived"].includes(x.status)&&(x.mine||syCan("manage")||syCan("approve")||syCan("reports")));
   el.innerHTML=`<div class="stack" style="gap:10px"><section class="panel stack" style="gap:6px"><b>💰 المالية <span class="small muted">(${L.length})</span></b><p class="small muted" style="margin:0">اختر برنامجًا لمتابعة ميزانيته ومصروفاته${C.key==="sya"?" ورسوم طلابه وإيصالاتها":""}.</p></section><div class="sy-grid">${L.length?L.map(x=>`<article class="sy-card"><div class="r" style="justify-content:space-between"><h4>${esc(x.title)}</h4>${syPill(x.status)}</div><div class="r small muted"><span>${esc(x.typeName)}</span>${x.start?`<span>📅 ${esc(x.start)}</span>`:""}</div><div class="r small"><span>الميزانية: <b>${syRiyal(x.budget||0)}</b></span>${C.key==="sya"?`<span>الرسوم: <b>${syRiyal(x.fee||0)}</b></span>`:""}</div><div class="r" style="justify-content:flex-end"><button class="btn sm" data-o="${esc(x.id)}">فتح</button></div></article>`).join(""):'<div class="panel muted" style="text-align:center;padding:22px">لا توجد برامج معتمدة بعد.</div>'}</div></div>`;
   el.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{ C.fpid=b.dataset.o; C.ft="sum"; C.reload(); }); }
@@ -13947,9 +13977,13 @@ async function syStu(el){ const C=S.sy; const P=await syApi(C.key,"perms"); cons
   const vis=L.filter(x=>x.showStudents&&["approved","running","done"].includes(x.status));
   el.innerHTML=`<div class="stack" style="gap:12px"><section class="panel stack" style="gap:10px"><b>🎓 ما يظهر للطلاب</b><p class="small muted" style="margin:0">الإدارة وحدها تقرر ما يراه الطالب. يرى الطالب البرامج التي يُؤشَّر عليها «يظهر للطلاب» وبعد اعتمادها فقط، وبالحقول التي تحددها هنا، ولا يرى بيانات غيره.</p>
     <label class="check"><input type="checkbox" id="sO" ${st.on?"checked":""}> <b>عرض البرامج للطلاب</b></label><div class="sy-f">${[["date","التواريخ"],["place","المكان"],["goals","الأهداف"],["fee","رسوم الاشتراك"],["owner","اسم المسؤول"]].map(([k,l])=>`<label class="check" style="display:flex;gap:6px"><input type="checkbox" data-f="${k}" ${sh[k]?"checked":""}> ${l}</label>`).join("")}</div>
-    <div class="row" style="justify-content:flex-end"><button class="btn primary" id="sSv">حفظ</button></div><div class="small muted">تظهر هذه البرامج للطلاب في بوابتهم في مرحلة لاحقة من التنفيذ؛ الإعداد محفوظ من الآن.</div></section>
+    ${C.key==="sya"?`<b style="margin-top:4px">سجل الطالب الشخصي <span class="small muted">(يرى الطالب وولي أمره مشاركاته هو فقط)</span></b><div class="sy-f">${[["mine","عرض سجل مشاركاتي للطالب"],["att","الحضور والغياب"],["awards","الإنجازات والجوائز"],["certs","الشهادات (مع الطباعة)"],["fees","حالة الرسوم"]].map(([k,l])=>`<label class="check" style="display:flex;gap:6px"><input type="checkbox" data-f="${k}" ${sh[k]?"checked":""}> ${l}</label>`).join("")}</div><div class="small muted">كل خيار مخفي افتراضيًا. «سجل المشاركات» شرط لبقية الخيارات.</div>`:""}
+    <div class="row" style="justify-content:flex-end"><button class="btn primary" id="sSv">حفظ</button></div><div class="small muted">تظهر في صفحة «نشاط أبنائي» في بوابة الطالب وولي الأمر.</div></section>
+    ${C.key==="sya"?`<section class="panel stack" style="gap:8px"><b>👁️ معاينة كطالب</b><div class="small muted">ابحث عن طالب لترى بالضبط ما يراه هو وولي أمره حسب الإعدادات المحفوظة.</div><input class="in" id="pvQ" placeholder="اسم الطالب (حرفان على الأقل)…" autocomplete="off"><div id="pvR" class="row" style="gap:6px;flex-wrap:wrap"></div><div id="pvOut"></div></section>`:""}
     <section class="panel stack" style="gap:8px"><b>معاينة ما سيراه الطالب الآن (${vis.length})</b>${vis.length?vis.map(x=>`<div class="sy-row"><span><b>${esc(x.title)}</b><br><small class="muted">${esc(x.typeName)}${sh.date&&x.start?" • "+esc(x.start):""}${sh.place&&x.place?" • "+esc(x.place):""}${sh.owner&&x.owner&&x.owner.name?" • "+esc(x.owner.name):""}${sh.fee&&x.fee?" • "+syRiyal(x.fee):""}</small>${sh.goals&&x.goals?`<br><small>${esc(x.goals)}</small>`:""}</span>${syPill(x.status)}</div>`).join(""):'<div class="muted small">لا توجد برامج معتمدة مؤشَّر عليها «يظهر للطلاب».</div>'}</section></div>`;
-  el.querySelector("#sSv").onclick=async()=>{ const show={}; el.querySelectorAll("[data-f]").forEach(c=>show[c.dataset.f]=c.checked); try{ await syApi(C.key,"stuSave",{stu:{on:el.querySelector("#sO").checked,show}}); toast("حُفظ"); C.reload(); }catch(e){ toast(syErr(e),"bad"); } }; }
+  el.querySelector("#sSv").onclick=async()=>{ const show={}; el.querySelectorAll("[data-f]").forEach(c=>show[c.dataset.f]=c.checked); try{ await syApi(C.key,"stuSave",{stu:{on:el.querySelector("#sO").checked,show}}); toast("حُفظ"); C.reload(); }catch(e){ toast(syErr(e),"bad"); } };
+  const pq=el.querySelector("#pvQ"); if(pq){ let tm=0; pq.oninput=()=>{ clearTimeout(tm); const v=pq.value.trim(); const R=el.querySelector("#pvR"); if(v.length<2){ R.innerHTML=""; return; } tm=setTimeout(async()=>{ try{ const f=(await syApi(C.key,"stuFind",{q:v})).list; R.innerHTML=f.length?f.slice(0,12).map(s=>`<button class="btn sm ghost" data-pv="${esc(s.id)}">${esc(s.name)} <small class="muted">${esc(syCls(s))}</small></button>`).join(""):'<span class="small muted">لا نتائج.</span>';
+    R.querySelectorAll("[data-pv]").forEach(b=>b.onclick=async()=>{ const out=el.querySelector("#pvOut"); out.innerHTML='<div class="muted small">جارٍ التحميل…</div>'; try{ const D=await syApi(C.key,"stuMine",{sid:b.dataset.pv}); out.innerHTML=syStuMineHtml(D,true); syStuBind(out,b.dataset.pv); }catch(e){ out.innerHTML=""; toast(syErr(e),"bad"); } }); }catch(e){ toast(syErr(e),"bad"); } },300); }; } }
 /* ---- permissions ---- */
 async function syPerm(el){ const C=S.sy; const P=await syApi(C.key,"perms"); const groups=[["t","بوابة المعلمين"],["s","بوابة المشرفين"],["a","بوابة الإدارة"]]; const roles=["teacher","supervisor","deputy","principal"]; const RA={teacher:"معلم",supervisor:"مشرف",deputy:"وكيل",principal:"مدير"};
   el.innerHTML=`<div class="stack" style="gap:12px"><section class="panel stack" style="gap:10px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>🧩 صلاحيات كل فئة</b>${P.custom?'<span class="sy-pill sy-wa">معدَّلة عن الافتراضي</span>':'<span class="small muted">الإعدادات الافتراضية</span>'}</div><p class="small muted" style="margin:0">المنظومة مغلقة على كل الفئات إلا الإدارة. فعّلها لفئة بإعطائها «الدخول إلى المنظومة». من لا يملك صلاحية لا يرى التبويب، ويرفض الخادم طلبه حتى لو حاول الوصول مباشرة.</p>
@@ -19063,7 +19097,7 @@ function qnTjSummary(recs){ const T=qnTjStats(recs); if(!T) return "";
    source: King Fahd Complex for the Printing of the Holy Quran – رواية حفص عن عاصم – through the platform's /_mushaf/* cache.
    modes on the page itself: browse & listen • «المصحف المعلّم» (repeat after the sheikh) • «اقرأ وصحّح». */
 /* build number shown under the mushaf, to confirm which version is deployed */
-const PLAT_VER="304";
+const PLAT_VER="305";
 const QM_SS=[1,2,50,77,106,128,151,177,187,208,221,235,249,255,262,267,282,293,305,312,322,332,342,350,359,367,377,385,396,404,411,415,418,428,434,440,446,453,458,467,477,483,489,496,499,502,507,511,515,518,520,523,526,528,531,534,537,542,545,549,551,553,554,556,558,560,562,564,566,568,570,572,574,575,577,578,580,582,583,585,586,587,587,589,590,591,591,592,593,594,595,595,596,596,597,597,598,598,599,599,600,600,601,601,601,602,602,602,603,603,603,604,604,604];
 const QM_JZ=[1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 const QM_RC=[[7,"مشاري العفاسي"],[12,"محمود خليل الحصري – المصحف المعلّم"],[6,"محمود خليل الحصري (مرتّل)"],[9,"محمد صديق المنشاوي (مرتّل)"],[2,"عبدالباسط عبدالصمد (مرتّل)"],[3,"عبدالرحمن السديس"],[10,"سعود الشريم"]];
